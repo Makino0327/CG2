@@ -1878,52 +1878,38 @@ void Player::ResolveGroundHeight(Vector3& pos)
 
 void Player::ResolveWallCollision(Vector3& pos)
 {
-    // 壁コライダーが無ければ何もしない
     if (!wallColliders_) {
         return;
     }
 
-    float halfSize = colliderRadius_;
-
-    float playerLeft = pos.x - halfSize;
-    float playerRight = pos.x + halfSize;
-    float playerBack = pos.z - halfSize;
-    float playerFront = pos.z + halfSize;
-
-    float prevLeft = prevPos_.x - halfSize;
-    float prevRight = prevPos_.x + halfSize;
-    float prevBack = prevPos_.z - halfSize;
-    float prevFront = prevPos_.z + halfSize;
+    const float radius = colliderRadius_;
 
     for (const LevelColliderData& collider : *wallColliders_) {
         if (!collider.hasCollider || collider.type != "BOX") {
             continue;
         }
 
-        float halfX = collider.size.x * 0.5f;
-        float halfZ = collider.size.z * 0.5f;
+        // 壁をプレイヤーの半径ぶん広げ、プレイヤーの中心が入れる範囲を判定する。
+        const float minX = collider.center.x - collider.size.x * 0.5f - radius;
+        const float maxX = collider.center.x + collider.size.x * 0.5f + radius;
+        const float minZ = collider.center.z - collider.size.z * 0.5f - radius;
+        const float maxZ = collider.center.z + collider.size.z * 0.5f + radius;
 
-        float wallLeft = collider.center.x - halfX;
-        float wallRight = collider.center.x + halfX;
-        float wallBack = collider.center.z - halfZ;
-        float wallFront = collider.center.z + halfZ;
-
-        // まず今フレームで重なっているかを見る
-        bool overlapX = (playerRight > wallLeft && playerLeft < wallRight);
-        bool overlapZ = (playerFront > wallBack && playerBack < wallFront);
-        if (!overlapX || !overlapZ) {
+        // 境界に触れているだけなら、壁に沿って移動できる。
+        if (pos.x <= minX || pos.x >= maxX ||
+            pos.z <= minZ || pos.z >= maxZ) {
             continue;
         }
 
-        // 前フレーム位置から、どちら側から入ったかを判定して押し戻す
-        if (prevRight <= wallLeft) {
-            pos.x = wallLeft - halfSize;
-        } else if (prevLeft >= wallRight) {
-            pos.x = wallRight + halfSize;
-        } else if (prevFront <= wallBack) {
-            pos.z = wallBack - halfSize;
-        } else if (prevBack >= wallFront) {
-            pos.z = wallFront + halfSize;
+        // 前の位置があった側へ、判定に使った境界値で押し戻す。
+        if (prevPos_.x <= minX) {
+            pos.x = minX;
+        } else if (prevPos_.x >= maxX) {
+            pos.x = maxX;
+        } else if (prevPos_.z <= minZ) {
+            pos.z = minZ;
+        } else if (prevPos_.z >= maxZ) {
+            pos.z = maxZ;
         }
     }
 }
