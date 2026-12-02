@@ -28,8 +28,8 @@ public:
     // CPU側の線分データをGPUへ転送する
     void Upload();
 
-    // 登録済みの線分を描画する
-    void Draw();
+    // 登録した線分を描画する。必要な線だけ壁や床で隠す。
+    void Draw(bool depthTest = false);
 
     void SetWVP(const Matrix4x4& worldMatrix, const Matrix4x4& viewProjectionMatrix);
 

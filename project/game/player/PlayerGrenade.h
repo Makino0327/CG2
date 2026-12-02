@@ -18,11 +18,21 @@ public:
         Object3dCommon* object3dCommon,
         Camera* camera,
         const Vector3& position,
-        const Vector3& throwDirection,
+        const Vector3& throwVelocity,
         const std::vector<LevelColliderData>* floorColliders,
         const std::vector<LevelColliderData>* wallColliders);
 
-    // 放物運動、床と壁の反射、爆発タイマーを更新する
+    // 目標までの水平距離と滞空時間から初速を求める。
+    static Vector3 CalculateThrowVelocity(const Vector3& position, const Vector3& target);
+
+    // 飛行と同じ衝突処理で、投げた位置から最初の接地点までを予測する。
+    static bool TryPredictFirstLanding(
+        const Vector3& position, const Vector3& throwVelocity,
+        const std::vector<LevelColliderData>* floorColliders,
+        const std::vector<LevelColliderData>* wallColliders,
+        Vector3& landing, std::vector<Vector3>& trajectory);
+
+    // 放物運動、壁の反射、床への着地、爆発タイマーを更新する。
     void Update();
 
     // 爆発前のグレネードを描画する
@@ -41,6 +51,15 @@ public:
     const Vector3& GetWorldPosition() const { return position_; }
 
 private:
+    // 描画リソースを作らずに飛行を始める準備をする。
+    void InitializeMotion(
+        const Vector3& position, const Vector3& throwVelocity,
+        const std::vector<LevelColliderData>* floorColliders,
+        const std::vector<LevelColliderData>* wallColliders);
+
+    // 重力を加え、壁や床への接触を1フレーム分処理する。
+    void StepMotion();
+
     // 現在位置にある床の上面を取得する
     bool GetGroundHeight(float x, float z, float& groundY) const;
 
@@ -73,7 +92,7 @@ private:
     const std::vector<LevelColliderData>* wallColliders_ = nullptr;
 
     // 球として扱うグレネードの半径
-    float colliderRadius_ = 0.24f;
+    static constexpr float kColliderRadius = 0.24f;
 
     // 最初に床へ接触してからの経過フレーム
     int fuseTimer_ = 0;
@@ -81,10 +100,7 @@ private:
     // 床への接触後、60FPSで約1秒後に爆発させる
     int fuseDuration_ = 60;
 
-    // 一度でも床へ接触し、爆発待ちに入ったか
-    bool hasTouchedGround_ = false;
-
-    // 床でほぼ停止したか
+    // 床に着地して停止し、爆発待ちに入ったか。
     bool isLanded_ = false;
 
     // 爆発処理を開始したか

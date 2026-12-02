@@ -3,6 +3,7 @@
 
 #include <memory>
 #include <array>
+#include <optional>
 #include <vector>
 
 #include "../../engine/3d/obj3d/Object3d.h"
@@ -130,14 +131,31 @@ public:
     // 弾UIとリロードで使う選択中の銃を返す
     AttackMode GetSelectedGunMode() const { return selectedGunMode_; }
 
-    // ナイフを使うモードかどうかを返す
-    bool IsMeleeMode() const { return attackMode_ == AttackMode::Knife; }
+    // 手持ち中や投擲直後に、同じ左クリックで斬撃が出るのを防ぐ。
+    bool IsMeleeMode() const {
+        return attackMode_ == AttackMode::Knife &&
+            !grenadeEquipped_ && !suppressFireUntilRelease_;
+    }
 
     // 現在の武器に残っている弾数を返す
     int GetCurrentAmmo() const;
 
     // UIへ、まだ投げていないグレネードの残数を渡す。
     int GetGrenadeCount() const { return grenadeCount_; }
+    // グレネードを手に持ち、左クリックで投げられる状態か。
+    bool IsGrenadeEquipped() const { return grenadeEquipped_; }
+
+    // 着地予想を描く位置。床に到達しない場合は空になる。
+    const std::optional<Vector3>& GetGrenadeLandingPreview() const { return grenadeLandingPreview_; }
+    // 手元から着地までに通る座標を描画へ渡す。
+    const std::vector<Vector3>& GetGrenadeTrajectoryPreview() const { return grenadeTrajectoryPreview_; }
+
+    // ポーズやリスポーンに入るときは、手持ちと着地予想を解除する。
+    void CancelGrenadeAim() {
+        grenadeEquipped_ = false;
+        grenadeLandingPreview_.reset();
+        grenadeTrajectoryPreview_.clear();
+    }
     // チュートリアルでは残数を減らさず、何度でも投げられるようにする。
     void SetUnlimitedGrenades(bool unlimited) { unlimitedGrenades_ = unlimited; }
     bool HasUnlimitedGrenades() const { return unlimitedGrenades_; }
@@ -291,6 +309,8 @@ private:
     void TrackBloodPoolAnchor();
     // 骨の原点を、描画と同じワールド座標で返す。
     bool GetJointWorldPosition(const std::string& name, Vector3& position) const;
+    // 左手に描くモデルと実際の投擲に、同じ開始位置を使う。
+    bool GetGrenadeHandPosition(Vector3& position) const;
 
     std::vector<BloodPoolLayer> bloodPoolLayers_;
     float bloodPoolTime_ = 0.0f;
@@ -298,8 +318,8 @@ private:
     Vector3 bloodPoolCenter_{};
     Vector3 bloodPoolForward_{ 0.0f, 0.0f, 1.0f };
 
-    // プレイヤーの向いている方向へグレネードを投げる
-    void ThrowGrenade(Camera* camera);
+    // グレネードの着地と軌道を予測し、手持ち中の左クリックで投げる。
+    void UpdateGrenadeAim(Camera* camera);
 
     // 投げたグレネードを更新して、爆発後に削除する
     void UpdateGrenades();
@@ -446,6 +466,11 @@ private:
     // 通常プレイは3個から始め、投げた分だけ残数を減らす。
     static constexpr int kInitialGrenadeCount = 3;
     int grenadeCount_ = kInitialGrenadeCount;
+    // 手持ちの間だけ予測を更新し、左クリックで投げる。
+    bool grenadeEquipped_ = false;
+    std::optional<Vector3> grenadeLandingPreview_;
+    std::vector<Vector3> grenadeTrajectoryPreview_;
+    std::unique_ptr<Object3d> heldGrenade_;
     // 無限設定は復活しても維持し、練習を続けられるようにする。
     bool unlimitedGrenades_ = false;
     std::vector<std::unique_ptr<PlayerGrenade>> grenades_;

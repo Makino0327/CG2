@@ -7,33 +7,75 @@
 #include "../camera/Camera.h"
 #include "../../engine/3d/obj3d/Object3dCommon.h"
 
+namespace {
+    constexpr float kGrenadeGravity = 0.012f;
+    constexpr float kGrenadeLift = 0.28f;
+    constexpr int kMaxPreviewFrames = 180;
+
+    // 初速の計算と実際の飛行で、上下の動きを同じ手順で進める。
+    void StepGrenadeVertical(float& y, float& speedY)
+    {
+        speedY -= kGrenadeGravity;
+        y += speedY;
+    }
+}
+
+Vector3 PlayerGrenade::CalculateThrowVelocity(const Vector3& position, const Vector3& target)
+{
+    // 球の底が目標の床に届くまでのフレーム数を数える。
+    const float contactY = target.y + kColliderRadius;
+    float y = position.y;
+    float speedY = kGrenadeLift;
+    int flightFrames = 0;
+    do {
+        StepGrenadeVertical(y, speedY);
+        ++flightFrames;
+    } while (flightFrames < kMaxPreviewFrames && (speedY > 0.0f || y > contactY));
+
+    // 滞空中に目標へ届くように、横方向の初速を調整する。
+    const float frames = static_cast<float>(flightFrames);
+    return { (target.x - position.x) / frames, kGrenadeLift, (target.z - position.z) / frames };
+}
+
+bool PlayerGrenade::TryPredictFirstLanding(
+    const Vector3& position, const Vector3& throwVelocity,
+    const std::vector<LevelColliderData>* floorColliders,
+    const std::vector<LevelColliderData>* wallColliders,
+    Vector3& landing, std::vector<Vector3>& trajectory)
+{
+    trajectory.clear();
+    if (!floorColliders || floorColliders->empty()) { return false; }
+
+    // GPUリソースを持たない一時オブジェクトで、実物と同じ飛行を先に進める。
+    PlayerGrenade preview;
+    preview.InitializeMotion(position, throwVelocity, floorColliders, wallColliders);
+    trajectory.reserve(kMaxPreviewFrames + 1);
+    trajectory.push_back(position);
+    for (int frame = 0; frame < kMaxPreviewFrames; ++frame) {
+        preview.StepMotion();
+        // 壁への反射も含め、実物がフレームごとに通る位置をつなぐ。
+        trajectory.push_back(preview.position_);
+        if (preview.isLanded_) {
+            landing = preview.position_;
+            // マーカーを置く座標は、グレネードの中心から半径を引いた床の上面。
+            landing.y -= kColliderRadius;
+            return true;
+        }
+    }
+    // 接地しない場合は、着地点と同じく軌道も表示しない。
+    trajectory.clear();
+    return false;
+}
+
 void PlayerGrenade::Initialize(
     Object3dCommon* object3dCommon,
     Camera* camera,
     const Vector3& position,
-    const Vector3& throwDirection,
+    const Vector3& throwVelocity,
     const std::vector<LevelColliderData>* floorColliders,
     const std::vector<LevelColliderData>* wallColliders)
 {
-    // 投擲開始位置とコライダー参照を保存する
-    position_ = position;
-    floorColliders_ = floorColliders;
-    wallColliders_ = wallColliders;
-
-    // 水平方向へ進みながら上へ浮く初速度を作る
-    velocity_ = {
-        throwDirection.x * 0.22f,
-        0.28f,
-        throwDirection.z * 0.22f
-    };
-
-    // 新しいグレネードの状態へ戻す
-    fuseTimer_ = 0;
-    hasTouchedGround_ = false;
-    isLanded_ = false;
-    isExploded_ = false;
-    isExplosionConsumed_ = false;
-    isDead_ = false;
+    InitializeMotion(position, throwVelocity, floorColliders, wallColliders);
 
     // grenade.objを描画するObject3dを作る
     object_ = std::make_unique<Object3d>();
@@ -46,67 +88,66 @@ void PlayerGrenade::Initialize(
     object_->Update();
 }
 
+void PlayerGrenade::InitializeMotion(
+    const Vector3& position, const Vector3& throwVelocity,
+    const std::vector<LevelColliderData>* floorColliders,
+    const std::vector<LevelColliderData>* wallColliders)
+{
+    // 実物と予測で、初速と衝突対象を同じ状態から始める。
+    position_ = position;
+    velocity_ = throwVelocity;
+    floorColliders_ = floorColliders;
+    wallColliders_ = wallColliders;
+    fuseTimer_ = 0;
+    isLanded_ = false;
+    isExploded_ = false;
+    isExplosionConsumed_ = false;
+    isDead_ = false;
+}
+
+void PlayerGrenade::StepMotion()
+{
+    // 接地後は位置も回転も固定し、その地点で爆発を待つ。
+    if (isLanded_) { return; }
+
+    const Vector3 previousPosition = position_;
+
+    // 重力を加え、飛んでいる間だけ移動と回転を進める。
+    StepGrenadeVertical(position_.y, velocity_.y);
+    position_.x += velocity_.x;
+    position_.z += velocity_.z;
+    rotation_.x += angularVelocity_.x;
+    rotation_.y += angularVelocity_.y;
+    rotation_.z += angularVelocity_.z;
+
+    // 飛行中に壁へ当たった場合は跳ね返す。
+    ResolveWallCollision(previousPosition);
+
+    float groundY = 0.0f;
+    if (velocity_.y > 0.0f || !GetGroundHeight(position_.x, position_.z, groundY)) { return; }
+    const float landingY = groundY + kColliderRadius;
+    if (position_.y > landingY) { return; }
+
+    // 予測と同じ最初の接地点で、移動と回転を止める。
+    position_.y = landingY;
+    velocity_ = {};
+    angularVelocity_ = {};
+    isLanded_ = true;
+}
+
 void PlayerGrenade::Update()
 {
     if (!object_ || isDead_) {
         return;
     }
 
+    StepMotion();
 
-    const Vector3 previousPosition = position_;
-
-    if (!isLanded_) {
-        // 毎フレーム重力を加えて放物線を作る
-        constexpr float kGravity = 0.012f;
-        velocity_.y -= kGravity;
-
-        // 速度を現在位置へ加算する
-        position_.x += velocity_.x;
-        position_.y += velocity_.y;
-        position_.z += velocity_.z;
-
-        // 飛んでいる間はモデルを回転させる
-        rotation_.x += angularVelocity_.x;
-        rotation_.y += angularVelocity_.y;
-        rotation_.z += angularVelocity_.z;
-
-        // 壁へ当たった場合は位置を戻して跳ね返す
-        ResolveWallCollision(previousPosition);
-
-        float groundY = 0.0f;
-        if (GetGroundHeight(position_.x, position_.z, groundY)) {
-            const float landingY = groundY + colliderRadius_;
-
-            // 落下中に床の高さを下回ったときだけ接地させる
-            if (velocity_.y <= 0.0f && position_.y <= landingY) {
-                position_.y = landingY;
-
-                // 最初に床へ触れた瞬間から爆発までの1秒を数え始める
-                hasTouchedGround_ = true;
-
-                // 速く落ちている間は小さく跳ねる
-                if (velocity_.y < -0.055f) {
-                    velocity_.y *= -0.38f;
-                    velocity_.x *= 0.72f;
-                    velocity_.z *= 0.72f;
-                    angularVelocity_.x *= 0.82f;
-                    angularVelocity_.y *= 0.82f;
-                    angularVelocity_.z *= 0.82f;
-                } else {
-                    // 跳ね返りが小さくなったら床で停止させる
-                    velocity_ = { 0.0f, 0.0f, 0.0f };
-                    angularVelocity_ = { 0.0f, 0.0f, 0.0f };
-                    isLanded_ = true;
-                }
-            }
-        }
-    }
-
-    if (hasTouchedGround_) {
+    if (isLanded_) {
         // 床へ接触してから約1秒経過したら爆発させる
         fuseTimer_++;
 
-        // Blink faster as the grenade approaches detonation.
+        // 爆発が近づくほど点滅を速くする。
         const int remainingFrames = fuseDuration_ - fuseTimer_;
         const int blinkInterval = (remainingFrames < 30) ? 3 : 8;
 
@@ -207,12 +248,12 @@ void PlayerGrenade::ResolveWallCollision(const Vector3& previousPosition)
         const float halfY = collider.size.y * 0.5f;
         const float halfZ = collider.size.z * 0.5f;
 
-        const float minX = collider.center.x - halfX - colliderRadius_;
-        const float maxX = collider.center.x + halfX + colliderRadius_;
-        const float minY = collider.center.y - halfY - colliderRadius_;
-        const float maxY = collider.center.y + halfY + colliderRadius_;
-        const float minZ = collider.center.z - halfZ - colliderRadius_;
-        const float maxZ = collider.center.z + halfZ + colliderRadius_;
+        const float minX = collider.center.x - halfX - kColliderRadius;
+        const float maxX = collider.center.x + halfX + kColliderRadius;
+        const float minY = collider.center.y - halfY - kColliderRadius;
+        const float maxY = collider.center.y + halfY + kColliderRadius;
+        const float minZ = collider.center.z - halfZ - kColliderRadius;
+        const float maxZ = collider.center.z + halfZ + kColliderRadius;
 
         // 拡張した壁の範囲に入っていなければ衝突していない
         if (position_.x < minX || position_.x > maxX ||

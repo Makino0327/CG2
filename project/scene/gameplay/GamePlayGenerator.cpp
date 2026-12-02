@@ -8,6 +8,7 @@
 
 #include "../../engine/2d/sprite/Sprite.h"
 #include "../../engine/2d/sprite/SpriteCommon.h"
+#include "../../engine/3d/model/ModelManager.h"
 #include "../../engine/3d/obj3d/Object3d.h"
 #include "../../engine/base/winapp/WinApp.h"
 #include "../../engine/input/Input.h"
@@ -17,13 +18,23 @@
 
 namespace {
 
-    // プレイヤーの当たり判定から発電機の表面まで届く操作距離
-    constexpr float kGeneratorInteractionRange = 2.0f;
+    // Eキーの受付、進捗の判定、円の描画に同じ半径を使う。
+    constexpr float kGeneratorRangeRadius = 8.0f;
+    constexpr float kGeneratorRangeRadiusSq = kGeneratorRangeRadius * kGeneratorRangeRadius;
     // 起動が完了した後、満タンのメーターを表示しておく秒数
     constexpr double kGeneratorCompleteNoticeSeconds = 3.0;
 
     // 音声の再生とは独立した、敵の聴覚AIが発電機へ反応する距離。
     constexpr float kGeneratorSoundRadius = 25.0f;
+
+    // 発電機を中心とした円の判定には、床に沿った水平距離を使う。
+    float GetGeneratorDistanceSqXZ(const Vector3& position, const Vector3& center)
+    {
+        const float dx = position.x - center.x;
+        const float dz = position.z - center.z;
+        return dx * dx + dz * dz;
+    }
+
     // 球と箱の当たり判定を調べる
     bool IsSphereHitBox(const SphereCollider& sphere, const Vector3& boxCenter, const Vector3& boxSize)
     {
@@ -114,18 +125,26 @@ void GamePlayScene::UpdateGeneratorInteraction(double deltaSeconds)
         return;
     }
 
-    // Eを一度押した後は、離れても長押しせずに起動が進む
+    const Vector3 playerPosition = player_->GetWorldPosition();
+
+    // Eで開始した発電機は、円の外に出ても進捗を保持する。
     if (interactingGeneratorIndex_ >= 0) {
         auto& generator = generators_[interactingGeneratorIndex_];
-        if (generator.activation.Update(deltaSeconds)) {
+        const bool isInside = GetGeneratorDistanceSqXZ(playerPosition, generator.rangeCenter)
+            <= kGeneratorRangeRadiusSq;
+
+        // 円内にいる時間だけを足す。戻ったときは自動で再開する。
+        if (isInside && generator.activation.Update(deltaSeconds)) {
             generatorCompleteNoticeSeconds_ = kGeneratorCompleteNoticeSeconds;
         } else if (generator.activation.GetState() == GeneratorActivation::State::Active) {
             generatorCompleteNoticeSeconds_ = std::max(0.0, generatorCompleteNoticeSeconds_ - deltaSeconds);
         }
 
-        // 増援の確認は起動中だけ行い、完了後はメーターの通知だけを残す。
         const bool isStarting = generator.activation.GetState() == GeneratorActivation::State::Starting;
-        if (isStarting) { UpdateGeneratorReinforcements(generator); }
+        // 進捗に応じた増援は、円の中で起動が進んでいる間に確認する。
+        if (isStarting && isInside) {
+            UpdateGeneratorReinforcements(generator);
+        }
         if (isStarting || generatorCompleteNoticeSeconds_ > 0.0) {
             generatorUiIndex_ = interactingGeneratorIndex_;
             return;
@@ -133,23 +152,13 @@ void GamePlayScene::UpdateGeneratorInteraction(double deltaSeconds)
         interactingGeneratorIndex_ = -1;
     }
 
-    // 発電機の大きさが変わっても、表面からの距離で近づいたかを判定する
-    const SphereCollider playerCollider = player_->GetCollider();
-    const float interactionRadius = playerCollider.radius + kGeneratorInteractionRange;
-    float nearestDistanceSq = interactionRadius * interactionRadius;
+    // 円内にある発電機だけを操作候補にする。重なった場合は中心が近い方を選ぶ。
+    float nearestDistanceSq = kGeneratorRangeRadiusSq;
     int nearestActiveIndex = -1;
     float nearestActiveDistanceSq = nearestDistanceSq;
     for (size_t index = 0; index < generators_.size(); ++index) {
         const auto& generator = generators_[index];
-        const Vector3& center = generator.collider.center;
-        const Vector3& size = generator.collider.size;
-        const float dx = playerCollider.center.x - std::clamp(
-            playerCollider.center.x, center.x - size.x * 0.5f, center.x + size.x * 0.5f);
-        const float dy = playerCollider.center.y - std::clamp(
-            playerCollider.center.y, center.y - size.y * 0.5f, center.y + size.y * 0.5f);
-        const float dz = playerCollider.center.z - std::clamp(
-            playerCollider.center.z, center.z - size.z * 0.5f, center.z + size.z * 0.5f);
-        const float distanceSq = dx * dx + dy * dy + dz * dz;
+        const float distanceSq = GetGeneratorDistanceSqXZ(playerPosition, generator.rangeCenter);
 
         // 起動済みの発電機より、操作できる未起動の発電機を優先する
         if (generator.activation.GetState() == GeneratorActivation::State::Idle) {
@@ -168,6 +177,7 @@ void GamePlayScene::UpdateGeneratorInteraction(double deltaSeconds)
         generatorUiIndex_ = nearestActiveIndex;
         return;
     }
+    // 円に入ってからEを押した瞬間にだけ起動を開始する。
     if (GetContext().input && GetContext().input->TriggerKey(DIK_E) &&
         generators_[generatorUiIndex_].activation.TryStart()) {
         interactingGeneratorIndex_ = generatorUiIndex_;
@@ -373,6 +383,45 @@ void GamePlayScene::UpdateTeleporterEffects()
     }
 }
 
+// 床用に半透明の円を用意する。照明や影の中でも同じ黄色で表示する。
+void GamePlayScene::InitializeGeneratorRange(GeneratorData& generator)
+{
+    constexpr char kModelPath[] = "generator/activation_range.obj";
+    auto* models = ModelManager::GetInstance();
+    models->LoadModel(kModelPath);
+    auto* model = models->FindModel(kModelPath);
+    model->SetLightingType(LightingType::None);
+
+    auto& rangeObject = generator.rangeObject;
+    rangeObject = std::make_unique<Object3d>();
+    rangeObject->Initialize(GetContext().object3dCommon);
+    rangeObject->SetModel(model);
+    rangeObject->SetCamera(GetContext().camera);
+    rangeObject->SetColor({ 1.0f, 0.83f, 0.04f, 0.34f });
+
+    // 半径1の円を起動判定と同じ大きさにし、床と重ならない高さに置く。
+    rangeObject->SetScale({ kGeneratorRangeRadius, 1.0f, kGeneratorRangeRadius });
+    Vector3 center = generator.rangeCenter;
+    center.y += 0.05f;
+    rangeObject->SetTranslate(center);
+}
+
+// 起動が完了するまで円の内側を塗り、床の模様は透かして見せる。
+void GamePlayScene::DrawGeneratorRanges()
+{
+    if (!player_ || player_->IsDead() || IsDemo()) {
+        return;
+    }
+
+    for (const auto& generator : generators_) {
+        if (generator.activation.GetState() == GeneratorActivation::State::Active) {
+            continue;
+        }
+        generator.rangeObject->UpdateTransform();
+        generator.rangeObject->Draw();
+    }
+}
+
 // 発電機の操作案内と起動進捗のゲージを描画する。
 void GamePlayScene::DrawGeneratorUi()
 {
@@ -381,9 +430,14 @@ void GamePlayScene::DrawGeneratorUi()
         return;
     }
 
-    const auto& activation = generators_[generatorUiIndex_].activation;
+    const auto& generator = generators_[generatorUiIndex_];
+    const auto& activation = generator.activation;
     const bool isIdle = activation.GetState() == GeneratorActivation::State::Idle;
     const bool isActive = activation.GetState() == GeneratorActivation::State::Active;
+    // 起動途中で円から出た場合は、ゲージの上に再開方法を表示する。
+    const bool isPaused = !isIdle && !isActive &&
+        GetGeneratorDistanceSqXZ(player_->GetWorldPosition(), generator.rangeCenter)
+            > kGeneratorRangeRadiusSq;
     const float centerX = static_cast<float>(WinApp::kClientWidth) * 0.5f;
     const float topY = static_cast<float>(WinApp::kClientHeight) - 150.0f;
 
@@ -394,8 +448,15 @@ void GamePlayScene::DrawGeneratorUi()
     generatorUiPanel_->Update();
     generatorUiPanel_->Draw();
 
-    // ラベル画像の上から、操作案内・起動中・起動完了を切り替える
-    const float labelRow = isIdle ? 0.0f : (isActive ? 2.0f : 1.0f);
+    // ラベル画像は上から、操作案内・起動中・完了・一時停止の順。
+    float labelRow = 1.0f;
+    if (isIdle) {
+        labelRow = 0.0f;
+    } else if (isActive) {
+        labelRow = 2.0f;
+    } else if (isPaused) {
+        labelRow = 3.0f;
+    }
     generatorUiLabel_->SetTextureLeftTop({ 0.0f, labelRow * 64.0f });
     generatorUiLabel_->SetPosition({ centerX - 180.0f, topY + 10.0f });
     generatorUiLabel_->SetSize({ 360.0f, 45.0f });

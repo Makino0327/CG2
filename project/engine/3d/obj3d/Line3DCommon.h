@@ -6,8 +6,8 @@ class Line3DCommon {
 public:
     void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager);
 
-    // 線描画用の共通設定を行う
-    void CommonDrawSetting();
+    // 深度テストを有効にすると、壁などの手前にある部分だけを描く。
+    void CommonDrawSetting(bool depthTest = false);
 
     // DirectX共通を返す
     DirectXCommon* GetDxCommon() const { return dxCommon_; }
@@ -28,4 +28,5 @@ private:
 
     // パイプラインステート
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipelineState_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> depthTestPipelineState_;
 };

@@ -34,6 +34,11 @@ public:
 	/// <returns>トリガーか</returns>
 	bool TriggerKey(BYTE keyNumber);
 
+	// ウィンドウを切り替えたときに、ゲーム側の構えを解除するために使う。
+	bool HasKeyboardFocus() const {
+		return winApp_ && ::GetForegroundWindow() == winApp_->GetHwnd();
+	}
+
 	// マウスの現在座標を取得する
 	Vector2 GetMousePosition() const { return mousePosition_; }
 

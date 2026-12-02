@@ -29,6 +29,7 @@ void Player::BeginInitialize(
     grenadeCount_ = kInitialGrenadeCount;
     unlimitedGrenades_ = false;
     grenades_.clear();
+    CancelGrenadeAim();
     pendingGrenadeExplosions_.clear();
     grenadeShakeRequested_ = false;
 
@@ -63,6 +64,15 @@ void Player::BeginInitialize(
     // 銃と骨が含まれるQuaterniusのSWATモデルを使う。
     object_->SetModel("player_modular/Swat.gltf");
     object_->SetSkeletonVisible(false);
+
+    // 手持ちにはUIと同じモデルを使う。投げた後の点滅用マテリアルからは独立させる。
+    constexpr char kHeldGrenadeModel[] = "./grenade/grenade.obj";
+    ModelManager::GetInstance()->LoadModel(kHeldGrenadeModel);
+    heldGrenade_ = std::make_unique<Object3d>();
+    heldGrenade_->Initialize(object3dCommon);
+    heldGrenade_->SetModel(kHeldGrenadeModel);
+    heldGrenade_->SetScale({ 0.16f, 0.16f, 0.16f });
+
     animationLoadStep_ = 0;
     loadingAnimations_ = true;
     currentMotion_ = Motion::Count;
@@ -266,7 +276,17 @@ public:
 class Player::AliveState : public Player::State {
 public:
     void Update(Player& owner, Camera* camera) const override {
-        OnAim(owner, owner.input_->PushMouseRight());
+        if (!owner.input_->HasKeyboardFocus()) {
+            owner.CancelGrenadeAim();
+        } else if (owner.input_->TriggerKey(DIK_G)) {
+            // Gで持ち替え、再度押すと解除する。持ち替え前から押していた左クリックは使わない。
+            const bool hasGrenade = owner.unlimitedGrenades_ || owner.grenadeCount_ > 0;
+            owner.grenadeEquipped_ = hasGrenade && !owner.grenadeEquipped_;
+            owner.SuppressFireUntilRelease();
+        }
+
+        // グレネードを手に持っている間は銃の構えと射撃を止める。
+        OnAim(owner, !owner.grenadeEquipped_ && owner.input_->PushMouseRight());
         owner.UpdateLiving(camera, owner.state_->IsAiming());
     }
 };
@@ -418,10 +438,8 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
             !suppressFireUntilRelease_ && input_->TriggerMouseLeft()});
     }
 
-    // Gキーを押した瞬間にグレネードを1個投げる
-    if (input_->TriggerKey(DIK_G)) {
-        ThrowGrenade(camera);
-    }
+    // グレネードを手に持っている間の予測と投擲を処理する。
+    UpdateGrenadeAim(camera);
 
     if (firedThisFrame_ && isAimingGun && !IsReloading()) {
         // 発射後に反動を開始する。次の骨更新で再生し、このフレームの銃口と弾を一致させる。
@@ -512,6 +530,15 @@ void Player::Draw()
     }
 
     object_->Draw();
+
+    // 待機や移動で左手が動いても、グレネードを同じ位置に持たせる。
+    Vector3 grenadeHandPosition{};
+    if (!IsDead() && grenadeEquipped_ && heldGrenade_ &&
+        GetGrenadeHandPosition(grenadeHandPosition)) {
+        heldGrenade_->SetTranslate(grenadeHandPosition);
+        heldGrenade_->UpdateTransform();
+        heldGrenade_->Draw();
+    }
 
     // プレイヤーの弾を描画する
     for (auto& bullet : bullets_) {
@@ -1294,6 +1321,23 @@ bool Player::GetJointWorldPosition(const std::string& name, Vector3& position) c
     return true;
 }
 
+bool Player::GetGrenadeHandPosition(Vector3& position) const
+{
+    Vector3 wrist{}, knuckle{};
+    if (!GetJointWorldPosition("Wrist.L", wrist) ||
+        !GetJointWorldPosition("Middle1.L", knuckle)) {
+        return false;
+    }
+
+    // 手首から中指の付け根までの中間を、手のひら側へ少し下げる。
+    position = {
+        (wrist.x + knuckle.x) * 0.5f,
+        (wrist.y + knuckle.y) * 0.5f - 0.08f,
+        (wrist.z + knuckle.z) * 0.5f
+    };
+    return true;
+}
+
 void Player::StartBloodPool()
 {
     bloodPoolLayers_.clear();
@@ -1505,45 +1549,92 @@ void Player::UpdateCasings()
         casings_.end());
 }
 
-void Player::ThrowGrenade(Camera* camera)
+// マウスで決めた位置を目標にして着地を予測し、手持ちのときだけ投げる。
+void Player::UpdateGrenadeAim(Camera* camera)
 {
-    // 通常プレイでは、所持数が0個になったら投げられない。
-    if (!object_ || !camera || !input_ || (!unlimitedGrenades_ && grenadeCount_ <= 0)) {
+    grenadeLandingPreview_.reset();
+    grenadeTrajectoryPreview_.clear();
+    if (!grenadeEquipped_) { return; }
+    if (!camera || !input_->HasKeyboardFocus() || (!unlimitedGrenades_ && grenadeCount_ <= 0)) {
+        CancelGrenadeAim();
         return;
     }
 
-    // プレイヤーからマウス方向への水平な投擲方向を求める
-    Vector3 playerPosition = object_->GetTranslate();
-    Vector3 throwDirection = PlayerBullet::CalcDirectionToMouseGround(
-        playerPosition,
-        camera,
-        input_);
+    heldGrenade_->SetCamera(camera);
 
-    if (throwDirection.x == 0.0f && throwDirection.z == 0.0f) {
+    // マウスから伸ばした線を、プレイヤーの足元と同じ高さの平面に交差させる。
+    const Vector3 playerPosition = object_->GetTranslate();
+    const float floorY = playerPosition.y - colliderRadius_;
+    Vector3 rayStart{}, rayEnd{};
+    if (!PlayerBullet::GetMouseRay(camera, input_, rayStart, rayEnd)) {
+        return;
+    }
+    const float rayDy = rayEnd.y - rayStart.y;
+    if (std::abs(rayDy) <= 0.00001f) {
         return;
     }
 
-    // プレイヤーの少し上かつ前方を投擲開始位置にする
-    Vector3 throwPosition = {
-        playerPosition.x + throwDirection.x * grenadeMuzzleDistance_,
-        playerPosition.y + grenadeSpawnHeight_,
-        playerPosition.z + throwDirection.z * grenadeMuzzleDistance_
+    const float t = (floorY - rayStart.y) / rayDy;
+    if (t < 0.0f || t > 1.0f) {
+        return;
+    }
+    const float dx = rayStart.x + (rayEnd.x - rayStart.x) * t - playerPosition.x;
+    const float dz = rayStart.z + (rayEnd.z - rayStart.z) * t - playerPosition.z;
+    const float mouseDistance = std::hypot(dx, dz);
+    if (mouseDistance <= 0.001f) {
+        return;
+    }
+
+    // プレイヤーから指定した位置までの距離を、最短・最長距離に収める。
+    constexpr float kMinThrowDistance = 3.0f;
+    constexpr float kMaxThrowDistance = 12.0f;
+    const float distance = std::clamp(mouseDistance, kMinThrowDistance, kMaxThrowDistance);
+    const float directionX = dx / mouseDistance;
+    const float directionZ = dz / mouseDistance;
+    const Vector3 target{
+        playerPosition.x + directionX * distance,
+        floorY,
+        playerPosition.z + directionZ * distance
     };
+    Vector3 throwPosition{
+        playerPosition.x + directionX * grenadeMuzzleDistance_,
+        playerPosition.y + grenadeSpawnHeight_,
+        playerPosition.z + directionZ * grenadeMuzzleDistance_
+    };
+    // 骨の位置が取れないときは、プレイヤーの少し上かつ前方から投げる。
+    GetGrenadeHandPosition(throwPosition);
+    const Vector3 throwVelocity = PlayerGrenade::CalculateThrowVelocity(throwPosition, target);
 
-    // Playerは生成と所有だけを担当し、飛行処理はPlayerGrenadeへ任せる
+    Vector3 landing{};
+    if (PlayerGrenade::TryPredictFirstLanding(
+            throwPosition, throwVelocity, floorColliders_, wallColliders_,
+            landing, grenadeTrajectoryPreview_)) {
+        grenadeLandingPreview_ = landing;
+    }
+
+    if (suppressFireUntilRelease_ || !input_->TriggerMouseLeft()) {
+        return;
+    }
+
+    // 予測と同じ開始位置・初速で、実際のグレネードを生成する。
     auto grenade = std::make_unique<PlayerGrenade>();
     grenade->Initialize(
         object3dCommon_,
         camera,
         throwPosition,
-        throwDirection,
+        throwVelocity,
         floorColliders_,
         wallColliders_);
 
     grenades_.push_back(std::move(grenade));
 
-    // 生成に成功したときだけ消費し、チュートリアルでは減らさない。
-    if (!unlimitedGrenades_) { --grenadeCount_; }
+    // 投げた瞬間に予測表示を消し、同じクリックでナイフや銃が出るのを防ぐ。
+    CancelGrenadeAim();
+    SuppressFireUntilRelease();
+    // チュートリアルでは練習を続けられるよう、残数を維持する。
+    if (!unlimitedGrenades_) {
+        --grenadeCount_;
+    }
 }
 
 void Player::UpdateGrenades()
@@ -1779,6 +1870,7 @@ void Player::Respawn()
     // 復活時は3個へ補充し、復活前の投擲や爆発を持ち越さない。
     grenadeCount_ = kInitialGrenadeCount;
     grenades_.clear();
+    CancelGrenadeAim();
     pendingGrenadeExplosions_.clear();
     grenadeShakeRequested_ = false;
 

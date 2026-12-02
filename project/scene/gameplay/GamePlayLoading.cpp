@@ -97,6 +97,21 @@ void GamePlayScene::BeginInitialize()
         InitializeGeneratorUi();
     });
     loadQueue_.Add([this] {
+        // 発電機と同じ円の形を、着地予想専用の赤いマテリアルで描く。
+        constexpr char kMarkerModel[] = "./generator/activation_range.obj";
+        auto* models = ModelManager::GetInstance();
+        models->LoadModel(kMarkerModel);
+        auto* model = models->FindModel(kMarkerModel);
+        model->SetLightingType(LightingType::None);
+
+        grenadeLandingMarker_ = std::make_unique<Object3d>();
+        grenadeLandingMarker_->Initialize(GetContext().object3dCommon);
+        grenadeLandingMarker_->SetModel(model);
+        grenadeLandingMarker_->SetCamera(GetContext().camera);
+        grenadeLandingMarker_->SetScale({ 0.65f, 1.0f, 0.65f });
+        grenadeLandingMarker_->SetColor({ 1.0f, 0.08f, 0.06f, 0.68f });
+    });
+    loadQueue_.Add([this] {
         InitializeGuideUi();
     });
     loadQueue_.Add([this] {
@@ -333,6 +348,8 @@ void GamePlayScene::BeginInitialize()
         line3dCommon_ = GetContext().line3dCommon;
         assert(line3dCommon_);
         enemyVisionDebug_.Initialize(GetContext().dxCommon, line3dCommon_);
+        // グレネードの予測線も、敵の視界表示と同じ線描画の仕組みを使う。
+        grenadeTrajectoryLines_.Initialize(GetContext().dxCommon, line3dCommon_);
     
         debugCamera_ = std::make_unique<DebugCamera>();
     });

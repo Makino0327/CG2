@@ -17,15 +17,15 @@ void Line3DCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
     CreateGraphicsPipelineState();
 }
 
-void Line3DCommon::CommonDrawSetting()
+void Line3DCommon::CommonDrawSetting(bool depthTest)
 {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     // ルートシグネチャを設定する
     commandList->SetGraphicsRootSignature(rootSignature_.Get());
 
-    // パイプラインステートを設定する
-    commandList->SetPipelineState(pipelineState_.Get());
+    // 描く線の用途に合わせて深度テストの有無を選ぶ。
+    commandList->SetPipelineState(depthTest ? depthTestPipelineState_.Get() : pipelineState_.Get());
 
     // ラインリストとして描画する
     commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_LINELIST);
@@ -143,5 +143,13 @@ void Line3DCommon::CreateGraphicsPipelineState()
     hr = dxCommon_->GetDevice()->CreateGraphicsPipelineState(
         &graphicsPipelineStateDesc,
         IID_PPV_ARGS(pipelineState_.GetAddressOf()));
+    assert(SUCCEEDED(hr));
+
+    // 予測線が壁や床に隠れるようにする。線自体は深度を書き込まない。
+    graphicsPipelineStateDesc.DepthStencilState.DepthEnable = TRUE;
+    graphicsPipelineStateDesc.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+    hr = dxCommon_->GetDevice()->CreateGraphicsPipelineState(
+        &graphicsPipelineStateDesc,
+        IID_PPV_ARGS(depthTestPipelineState_.GetAddressOf()));
     assert(SUCCEEDED(hr));
 }

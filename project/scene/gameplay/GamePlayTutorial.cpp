@@ -276,14 +276,6 @@ public:
         checks[0] = { kCheckGenerator, 0, 0, active };
         return 1;
     }
-    void EmitMarkers(GamePlayScene& owner) const override {
-        for (const auto& generator : owner.generators_) {
-            if (generator.activation.GetState() != GeneratorActivation::State::Idle) { continue; }
-            Vector3 center = generator.collider.center;
-            center.y -= generator.collider.size.y * 0.5f;
-            owner.EmitTutorialMarker(center, 2.8f, { 0.3f, 1.0f, 0.45f, 0.8f });
-        }
-    }
 };
 
 class GamePlayScene::PortalTutorialStep final : public GamePlayScene::TutorialStepState {

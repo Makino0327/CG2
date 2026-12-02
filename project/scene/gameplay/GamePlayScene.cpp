@@ -221,7 +221,14 @@ const GamePlayScene::FlowState& GamePlayScene::GetFlowState(Flow flow) {
 
 GamePlayScene::GamePlayScene() : flowState_(&GetFlowState(Flow::Playing)),
     fragmentPool_(std::make_shared<ObjectPool<Object3d>>(512)) {}
-void GamePlayScene::ChangeFlow(Flow flow) { flowState_ = &GetFlowState(flow); }
+void GamePlayScene::ChangeFlow(Flow flow)
+{
+    // ポーズや死亡演出などに入ったら、手持ちと着地点を片付ける。
+    if (flow != Flow::Playing && player_) {
+        player_->CancelGrenadeAim();
+    }
+    flowState_ = &GetFlowState(flow);
+}
 void GamePlayScene::BeginMissionFlow() { flowState_->OnActivated(*this); }
 void GamePlayScene::BeginDemoResultFlow() { flowState_->OnDemoResult(*this); }
 void GamePlayScene::BeginPlayerDeath(bool updateImmediately) { flowState_->OnPlayerDied(*this, updateImmediately); }
@@ -304,6 +311,8 @@ void GamePlayScene::UpdatePlaying()
         }
 
         if (player_) {
+            // デバッグカメラを抜けたときに投擲入力を持ち越さない。
+            player_->CancelGrenadeAim();
             player_->UpdateRenderOnly();
         }
 
@@ -612,6 +621,37 @@ void GamePlayScene::DrawShadow()
     for (auto& wall : wallObjects_) { wall->Draw(); }
 }
 
+void GamePlayScene::DrawGrenadePreview()
+{
+    // グレネードを手に持っている間だけ、着地円と予測線を表示する。
+    if (IsDemo() || !player_ || player_->IsDead() || !player_->IsGrenadeEquipped() ||
+        !grenadeLandingMarker_) { return; }
+    const auto& landing = player_->GetGrenadeLandingPreview();
+    if (!landing) { return; }
+
+    // 発電機の範囲と重なる場合も、少し上に着地マーカーを置く。
+    Vector3 markerPosition = *landing;
+    markerPosition.y += 0.08f;
+    grenadeLandingMarker_->SetTranslate(markerPosition);
+    grenadeLandingMarker_->UpdateTransform();
+    grenadeLandingMarker_->Draw();
+
+    const auto* camera = GetContext().camera;
+    const auto& trajectory = player_->GetGrenadeTrajectoryPreview();
+    if (!camera || !line3dCommon_ || trajectory.size() < 2) { return; }
+
+    // 空中の予測座標を赤い線でつなぎ、最後に床の円まで線を下ろす。
+    constexpr Vector4 kTrajectoryColor{ 1.0f, 0.11f, 0.07f, 1.0f };
+    grenadeTrajectoryLines_.Reset();
+    for (size_t i = 1; i < trajectory.size(); ++i) {
+        grenadeTrajectoryLines_.AddLine(trajectory[i - 1], trajectory[i], kTrajectoryColor);
+    }
+    grenadeTrajectoryLines_.AddLine(trajectory.back(), markerPosition, kTrajectoryColor);
+    grenadeTrajectoryLines_.SetWVP(MakeIdentity4x4(), camera->GetViewProjectionMatrix());
+    grenadeTrajectoryLines_.Upload();
+    grenadeTrajectoryLines_.Draw(true);
+}
+
 void GamePlayScene::Draw()
 {
     if (demoResult_) { demoResult_->Draw(); return; }
@@ -663,6 +703,12 @@ void GamePlayScene::Draw()
 
     // 床を描いた後に、1秒間の突進予告を赤い帯と矢印で重ねる。
     for (auto& boss : bosses_) { boss->DrawAttackWarning(); }
+
+    // 床や壁を描いた後で、発電機の円を半透明で重ねる。
+    DrawGeneratorRanges();
+
+    // 床と壁の深度が入った後に、着地予想の線と円を描く。
+    DrawGrenadePreview();
 
     // 死亡時の血だまりは、縁が床と混ざるよう床の後に描画する。
     if (player_) {
@@ -831,6 +877,7 @@ void GamePlayScene::Finalize()
     ammoSprites_.clear();
     // UIのモデルと文字を、参照先の描画リソースより先に解放する。
     grenadeUiModel_.reset();
+    grenadeLandingMarker_.reset();
     for (auto& glyph : grenadeCountSprites_) { glyph.reset(); }
     weaponNameSprite_.reset();
     reloadLabelSprite_.reset();

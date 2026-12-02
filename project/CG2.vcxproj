@@ -532,10 +532,10 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <None Include="Resources\shaders\Skybox.hlsli" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <!-- ポーズと作戦ブリーフィングの画像を、実行ファイル側にもコピーする。 -->
+  <!-- ポーズ、作戦ブリーフィング、プレイ中の操作案内を実行ファイル側にもコピーする。 -->
   <Target Name="CopyPauseUiTextures" AfterTargets="Build">
     <MakeDir Directories="$(OutDir)Resources\hud" />
-    <Copy SourceFiles="$(ProjectDir)Resources\hud\pause_labels.png;$(ProjectDir)Resources\hud\controls_briefing.png;$(ProjectDir)Resources\hud\controls_briefing_buttons.png"
+    <Copy SourceFiles="$(ProjectDir)Resources\hud\pause_labels.png;$(ProjectDir)Resources\hud\controls_briefing.png;$(ProjectDir)Resources\hud\controls_briefing_buttons.png;$(ProjectDir)Resources\hud\controls_guide.png"
           DestinationFolder="$(OutDir)Resources\hud" SkipUnchangedFiles="true" />
   </Target>
   <ImportGroup Label="ExtensionTargets">
@@ -553,6 +553,12 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
           DestinationFolder="$(OutDir)Resources\hud" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)Resources\title\tutorial_label.png"
           DestinationFolder="$(OutDir)Resources\title" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- 発電機の床に置く半透明の円を、実行ファイル側にもコピーする。 -->
+  <Target Name="CopyGeneratorRangeAssets" AfterTargets="Build">
+    <MakeDir Directories="$(OutDir)Resources\generator" />
+    <Copy SourceFiles="$(ProjectDir)Resources\generator\activation_range.obj;$(ProjectDir)Resources\generator\activation_range.mtl"
+          DestinationFolder="$(OutDir)Resources\generator" SkipUnchangedFiles="true" />
   </Target>
   <!-- デモプレイ中の日本語ラベルを、実行ファイル側にもコピーする。 -->
   <Target Name="CopyDemoStatusTexture" AfterTargets="Build">

@@ -228,6 +228,8 @@ private:
     void DrawAmmoUiSprites();
     // 残弾UIの上へ、グレネードのモデルと残数を表示する。
     void DrawGrenadeUi();
+    // プレイヤーから着地点までの軌道と、床のマーカーを描く。
+    void DrawGrenadePreview();
     // ボスHPバー用Spriteを現在HPに合わせて更新する
     void UpdateBossHpUiSprites();
     // ボスHPバー用Spriteを描画する
@@ -240,6 +242,8 @@ private:
     // 発電機の操作案内と起動メーターを作成・更新・描画する
     void InitializeGeneratorUi();
     void UpdateGeneratorInteraction(double deltaSeconds);
+    // 発電機の起動範囲を床に重ねて描く。
+    void DrawGeneratorRanges();
     void DrawGeneratorUi();
     // 左上の目的と発電機の起動数を表示する。
     void InitializeGuideUi();
@@ -430,6 +434,9 @@ private:
     // ワールド用カメラから独立して、UIのモデルを正面から映す。
     Camera grenadeUiCamera_;
     std::unique_ptr<Object3d> grenadeUiModel_;
+    // グレネードの着地予想を床に示す円。
+    std::unique_ptr<Object3d> grenadeLandingMarker_;
+    DebugLine3D grenadeTrajectoryLines_;
     // 左側にx、右側に残数または無限記号を表示する。
     std::array<std::unique_ptr<Sprite>, 2> grenadeCountSprites_;
 
@@ -484,6 +491,10 @@ private:
     struct GeneratorData {
         std::string name;
         LevelColliderData collider{};
+        // 起動範囲の中心。Yは発電機を置いた床の高さ。
+        Vector3 rangeCenter{};
+        // 発電機ごとに円の位置と描画用の行列を持つ。
+        std::unique_ptr<Object3d> rangeObject;
         GeneratorActivation activation;
         float nextReinforcementCheck = 0.0f; // 次に出現地点を確認する起動進捗。
     };
@@ -493,6 +504,7 @@ private:
         Vector3 marker{};
         bool processed = false;
     };
+    void InitializeGeneratorRange(GeneratorData& generator);
     void UpdateGeneratorReinforcements(GeneratorData& generator);
     std::unordered_map<std::string, std::vector<ReinforcementSpawn>> generatorReinforcementSpawns_;
     std::vector<GeneratorData> generators_;

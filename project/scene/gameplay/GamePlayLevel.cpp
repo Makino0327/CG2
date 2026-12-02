@@ -285,6 +285,11 @@ void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
                 GeneratorData generator;
                 generator.name = objectData.name;
                 generator.collider = worldCollider;
+                // 水平位置は当たり判定の中心、高さはモデルの設置位置を使う。
+                generator.rangeCenter = {
+                    worldCollider.center.x, objectData.translation.y, worldCollider.center.z
+                };
+                InitializeGeneratorRange(generator);
                 generators_.push_back(std::move(generator));
             }
 

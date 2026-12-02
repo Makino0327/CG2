@@ -70,8 +70,10 @@ void DebugLine3D::Upload()
     // 必要なバッファサイズを求める
     size_t bufferSize = sizeof(DebugLineVertex) * vertices_.size();
 
-    // 頂点バッファを作る
-    vertexBuffer_ = dxCommon_->CreateBufferResource(bufferSize);
+    // 前フレームのGPU処理は完了しているので、容量が足りる間はバッファを再利用する。
+    if (!vertexBuffer_ || vertexBuffer_->GetDesc().Width < bufferSize) {
+        vertexBuffer_ = dxCommon_->CreateBufferResource(sizeof(DebugLineVertex) * vertices_.capacity());
+    }
 
     DebugLineVertex* mapped = nullptr;
 
@@ -94,7 +96,7 @@ void DebugLine3D::Upload()
     vertexBufferView_.StrideInBytes = sizeof(DebugLineVertex);
 }
 
-void DebugLine3D::Draw()
+void DebugLine3D::Draw(bool depthTest)
 {
     if (vertices_.empty()) {
         // 描く線が無ければ何もしない
@@ -108,7 +110,7 @@ void DebugLine3D::Draw()
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     // 線描画の共通設定を行う
-    line3dCommon_->CommonDrawSetting();
+    line3dCommon_->CommonDrawSetting(depthTest);
 
     // 頂点バッファを設定する
     commandList->IASetVertexBuffers(0, 1, &vertexBufferView_);
