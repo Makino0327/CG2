@@ -27,6 +27,22 @@ namespace {
     // 音声の再生とは独立した、敵の聴覚AIが発電機へ反応する距離。
     constexpr float kGeneratorSoundRadius = 25.0f;
 
+    // 発電機の状態ごとに、案内画像の行、パネルの高さ、案内とゲージの色をまとめる。
+    struct GeneratorUiStyle {
+        float labelRow;
+        float panelHeight;
+        Vector4 labelColor;
+        Vector4 gaugeColor;
+    };
+
+    // GeneratorActivation::State の順に並べる。一時停止中は起動中の配色で案内だけ差し替える。
+    constexpr std::array<GeneratorUiStyle, 3> kGeneratorUiStyles{{
+        { 0.0f, 64.0f, { 1.0f, 0.9f, 0.2f, 1.0f }, {} },
+        { 1.0f, 100.0f, { 1.0f, 0.9f, 0.2f, 1.0f }, { 1.0f, 0.85f, 0.1f, 1.0f } },
+        { 2.0f, 100.0f, { 0.3f, 1.0f, 0.45f, 1.0f }, { 0.2f, 0.9f, 0.35f, 1.0f } },
+    }};
+    constexpr float kGeneratorPausedLabelRow = 3.0f;
+
     // 発電機を中心とした円の判定には、床に沿った水平距離を使う。
     float GetGeneratorDistanceSqXZ(const Vector3& position, const Vector3& center)
     {
@@ -432,10 +448,10 @@ void GamePlayScene::DrawGeneratorUi()
 
     const auto& generator = generators_[generatorUiIndex_];
     const auto& activation = generator.activation;
-    const bool isIdle = activation.GetState() == GeneratorActivation::State::Idle;
-    const bool isActive = activation.GetState() == GeneratorActivation::State::Active;
+    const auto state = activation.GetState();
+    const auto& style = kGeneratorUiStyles[static_cast<size_t>(state)];
     // 起動途中で円から出た場合は、ゲージの上に再開方法を表示する。
-    const bool isPaused = !isIdle && !isActive &&
+    const bool isPaused = state == GeneratorActivation::State::Starting &&
         GetGeneratorDistanceSqXZ(player_->GetWorldPosition(), generator.rangeCenter)
             > kGeneratorRangeRadiusSq;
     const float centerX = static_cast<float>(WinApp::kClientWidth) * 0.5f;
@@ -444,28 +460,19 @@ void GamePlayScene::DrawGeneratorUi()
     // 画面下中央に操作案内を表示し、起動を始めたらその下へメーターを出す
     GetContext().spriteCommon->CommonDrawSetting();
     generatorUiPanel_->SetPosition({ centerX - 200.0f, topY });
-    generatorUiPanel_->SetSize({ 400.0f, isIdle ? 64.0f : 100.0f });
+    generatorUiPanel_->SetSize({ 400.0f, style.panelHeight });
     generatorUiPanel_->Update();
     generatorUiPanel_->Draw();
 
-    // ラベル画像は上から、操作案内・起動中・完了・一時停止の順。
-    float labelRow = 1.0f;
-    if (isIdle) {
-        labelRow = 0.0f;
-    } else if (isActive) {
-        labelRow = 2.0f;
-    } else if (isPaused) {
-        labelRow = 3.0f;
-    }
+    const float labelRow = isPaused ? kGeneratorPausedLabelRow : style.labelRow;
     generatorUiLabel_->SetTextureLeftTop({ 0.0f, labelRow * 64.0f });
     generatorUiLabel_->SetPosition({ centerX - 180.0f, topY + 10.0f });
     generatorUiLabel_->SetSize({ 360.0f, 45.0f });
-    generatorUiLabel_->SetColor(isActive
-        ? Vector4{ 0.3f, 1.0f, 0.45f, 1.0f } : Vector4{ 1.0f, 0.9f, 0.2f, 1.0f });
+    generatorUiLabel_->SetColor(style.labelColor);
     generatorUiLabel_->Update();
     generatorUiLabel_->Draw();
 
-    if (!isIdle) {
+    if (state != GeneratorActivation::State::Idle) {
         // メーターは左から右へ伸び、起動完了時は満タンの緑色にする
         generatorGaugeFrame_->SetPosition({ centerX - 162.0f, topY + 66.0f });
         generatorGaugeFrame_->SetSize({ 324.0f, 18.0f });
@@ -478,8 +485,7 @@ void GamePlayScene::DrawGeneratorUi()
         if (activation.GetProgress() > 0.0f) {
             generatorGaugeFill_->SetPosition({ centerX - 160.0f, topY + 68.0f });
             generatorGaugeFill_->SetSize({ 320.0f * activation.GetProgress(), 14.0f });
-            generatorGaugeFill_->SetColor(isActive
-                ? Vector4{ 0.2f, 0.9f, 0.35f, 1.0f } : Vector4{ 1.0f, 0.85f, 0.1f, 1.0f });
+            generatorGaugeFill_->SetColor(style.gaugeColor);
             generatorGaugeFill_->Update();
             generatorGaugeFill_->Draw();
         }

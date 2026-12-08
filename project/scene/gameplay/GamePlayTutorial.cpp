@@ -61,6 +61,21 @@ namespace {
     constexpr Vector4 kUiInactive{ 0.22f, 0.29f, 0.25f, 1.0f };
     constexpr Vector4 kUiDanger{ 0.95f, 0.32f, 0.28f, 1.0f };     // やられた時だけ赤で知らせる
 
+    // 通知ごとの見出し・補足の画像行と、見出し・装飾線の色をまとめる。
+    struct TutorialBannerStyle {
+        std::array<int, 2> rows;
+        Vector4 mainColor;
+        Vector4 lineColor;
+    };
+
+    // TutorialFlow::Notice の順に並べる。None は描画しない。
+    constexpr std::array<TutorialBannerStyle, 4> kTutorialBannerStyles{{
+        {},
+        { { kBannerClear, kBannerNextRoom }, kUiGreen, kUiGreen },
+        { { kBannerDefeated, kBannerRetry }, kUiDanger, kUiDanger },
+        { { kBannerFinished, kBannerBackToTitle }, kUiWhite, kUiGreen },
+    }};
+
     Vector4 WithAlpha(Vector4 color, float alpha)
     {
         color.w *= alpha;
@@ -152,18 +167,17 @@ void GamePlayScene::ResetTutorial(const std::vector<LevelObjectData>& allObjects
             tutorialGoal_ = object.translation;
             continue;
         }
-        // 弾薬の種類は、ラベル画像と同じ順番(ハンドガン・ライフル・ショットガン)で選ぶ
-        size_t styleIndex = kAmmoDropStyles.size();
-        if (object.name == "TutorialAmmo_Handgun") { styleIndex = 0; }
-        if (object.name == "TutorialAmmo_AssaultRifle") { styleIndex = 1; }
-        if (object.name == "TutorialAmmo_Shotgun") { styleIndex = 2; }
-        if (styleIndex >= kAmmoDropStyles.size()) { continue; }
+        // JSON の配置名から弾薬の設定を探し、ラベル描画にも使う配列番号を取得する。
+        const auto style = std::find_if(kAmmoDropStyles.begin(), kAmmoDropStyles.end(),
+            [&object](const AmmoDropStyle& entry) { return object.name == entry.tutorialObjectName; });
+        if (style == kAmmoDropStyles.end()) { continue; }
+        const size_t styleIndex = static_cast<size_t>(style - kAmmoDropStyles.begin());
 
         constexpr float kHoverHeight = 0.36f;
         const float groundY = groundHeight(object.translation.x, object.translation.z);
         auto model = std::make_unique<Object3d>();
         model->Initialize(GetContext().object3dCommon);
-        model->SetModel(kAmmoDropStyles[styleIndex].modelPath);
+        model->SetModel(style->modelPath);
         model->SetCamera(GetContext().camera);
         model->SetTranslate({ object.translation.x, groundY + kHoverHeight, object.translation.z });
         model->UpdateTransform();
@@ -522,28 +536,13 @@ void GamePlayScene::DrawTutorialNotice()
 {
     const TutorialFlow::Notice notice = tutorial_.GetNotice();
     if (notice == TutorialFlow::Notice::None || !tutorialBannerBack_) { return; }
+    const auto& style = kTutorialBannerStyles[static_cast<size_t>(notice)];
     GetContext().spriteCommon->CommonDrawSetting();
 
     // 出始めと消え際をなめらかにする
     const float elapsed = static_cast<float>(tutorial_.GetNoticeDuration() - tutorial_.GetNoticeFrames());
     const float alpha = SmoothStep(elapsed / 10.0f) * SmoothStep(static_cast<float>(tutorial_.GetNoticeFrames()) / 20.0f);
     const float pop = 1.0f + 0.08f * (1.0f - SmoothStep(elapsed / 12.0f));
-
-    int mainRow = kBannerClear;
-    int subRow = kBannerNextRoom;
-    // クリアは緑、完了は白で出し、上下の線はどちらも緑。やられた時だけ赤にする
-    Vector4 mainColor = kUiGreen;
-    Vector4 lineColor = kUiGreen;
-    if (notice == TutorialFlow::Notice::Defeated) {
-        mainRow = kBannerDefeated;
-        subRow = kBannerRetry;
-        mainColor = kUiDanger;
-        lineColor = kUiDanger;
-    } else if (notice == TutorialFlow::Notice::Finished) {
-        mainRow = kBannerFinished;
-        subRow = kBannerBackToTitle;
-        mainColor = kUiWhite;
-    }
 
     const float centerX = static_cast<float>(WinApp::kClientWidth) * 0.5f;
     // チェック項目が2つある時の課題パネル(下端y=200)と重ならない高さに置く
@@ -559,19 +558,18 @@ void GamePlayScene::DrawTutorialNotice()
         auto& line = *tutorialBannerLines_[i];
         line.SetPosition({ centerX, i == 0 ? kBannerTop - 8.0f : kBannerTop + 120.0f });
         line.SetSize({ lineWidth, 2.0f });
-        line.SetColor(WithAlpha(lineColor, alpha));
+        line.SetColor(WithAlpha(style.lineColor, alpha));
         line.Update();
         line.Draw();
     }
 
-    const int rows[] = { mainRow, subRow };
     for (size_t i = 0; i < tutorialBannerLabels_.size(); ++i) {
         auto& label = *tutorialBannerLabels_[i];
         const float scale = i == 0 ? pop : 1.0f;
-        label.SetTextureLeftTop({ 0.0f, static_cast<float>(kBannerRow + rows[i]) * kRowHeight });
+        label.SetTextureLeftTop({ 0.0f, static_cast<float>(kBannerRow + style.rows[i]) * kRowHeight });
         label.SetSize({ kRowWidth * scale, kRowHeight * scale });
         label.SetPosition({ centerX, kBannerTop + (i == 0 ? 0.0f : 58.0f) - (scale - 1.0f) * kRowHeight * 0.5f });
-        label.SetColor(WithAlpha(i == 0 ? mainColor : kUiSubText, alpha));
+        label.SetColor(WithAlpha(i == 0 ? style.mainColor : kUiSubText, alpha));
         label.Update();
         label.Draw();
     }

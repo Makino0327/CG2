@@ -1101,16 +1101,10 @@ void GamePlayScene::DrawImGui()
     }
 
     if (player_) {
-        const char* equipName = "Unknown";
-        if (player_->GetAttackMode() == Player::AttackMode::Gun) {
-            equipName = "Gun";
-        } else if (player_->GetAttackMode() == Player::AttackMode::AssaultRifle) {
-            equipName = "Assault Rifle";
-        } else if (player_->GetAttackMode() == Player::AttackMode::Shotgun) {
-            equipName = "Shotgun";
-        } else if (player_->GetAttackMode() == Player::AttackMode::Knife) {
-            equipName = "Knife";
-        }
+        // 攻撃方法の表示名は Player::AttackMode と同じ順番で参照する。
+        constexpr std::array kAttackModeNames{ "Gun", "Assault Rifle", "Shotgun", "Knife" };
+        const size_t equipIndex = static_cast<size_t>(player_->GetAttackMode());
+        const char* equipName = equipIndex < kAttackModeNames.size() ? kAttackModeNames[equipIndex] : "Unknown";
 
         // ゲーム画面左上に現在装備をHUDとして表示する
         ImGui::SetNextWindowPos(ImVec2(20.0f, 20.0f), ImGuiCond_Always);

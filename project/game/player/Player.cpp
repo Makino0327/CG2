@@ -397,14 +397,9 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
 
     // Qキーでは銃だけを切り替え、近距離攻撃は右クリックを離した時の通常状態にする
     if (input_->TriggerKey(DIK_Q)) {
-        // Qキーを押すたびに銃を順番に切り替える
-        if (selectedGunMode_ == AttackMode::Gun) {
-            selectedGunMode_ = AttackMode::AssaultRifle;
-        } else if (selectedGunMode_ == AttackMode::AssaultRifle) {
-            selectedGunMode_ = AttackMode::Shotgun;
-        } else {
-            selectedGunMode_ = AttackMode::Gun;
-        }
+        // 銃の配列の順に進め、最後の銃からは先頭へ戻る。
+        const size_t selectedIndex = static_cast<size_t>(selectedGunMode_);
+        selectedGunMode_ = static_cast<AttackMode>((selectedIndex + 1) % guns_.size());
 
         // 銃を切り替えたらリロードや連射状態をリセットする
         // 切り替え時は全銃の入力継続と装填だけを解除し、弾薬は維持する。

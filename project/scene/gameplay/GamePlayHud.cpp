@@ -12,6 +12,21 @@
 
 namespace {
 
+    // 残弾の見た目と武器名の画像行を、Player::AttackMode の銃の順に並べる。
+    struct AmmoUiStyle {
+        Vector2 bulletSize;
+        Vector2 gap;
+        int bulletsPerRow; // 0 のときは弾倉の上限に合わせる。
+        float labelRow;
+        Vector4 ammoColor;
+    };
+
+    constexpr std::array<AmmoUiStyle, 3> kAmmoUiStyles{{
+        { { 18.0f, 34.0f }, { 8.0f, 0.0f }, 0, 0.0f, { 1.0f, 0.86f, 0.10f, 0.95f } }, // ハンドガン
+        { { 10.0f, 24.0f }, { 5.0f, 7.0f }, 15, 1.0f, { 1.0f, 0.86f, 0.10f, 0.95f } }, // アサルトライフル
+        { { 22.0f, 38.0f }, { 10.0f, 0.0f }, 0, 2.0f, { 1.0f, 0.18f, 0.08f, 0.95f } }, // ショットガン
+    }};
+
     // 残弾UIの並び方をまとめた情報
     struct AmmoUiLayout {
         Vector2 bulletSize{};
@@ -66,25 +81,15 @@ void GamePlayScene::UpdateAmmoUiSprites()
     const Player::AttackMode attackMode = player_->GetSelectedGunMode();
     const int maxAmmo = player_->GetCurrentMaxAmmo();
     const int currentAmmo = player_->GetCurrentAmmo();
-    const bool isAssaultRifle = attackMode == Player::AttackMode::AssaultRifle;
-    const bool isShotgun = attackMode == Player::AttackMode::Shotgun;
 
-    // 武器ごとに弾UIの大きさと並びを変える
-    AmmoUiLayout layout{};
-    layout.bulletSize = isAssaultRifle
-        ? Vector2{ 10.0f, 24.0f }
-        : (isShotgun ? Vector2{ 22.0f, 38.0f } : Vector2{ 18.0f, 34.0f });
-    layout.gapX = isAssaultRifle ? 5.0f : (isShotgun ? 10.0f : 8.0f);
-    layout.gapY = isAssaultRifle ? 7.0f : 0.0f;
-    // ライフルは1行15発、ほかの銃は弾倉の上限に合わせて1行に並べる。
-    layout.bulletsPerRow = isAssaultRifle ? 15 : std::max(1, maxAmmo);
-    layout.startX = 32.0f;
-    layout.startY = static_cast<float>(WinApp::kClientHeight) - 58.0f;
-
-    // ショットガンだけ残弾UIの弾を赤くする
-    const Vector4 ammoColor = isShotgun
-        ? Vector4{ 1.0f, 0.18f, 0.08f, 0.95f }
-        : Vector4{ 1.0f, 0.86f, 0.10f, 0.95f };
+    // 選択中の銃の設定を使って、共通の描画処理へ渡す配置を決める。
+    const auto& style = kAmmoUiStyles.at(static_cast<size_t>(attackMode));
+    const int bulletsPerRow = style.bulletsPerRow > 0 ? style.bulletsPerRow : std::max(1, maxAmmo);
+    const AmmoUiLayout layout{
+        style.bulletSize, style.gap.x, style.gap.y, bulletsPerRow,
+        32.0f, static_cast<float>(WinApp::kClientHeight) - 58.0f
+    };
+    const Vector4& ammoColor = style.ammoColor;
 
     // 武器が替わったら並びが変わるので、アニメーションせず即座に整列させる
     const bool layoutChanged =
@@ -164,8 +169,7 @@ void GamePlayScene::UpdateAmmoUiSprites()
 
         // 武器を切り替えたフレームで、残弾の上に選択中の武器名を出す。
         if (layoutChanged) {
-            const float labelRow = isAssaultRifle ? 1.0f : (isShotgun ? 2.0f : 0.0f);
-            weaponNameSprite_->SetTextureLeftTop({ 0.0f, labelRow * weaponNameSprite_->GetTextureSize().y });
+            weaponNameSprite_->SetTextureLeftTop({ 0.0f, style.labelRow * weaponNameSprite_->GetTextureSize().y });
             weaponNameSprite_->SetPosition({ layout.startX, topY - headerHeight + padding });
             weaponNameSprite_->Update();
         }

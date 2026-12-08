@@ -365,9 +365,10 @@ private:
     // レベルの再読み込みや増援をまたいで、敵とボスの破片を共有・再利用する。
     std::shared_ptr<ObjectPool<Object3d>> fragmentPool_;
 
-    // モデル、回収先、光の色を弾種ごとにまとめる。順番はラベル画像と揃える。
+    // モデル、回収先、光の色、チュートリアルの配置名を弾種ごとにまとめる。順番はラベル画像と揃える。
     struct AmmoDropStyle {
         const char* modelPath;
+        const char* tutorialObjectName;
         Player::AttackMode weapon;
         int rounds;
         Vector4 glowColor;
@@ -375,9 +376,12 @@ private:
         float labelOffsetY;
     };
     static constexpr std::array<AmmoDropStyle, 3> kAmmoDropStyles{{
-        { "handgun_ammo/handgun_ammo.obj", Player::AttackMode::Gun, 7, { 1.0f, 0.70f, 0.22f, 0.13f }, 0.86f, 27.0f },
-        { "assault_rifle_ammo/assault_rifle_ammo.obj", Player::AttackMode::AssaultRifle, 15, { 0.22f, 0.76f, 1.0f, 0.15f }, 0.95f, 32.0f },
-        { "shotgun_ammo/shotgun_ammo.obj", Player::AttackMode::Shotgun, 3, { 1.0f, 0.25f, 0.15f, 0.17f }, 0.88f, 28.0f },
+        { "handgun_ammo/handgun_ammo.obj", "TutorialAmmo_Handgun", Player::AttackMode::Gun,
+            7, { 1.0f, 0.70f, 0.22f, 0.13f }, 0.86f, 27.0f },
+        { "assault_rifle_ammo/assault_rifle_ammo.obj", "TutorialAmmo_AssaultRifle", Player::AttackMode::AssaultRifle,
+            15, { 0.22f, 0.76f, 1.0f, 0.15f }, 0.95f, 32.0f },
+        { "shotgun_ammo/shotgun_ammo.obj", "TutorialAmmo_Shotgun", Player::AttackMode::Shotgun,
+            3, { 1.0f, 0.25f, 0.15f, 0.17f }, 0.88f, 28.0f },
     }};
     // 弾薬は敵の死亡演出が終わった後も回収されるまで残る。
     struct AmmoDrop {
