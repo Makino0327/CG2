@@ -595,12 +595,8 @@ void TitleScene::CheckBulletHits() {
         }
         if (hitEnemy) {
             bullet->OnHit(nearestTime);
-            const BoxCollider enemyCollider = hitEnemy->GetBulletCollider(nearestTime);
-            const Vector3 hitDirection = Normalize(bullet->GetVelocity());
-            const Vector3 bulletPosition = bullet->GetCollider().center;
-            // タイトルでも、敵の箱の命中面へ血しぶきの位置を合わせる。
-            const Vector3 hitPosition = Collision::ClosestPointOnBox(bulletPosition, enemyCollider);
-            hitEnemy->OnHit(hitPosition, hitDirection);
+            // タイトルでも本編と同じ処理で、命中面の外に血しぶきを出す。
+            hitEnemy->ApplyBulletHit(*bullet, nearestTime);
         }
         // 命中位置が決まってから、その位置までの軌跡を生成する。
         bullet->FinishUpdate();

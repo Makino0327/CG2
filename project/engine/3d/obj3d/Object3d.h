@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <string_view>
 #include <vector>
 #include "Math.h"
 #include <cassert>
@@ -15,6 +16,13 @@
 class Object3dCommon;
 class Model;
 class Camera;
+
+// 移動とは別の時刻で進める、上半身などのモーション。
+struct AnimationPoseLayer {
+	const Animation* animation = nullptr;
+	float time = 0.0f;
+	float weight = 1.0f;
+};
 
 // Lightingの方式を定義する列挙型
 enum class LightingType {
@@ -41,11 +49,14 @@ public:
 	// 初期化
 	void Initialize(Object3dCommon* object3dCommon);
 
-	void Update();
+	void Update(const AnimationPoseLayer& poseLayer = {});
 	// 接触補正ではアニメーションを進めず、描画用の位置だけ更新する。
 	void UpdateTransform();
+	// 手持ちモデルなどの描画行列を、親のボーンを含む行列へ合成する。
+	void UpdateTransform(const Matrix4x4& parentWorld);
 
-	void Draw();
+	// スキニング付きのモデルでは、指定した名前で始まるメッシュを省いて描画できる。
+	void Draw(std::string_view hiddenMeshPrefix = {});
 
 	void DrawLightImGui();
 

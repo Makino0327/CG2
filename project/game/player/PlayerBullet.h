@@ -54,6 +54,8 @@ public:
 
     // 命中エフェクトへ弾の進行方向を渡すため速度を返す
     const Vector3& GetVelocity() const { return velocity_; }
+    // 命中した敵が、弾の飛んできた側を向くために使う。
+    const Vector3& GetLaunchPosition() const { return launchPosition_; }
 
     // 画面上のマウスから、カメラの手前と奥を結ぶ線を取得する。
     static bool GetMouseRay(Camera* camera, Input* input, Vector3& start, Vector3& end);
@@ -100,11 +102,13 @@ private:
 
     // 弾の位置
     Vector3 position_ = { 0.0f, 0.0f, 0.0f };
+    Vector3 launchPosition_{}; // 発射位置はプールで再利用するたびに更新する。
     // 前の位置を残し、当たり判定と軌跡で同じ移動区間を使う。
     Vector3 previousPosition_ = { 0.0f, 0.0f, 0.0f };
     // 壁で止まる前の終点と時刻を保存し、敵と壁を同じ時間軸で比べる。
     Vector3 movementEnd_ = { 0.0f, 0.0f, 0.0f };
     float wallHitTime_ = 1.0f;
+    SurfaceContact wallImpactSurface_{}; // 敵との命中順を確定するまで、壁の命中面を保存する。
     // 壁への命中と軌跡は、敵の判定が終わった後に一度だけ確定する。
     bool wallHitPending_ = false;
     bool effectsPending_ = false;

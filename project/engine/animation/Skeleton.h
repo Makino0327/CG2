@@ -27,8 +27,8 @@ struct Skeleton {
 int32_t CreateJoint(const Node& node, const std::optional<int32_t>& parent, std::vector<Joint>& joints);
 Skeleton CreateSkeleton(const Node& rootNode);
 void UpdateSkeleton(Skeleton& skeleton);
-// Animation を Skeleton に適用する
-void ApplyAnimation(Skeleton& skeleton, const Animation& animation, float animationTime);
+// 指定の骨にモーションを適用し、重みが1未満なら現在の姿勢と混ぜる。
+void ApplyAnimation(Skeleton& skeleton, const Animation& animation, float animationTime, float weight = 1.0f);
 
 // 親をたどってモデル空間での骨の回転を求める。
 Quaternion GetJointModelRotation(const Skeleton& skeleton, int32_t jointIndex);

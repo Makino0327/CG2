@@ -195,6 +195,7 @@ void Enemy::Initialize(Object3dCommon* object3dCommon, Camera* camera, const Vec
     hp_ = maxHp_;
     isDead_ = false;
     deathDropConsumed_ = false;
+    hitStagger_ = {};
     // 同じ敵を再初期化する場合も、前回の破片を共有プールへ返す。
     for (auto& fragment : deathFragments_) { fragment = DeathFragment{}; }
 
@@ -554,6 +555,13 @@ void Enemy::Update()
 
     // 前フレームの状態を保存する
     prevPosition_ = position_;
+    if (hitStagger_.Update()) {
+        // 被弾中は巡回や追跡を進めず、攻撃元を向いて足元だけ床に合わせる。
+        rotation_.y = hitStagger_.GetFacingYaw(position_, rotation_.y);
+        ResolveGroundHeight(position_);
+        UpdateRenderOnly();
+        return;
+    }
     if (isPassive_) {
         // 練習用の敵は床に立たせるだけで、視界や移動のAIを動かさない。
         isTargetInSight_ = false;
@@ -727,14 +735,14 @@ BoxCollider Enemy::GetBulletCollider(float frameTime) const
         { std::abs(scale_.x), std::abs(scale_.y), std::abs(scale_.z) }, rotation_.y };
 }
 
-void Enemy::OnHit(const Vector3& hitPosition, const Vector3& hitDirection)
+void Enemy::OnHit(const SurfaceContact& hitSurface, const Vector3& attackOrigin)
 {
     if (isDead_) {
         return;
     }
 
-    // 弾が進んできた方向へ血しぶきを飛ばす
-    EmitBloodSplatter(hitPosition, hitDirection);
+    // 命中面の法線を使い、敵の外へ向かって血しぶきを飛ばす。
+    HitEffects::EmitBloodSplatter(bloodParticleSystem_, hitSurface);
 
     // 被弾するたびにHPを1減らす
     hp_--;
@@ -749,7 +757,12 @@ void Enemy::OnHit(const Vector3& hitPosition, const Vector3& hitDirection)
 
         // 大きな血しぶきとOBJ破片を発生させる
         StartDeathEffect();
+        return;
     }
+
+    // 命中するたびに短いひるみを取り直し、連続命中で時間を足し合わせない。
+    constexpr int kStaggerFrames = 10;
+    hitStagger_.Start(attackOrigin, kStaggerFrames);
 }
 
 void Enemy::OnExplosionHit()
@@ -765,40 +778,6 @@ void Enemy::OnExplosionHit()
     // 通常死亡と同じOBJ破片と血しぶき演出を開始する
     StartDeathEffect();
 }
-void Enemy::OnMeleeDamage(const Vector3& hitPosition, const Vector3& hitDirection)
-{
-    // すでに死亡している敵には何もしない
-    if (isDead_) {
-        return;
-    }
-
-    // 斬られた位置から血しぶきを出す
-    EmitBloodSplatter(hitPosition, hitDirection);
-
-    // 通常近接攻撃は1ダメージだけ与える
-    hp_--;
-
-    // HPが0になったときだけ撃破扱いにする
-    if (hp_ <= 0) {
-        // HPを0で止める
-        hp_ = 0;
-
-        // 死亡状態にして、通常の敵モデルを非表示にする
-        isDead_ = true;
-
-        // 通常撃破と同じ血しぶきと破片を発生させる
-        StartDeathEffect();
-    }
-}
-
-void Enemy::EmitBloodSplatter(
-    const Vector3& hitPosition,
-    const Vector3& hitDirection)
-{
-    // プレイヤーと同じ生成処理を使い、敵の色と散り方を維持する。
-    HitEffects::EmitBloodSplatter(bloodParticleSystem_, hitPosition, hitDirection);
-}
-
 void Enemy::StartDeathEffect()
 {
     // 死亡演出の時間を最初から開始する
@@ -1990,7 +1969,14 @@ bool Enemy::CheckBulletHit(const PlayerBullet& bullet, float& hitTime) const {
 }
 
 BulletHitFeedback Enemy::ApplyBulletHit(const PlayerBullet& bullet, float hitTime) {
-    const Vector3 position = Collision::ClosestPointOnBox(bullet.GetCollider().center, GetBulletCollider(hitTime));
-    OnHit(position, Normalize(bullet.GetVelocity()));
+    const BoxCollider hitBox = GetBulletCollider(hitTime);
+    const Vector3& velocity = bullet.GetVelocity();
+    auto surface = Collision::GetBoxSurfaceContact(bullet.GetCollider().center, hitBox,
+        { -velocity.x, -velocity.y, -velocity.z });
+    // 命中時の面を現在の敵の位置へ移し、そのフレームのモデルに埋まらないようにする。
+    surface.position.x += position_.x - hitBox.center.x;
+    surface.position.y += position_.y - hitBox.center.y;
+    surface.position.z += position_.z - hitBox.center.z;
+    OnHit(surface, bullet.GetLaunchPosition());
     return {};
 }

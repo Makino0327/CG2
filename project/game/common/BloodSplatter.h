@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../engine/particle/Particle.h"
+#include "../collision/Collision.h"
 #include <array>
 #include <random>
 
@@ -8,23 +9,15 @@ namespace HitEffects {
     // 敵とプレイヤーで、発光しない暗赤色の血しぶきの見た目を統一する。
     inline void EmitBloodSplatter(
         ParticleSystem* bloodParticleSystem,
-        const Vector3& hitPosition,
-        const Vector3& hitDirection)
+        const SurfaceContact& surface)
     {
         if (!bloodParticleSystem) {
             return;
         }
 
-        // 攻撃の進行方向とは逆側へ血しぶきを噴き出させる
-        Vector3 reverseHitDirection = {
-            -hitDirection.x,
-            -hitDirection.y,
-            -hitDirection.z
-        };
-        Vector3 forward = Normalize(reverseHitDirection);
-        Vector3 side = { -forward.z, 0.0f, forward.x };
-        // 攻撃を受けた体の表面から血しぶきを出す
-        Vector3 bloodPosition = hitPosition;
+        // 上面や側面でも、ばらつきが表面に沿うように2本の軸を作る。
+        const Vector3& outward = surface.normal;
+        const auto [side, up] = surface.GetTangents();
 
         // 被弾方向を中心に密度の高い扇状の血しぶきを作る
         constexpr int kBloodParticleCount = 22;
@@ -39,7 +32,7 @@ namespace HitEffects {
         static std::mt19937 randomEngine(std::random_device{}());
         std::uniform_real_distribution<float> sideOffsetDistribution(-0.38f, 0.38f);
         std::uniform_real_distribution<float> heightOffsetDistribution(-0.28f, 0.38f);
-        std::uniform_real_distribution<float> depthOffsetDistribution(-0.12f, 0.22f);
+        std::uniform_real_distribution<float> depthOffsetDistribution(0.0f, 0.22f);
         std::uniform_real_distribution<float> sizeDistribution(0.55f, 1.0f);
 
         for (int index = 0; index < kBloodParticleCount; ++index) {
@@ -53,9 +46,9 @@ namespace HitEffects {
             float upwardPower = 0.25f + 0.16f * static_cast<float>(index % 7);
 
             Vector3 velocity = {
-                forward.x * forwardPower + side.x * sidePower,
-                upwardPower,
-                forward.z * forwardPower + side.z * sidePower
+                outward.x * forwardPower + side.x * sidePower + up.x * upwardPower,
+                outward.y * forwardPower + up.y * upwardPower,
+                outward.z * forwardPower + side.z * sidePower + up.z * upwardPower
             };
 
             float size = sizeDistribution(randomEngine);
@@ -63,12 +56,13 @@ namespace HitEffects {
 
             float sideOffset = sideOffsetDistribution(randomEngine);
             float heightOffset = heightOffsetDistribution(randomEngine);
-            float depthOffset = depthOffsetDistribution(randomEngine);
+            // 粒子の大きさに応じて余白を取り、最初のフレームから体の外へ出す。
+            const Vector3 spawnBase = surface.Offset(size * 0.5f + 0.15f + depthOffsetDistribution(randomEngine));
 
             Vector3 spawnPosition = {
-                bloodPosition.x + side.x * sideOffset + forward.x * depthOffset,
-                bloodPosition.y + heightOffset,
-                bloodPosition.z + side.z * sideOffset + forward.z * depthOffset
+                spawnBase.x + side.x * sideOffset + up.x * heightOffset,
+                spawnBase.y + up.y * heightOffset,
+                spawnBase.z + side.z * sideOffset + up.z * heightOffset
             };
 
             const Vector4& color = kBloodColors[static_cast<size_t>(index) % kBloodColors.size()];
@@ -81,11 +75,12 @@ namespace HitEffects {
                 lifeTime);
         }
 
-        // 命中箇所へ大きめの濃い血の塊を重ねる
+        // 大きな粒はさらに外へ離し、胴体で隠れにくくする。
         bloodParticleSystem->Emit(
-            bloodPosition,
+            surface.Offset(0.70f),
             { 1.1f, 1.1f, 1.1f },
-            { forward.x * 0.7f, 0.3f, forward.z * 0.7f },
+            { outward.x * 0.7f + up.x * 0.3f, outward.y * 0.7f + up.y * 0.3f,
+                outward.z * 0.7f + up.z * 0.3f },
             { 0.38f, 0.008f, 0.005f, 0.48f },
             0.22f);
     }

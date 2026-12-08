@@ -67,6 +67,7 @@ void Boss::Initialize(
     // レベル再読み込み時に攻撃途中の状態を持ち越さない
     action_ = Action::Chase;
     actionTimer_ = 0;
+    hitStagger_ = {};
     attackCount_ = 0;
     stompAttack_ = false;
     impactThisFrame_ = false;
@@ -223,7 +224,8 @@ void Boss::Update(const Vector3& targetPosition, bool canAttack)
     if (isDead_) {
         UpdateDeathEffect();
     } else {
-        if (chargeCooldown_ > 0) { --chargeCooldown_; }
+        const bool staggering = hitStagger_.Update();
+        if (!staggering && chargeCooldown_ > 0) { --chargeCooldown_; }
         // 描画だけを揺らし、当たり判定の中心は地上の移動位置に保つ
         DrawPose pose{position_,rotation_,baseScale_};
         object_->SetColor({ 1.0f, 1.0f, 1.0f, 1.0f });
@@ -234,6 +236,13 @@ void Boss::Update(const Vector3& targetPosition, bool canAttack)
             actionTimer_ = 0;
             charge_.Reset();
             chargeRecovery_ = false;
+        } else if (staggering) {
+            // 攻撃や移動の時計を止め、身をかがめた高さや前傾を保ったまま攻撃元を向く。
+            pose = { object_->GetTranslate(), object_->GetRotate(), object_->GetScale() };
+            pose.rotation.y = hitStagger_.GetFacingYaw(position_, rotation_.y);
+            // 追跡中と攻撃後は向きを更新する。予告済みの攻撃方向は再開時に使う。
+            if (action_ == Action::Chase || action_ == Action::Recovery) { rotation_.y = pose.rotation.y; }
+            object_->SetColor({ 1.0f, 0.25f, 0.15f, 1.0f });
         } else {
             SelectActionBehavior().Update(*this, targetPosition, pose);
         }
@@ -606,8 +615,13 @@ bool Boss::CheckBulletHit(const PlayerBullet& bullet, float& hitTime) const {
     return bullet.CheckHit(GetCollider(), hitTime);
 }
 
-BulletHitFeedback Boss::ApplyBulletHit(const PlayerBullet&, float) {
+BulletHitFeedback Boss::ApplyBulletHit(const PlayerBullet& bullet, float) {
     OnHit();
+    if (!IsDead()) {
+        // ボスのひるみは短くし、ライフルの連射の間にも行動を進められるようにする。
+        constexpr int kStaggerFrames = 5;
+        hitStagger_.Start(bullet.GetLaunchPosition(), kStaggerFrames);
+    }
     // 撃破時だけ注視位置を通知し、カメラの具体的な操作はシーンへ任せる。
     return { IsDead() ? std::optional<Vector3>(GetCollider().center) : std::nullopt };
 }

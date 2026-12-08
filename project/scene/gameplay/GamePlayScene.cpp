@@ -1118,6 +1118,10 @@ void GamePlayScene::DrawImGui()
             ImGuiWindowFlags_NoMove |
             ImGuiWindowFlags_NoSavedSettings);
         ImGui::Text("Weapon : %s", equipName);
+#ifdef _DEBUG
+        // Pキーで切り替えた状態を装備名の下に表示する。
+        ImGui::Text("Unlimited Ammo [P]  %s", player_->HasDebugUnlimitedAmmo() ? "ON" : "OFF");
+#endif
         ImGui::End();
     }
 

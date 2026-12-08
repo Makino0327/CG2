@@ -30,12 +30,25 @@ public:
     int GetReloadTimer() const { return reloadTimer_; }
     bool IsReloading() const { return state_->IsReloading(); }
     void SetUnlimitedReserve(bool enabled) { unlimitedReserve_ = enabled; }
+#ifdef _DEBUG
+    bool HasDebugUnlimitedAmmo() const { return debugUnlimitedAmmo_; }
+    void SetDebugUnlimitedAmmo(bool enabled) {
+        debugUnlimitedAmmo_ = enabled;
+        // 無限弾薬を有効にしたら、進行中のリロードを中断してすぐ撃てるようにする。
+        if (enabled) { CancelReload(); }
+    }
+#endif
     void AddReserveAmmo(int rounds) {
         // 不正な補給と整数の上限超過を防ぎ、残弾を非負に保つ。
         if (rounds > 0) { reserve_ += (std::min)(rounds, (std::numeric_limits<int>::max)()-reserve_); }
     }
     // 装填の開始・継続・中断は、現在の銃の状態が受け付ける。
-    void StartReload() { state_->StartReload(*this); }
+    void StartReload() {
+#ifdef _DEBUG
+        if (debugUnlimitedAmmo_) { return; }
+#endif
+        state_->StartReload(*this);
+    }
     void UpdateReload() { state_->Update(*this); }
     void CancelReload() { state_->CancelReload(*this); }
     void RefillMagazine() {
@@ -50,6 +63,10 @@ protected:
         : capacity_((std::max)(1,capacity)), ammo_(std::clamp(ammo,0,capacity_)),
           reserve_((std::max)(0,reserve)), reloadDuration_((std::max)(1,reloadDuration)) {}
     template<class Emit> bool Fire(Emit&& emit) {
+#ifdef _DEBUG
+        // 弾倉も予備弾も消費せず、射撃方法や連射間隔は各銃の処理に任せる。
+        if (debugUnlimitedAmmo_) { return emit(); }
+#endif
         if (!state_->PrepareFire(*this)) { return false; }
         // 弾を生成できた射撃だけを消費し、散弾も一回として数える。
         if (!emit()) { return false; }
@@ -106,6 +123,9 @@ private:
     int reloadDuration_;
     int reloadTimer_ = 0;
     bool unlimitedReserve_ = false;
+#ifdef _DEBUG
+    bool debugUnlimitedAmmo_ = false;
+#endif
 };
 
 class Handgun final : public Gun {

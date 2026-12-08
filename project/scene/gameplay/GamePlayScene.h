@@ -207,7 +207,7 @@ private:
     // ナイフモード中の左クリックで、斬撃の演出と当たり判定を処理する。
     void UpdateMeleeAttack();
     // ナイフで切ったような斬撃エフェクトを出す
-    void EmitMeleeSlashEffect(const Vector3& center, const Vector3& direction);
+    void EmitMeleeSlashEffect(const Vector3& position);
     // マップCSVとレベルデータから床と壁のオブジェクトを作る
     void CreateMapObjects(const std::vector<LevelObjectData>& allObjects);
     // レベルデータから敵を生成する

@@ -97,6 +97,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="game\player\Gun.h" />
+    <ClInclude Include="game\player\KnifeSwing.h" />
     <ClInclude Include="game\collision\IBulletTarget.h" />
     <ClInclude Include="engine\particle\IParticleMesh.h" />
     <ClInclude Include="engine\base\offscreen\PostEffect.h" />
@@ -167,6 +168,7 @@
     <ClInclude Include="game\collision\Collision.h" />
     <ClInclude Include="game\collision\BodyContact.h" />
     <ClInclude Include="game\common\BloodSplatter.h" />
+    <ClInclude Include="game\common\HitStagger.h" />
     <ClInclude Include="scene\clear\ClearScene.h" />
     <ClInclude Include="scene\gameover\GameOverScene.h" />
     <ClInclude Include="scene\gameover\GameOverEffect.h" />

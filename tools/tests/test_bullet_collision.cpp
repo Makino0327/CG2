@@ -98,6 +98,33 @@ int main()
     const Vector3 restored = Collision::ToBoxLocal(world, rectangle);
     assert(std::abs(restored.x-2.0f) < 0.0001f && std::abs(restored.z) < 0.0001f);
     assert(Collision::SweepSphereBox({ 10, 2, -5 }, { 10, 2, -5 }, 0.4f, rectangle, time) && time == 0);
+
+    // 弾が箱の中から当たっても、回転した箱の攻撃元側の面から粒子を出す。
+    const SurfaceContact insideHit = Collision::GetBoxSurfaceContact(rectangle.center, rectangle,
+        { world.x - rectangle.center.x, 0.0f, world.z - rectangle.center.z });
+    const Vector3 insideHitLocal = Collision::ToBoxLocal(insideHit.position, rectangle);
+    assert(std::abs(insideHitLocal.x - 2.0f) < 0.0001f && std::abs(insideHitLocal.z) < 0.0001f);
+    const Vector3 insideSpawn = Collision::ToBoxLocal(insideHit.Offset(0.4f), rectangle);
+    assert(std::abs(insideSpawn.x - 2.4f) < 0.0001f);
+
+    // 角に当たった粒子は角の外へ離れ、面に沿って散らしても外向きの距離を保つ。
+    const SurfaceContact edgeHit = Collision::GetBoxSurfaceContact({ 1.2f, 1.2f, 0.0f },
+        unrotated, { 0.0f, 0.0f, -1.0f });
+    assert(edgeHit.position.x == 1.0f && edgeHit.position.y == 1.0f);
+    const Vector3 edgeSpawn = edgeHit.Offset(0.4f);
+    assert(edgeSpawn.x > 1.0f && edgeSpawn.y > 1.0f);
+    for (const Vector3& tangent : edgeHit.GetTangents()) {
+        const float alongNormal = tangent.x * edgeHit.normal.x + tangent.y * edgeHit.normal.y +
+            tangent.z * edgeHit.normal.z;
+        assert(std::abs(alongNormal) < 0.0001f);
+    }
+
+    // 薄い壁の内側から当たった場合は、弾が入ってきた側へ閃光を置く。
+    const BoxCollider thinWall{ {}, { 0.1f, 1.0f, 1.0f }, 0.0f };
+    const auto wallImpact = Collision::GetBoxSurfaceContact({}, thinWall, { -1.0f, 0.0f, 0.0f });
+    assert(wallImpact.position.x == -0.1f && wallImpact.normal.x == -1.0f);
+    assert(wallImpact.Offset(0.36f).x < -thinWall.halfSize.x);
+
     // 敵が横へ0.1移動した途中では接触するが、移動後の箱だけを見ると外れるケース。
     const BoxCollider movingEnemy{ { 0, 0, 0 }, { 1, 1, 1 }, 0 };
     const Vector3 movingStart{ 1.405f, 0, -2 }, movingEnd{ 1.405f, 0, -0.6f };

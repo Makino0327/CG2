@@ -425,6 +425,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="game\player\Gun.h" />
+    <ClInclude Include="game\player\KnifeSwing.h" />
     <ClInclude Include="game\collision\IBulletTarget.h" />
     <ClInclude Include="engine\particle\IParticleMesh.h" />
     <ClInclude Include="engine\base\offscreen\PostEffect.h" />
@@ -436,6 +437,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="game\collision\Collision.h" />
     <ClInclude Include="game\collision\BodyContact.h" />
     <ClInclude Include="game\common\BloodSplatter.h" />
+    <ClInclude Include="game\common\HitStagger.h" />
     <ClInclude Include="game\boss\Boss.h" />
     <ClInclude Include="game\boss\BossCharge.h" />
     <ClInclude Include="game\enemy\Enemy.h" />

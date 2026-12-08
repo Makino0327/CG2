@@ -136,8 +136,8 @@ def append_accessor(values, kind):
     return index
 
 
-def animation(name, seconds, shooting):
-    frames = round(seconds * 60)
+def animation(name, seconds, shooting, pose_builder=make_pose, sample_rate=60):
+    frames = round(seconds * sample_rate)
     times = [i * seconds / frames for i in range(frames + 1)]
     # 急な跳ね上がりとゆっくりした復帰に分け、射撃の重みを作る。
     def envelope(t):
@@ -148,8 +148,8 @@ def animation(name, seconds, shooting):
                 u = u * u * (3 - 2 * u)
                 return x + (y - x) * u
         return 0
-    poses = [make_pose(envelope(t) if shooting else 0,
-                       0 if shooting else 0.002 * math.sin(t / seconds * math.tau)) for t in times]
+    poses = [pose_builder(envelope(t) if shooting else 0,
+                          0 if shooting else 0.002 * math.sin(t / seconds * math.tau)) for t in times]
     time_accessor = append_accessor([(t,) for t in times], "SCALAR")
     result = {"name": name, "samplers": [], "channels": []}
     for index, node in enumerate(nodes):
@@ -172,9 +172,10 @@ def animation(name, seconds, shooting):
     return result
 
 
-# 元モデルは残し、専用のアニメーション入りモデルを別ファイルに出力する。
-model["animations"] = [animation("TwoHand_Aim", 2.0, False), animation("TwoHand_Shoot", 0.32, True)]
-model["buffers"] = [{"uri": "SwatTwoHand.bin", "byteLength": len(binary)}]
-(ASSET / "SwatTwoHand.bin").write_bytes(binary)
-(ASSET / "SwatTwoHand.gltf").write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")
-print("Created TwoHand_Aim / TwoHand_Shoot")
+if __name__ == "__main__":
+    # 元モデルは残し、専用のアニメーション入りモデルを別ファイルに出力する。
+    model["animations"] = [animation("TwoHand_Aim", 2.0, False), animation("TwoHand_Shoot", 0.32, True)]
+    model["buffers"] = [{"uri": "SwatTwoHand.bin", "byteLength": len(binary)}]
+    (ASSET / "SwatTwoHand.bin").write_bytes(binary)
+    (ASSET / "SwatTwoHand.gltf").write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")
+    print("Created TwoHand_Aim / TwoHand_Shoot")

@@ -25,6 +25,11 @@ void Player::BeginInitialize(
 {
     input_ = input;
 
+#ifdef _DEBUG
+    // 初期化し直したときは無限弾薬を解除する。
+    for (auto& gun : guns_) { gun->SetDebugUnlimitedAmmo(false); }
+#endif
+
     // 新しくゲームを始めるときは、通常の所持数と設定へ戻す。
     grenadeCount_ = kInitialGrenadeCount;
     unlimitedGrenades_ = false;
@@ -65,6 +70,23 @@ void Player::BeginInitialize(
     object_->SetModel("player_modular/Swat.gltf");
     object_->SetSkeletonVisible(false);
 
+    // 柄の原点を右手のボーンへ取り付けるため、モデルとボーン番号を先に準備する。
+    constexpr char kHeldKnifeModel[] = "knife/knife.obj";
+    ModelManager::GetInstance()->LoadModel(kHeldKnifeModel);
+    heldKnife_ = std::make_unique<Object3d>();
+    heldKnife_->Initialize(object3dCommon);
+    heldKnife_->SetModel(kHeldKnifeModel);
+    constexpr char kHeldRifleModel[] = "assault_rifle/assault_rifle.obj";
+    ModelManager::GetInstance()->LoadModel(kHeldRifleModel);
+    heldRifle_ = std::make_unique<Object3d>();
+    heldRifle_->Initialize(object3dCommon);
+    heldRifle_->SetModel(kHeldRifleModel);
+    const auto& joints = object_->GetSkeleton().jointMap;
+    const auto wrist = joints.find("Wrist.R");
+    rightWristJoint_ = wrist == joints.end() ? -1 : wrist->second;
+    knifeImpactPending_ = false;
+    knifeSwing_.Cancel();
+
     // 手持ちにはUIと同じモデルを使う。投げた後の点滅用マテリアルからは独立させる。
     constexpr char kHeldGrenadeModel[] = "./grenade/grenade.obj";
     ModelManager::GetInstance()->LoadModel(kHeldGrenadeModel);
@@ -92,14 +114,14 @@ void Player::BeginInitialize(
 
 }
 
-bool Player::IsUpperBodyJoint(const std::string& name) const
+bool Player::IsJointInBranch(const std::string& name, std::string_view root) const
 {
     const Skeleton& skeleton = object_->GetSkeleton();
     const auto found = skeleton.jointMap.find(name);
     if (found == skeleton.jointMap.end()) { return false; }
     std::optional<int32_t> joint = found->second;
     while (joint) {
-        if (skeleton.joints[*joint].name == "Abdomen") { return true; }
+        if (skeleton.joints[*joint].name == root) { return true; }
         joint = skeleton.joints[*joint].parent;
     }
     return false;
@@ -111,35 +133,86 @@ void Player::PrepareAimingAnimations()
     const Animation& aiming = animations_[static_cast<size_t>(Motion::AimIdle)];
     object_->SetAnimationParentReference("Abdomen", aiming);
     std::erase_if(shootingOverlay_.nodeAnimations,
-        [this](const auto& node) { return !IsUpperBodyJoint(node.first); });
+        [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
 }
 
-void Player::CreateAimedLocomotion(size_t direction)
-{
-    const auto index = [](Motion motion) { return static_cast<size_t>(motion); };
-    const Animation& aiming = animations_[index(Motion::AimIdle)];
-    Animation aimed = animations_[index(Motion::Run) + direction];
-    aimed.duration *= 2.0f;
-    for (auto& [name, node] : aimed.nodeAnimations) {
-        for (auto& key : node.translate.keyframes) { key.time *= 2.0f; }
-        for (auto& key : node.rotate.keyframes) { key.time *= 2.0f; }
-        for (auto& key : node.scale.keyframes) { key.time *= 2.0f; }
-
-        // 腹部より上の骨だけを対象にし、腰・脚・足は移動アニメーションに任せる。
-        const auto foundPose = aiming.nodeAnimations.find(name);
-        if (!IsUpperBodyJoint(name) || foundPose == aiming.nodeAnimations.end()) { continue; }
-        const NodeAnimation& pose = foundPose->second;
-        if (!pose.translate.keyframes.empty()) {
-            node.translate.keyframes = { { 0.0f, CalculateValue(pose.translate.keyframes, 0.0f) } };
-        }
-        if (!pose.rotate.keyframes.empty()) {
-            node.rotate.keyframes = { { 0.0f, CalculateValue(pose.rotate.keyframes, 0.0f) } };
-        }
-        if (!pose.scale.keyframes.empty()) {
-            node.scale.keyframes = { { 0.0f, CalculateValue(pose.scale.keyframes, 0.0f) } };
+namespace {
+    // 複数の足運びを作る際に、元のモーションの周期をまとめて伸ばす。
+    void ScaleAnimationTime(Animation& animation, float timeScale)
+    {
+        if (timeScale == 1.0f) { return; }
+        animation.duration *= timeScale;
+        for (auto& [name, node] : animation.nodeAnimations) {
+            for (auto& key : node.translate.keyframes) { key.time *= timeScale; }
+            for (auto& key : node.rotate.keyframes) { key.time *= timeScale; }
+            for (auto& key : node.scale.keyframes) { key.time *= timeScale; }
         }
     }
-    animations_[index(Motion::AimRun) + direction] = std::move(aimed);
+
+    // 構えの最初の姿勢を基準に、移動モーションの動きを残す量を調整する。
+    template<class Value, class Interpolate>
+    void BlendReadyCurve(AnimationCurve<Value>& movement, const AnimationCurve<Value>& ready,
+        float movementWeight, Interpolate interpolate)
+    {
+        if (ready.keyframes.empty() || (movementWeight == 1.0f && !movement.keyframes.empty())) { return; }
+        const auto readyValue = CalculateValue(ready.keyframes, 0.0f);
+        if (movementWeight == 0.0f || movement.keyframes.empty()) {
+            movement.keyframes = { { 0.0f, readyValue } };
+            return;
+        }
+        for (auto& key : movement.keyframes) { key.value = interpolate(readyValue, key.value, movementWeight); }
+    }
+
+    void BlendReadyPose(NodeAnimation& movement, const NodeAnimation& ready, float movementWeight)
+    {
+        BlendReadyCurve(movement.translate, ready.translate, movementWeight, Lerp);
+        BlendReadyCurve(movement.rotate, ready.rotate, movementWeight, Slerp);
+        BlendReadyCurve(movement.scale, ready.scale, movementWeight, Lerp);
+    }
+}
+
+void Player::CreateArmedLocomotion(size_t direction, Motion idleMotion, Motion firstMotion, float timeScale)
+{
+    const auto index = [](Motion motion) { return static_cast<size_t>(motion); };
+    const Animation& ready = animations_[index(idleMotion)];
+    Animation locomotion = animations_[index(Motion::Run) + direction];
+    ScaleAnimationTime(locomotion, timeScale);
+    for (const auto& [name, node] : ready.nodeAnimations) {
+        if (!IsJointInBranch(name, "Abdomen")) { continue; }
+
+        // 銃の構えは腕を固定し、ナイフ装備中は握りを保ったまま肩と腕を振る。
+        float movementWeight = 0.0f;
+        if (idleMotion == Motion::KnifeIdle) {
+            if (IsJointInBranch(name, "Shoulder.R")) {
+                const bool gripping = name.starts_with("Thumb") || name.starts_with("Index") ||
+                    name.starts_with("Middle") || name.starts_with("Ring") || name.starts_with("Pinky");
+                movementWeight = gripping ? 0.0f : (name == "Wrist.R" ? 0.28f : 0.57f);
+            } else {
+                movementWeight = IsJointInBranch(name, "Shoulder.L") ? 0.90f : 0.61f;
+            }
+        }
+        BlendReadyPose(locomotion.nodeAnimations[name], node, movementWeight);
+    }
+    animations_[index(firstMotion) + direction] = std::move(locomotion);
+}
+
+void Player::CreateKnifeWalkMotion(Animation motion, size_t direction, float timeScale)
+{
+    ScaleAnimationTime(motion, timeScale);
+    const Animation& ready = animations_[static_cast<size_t>(Motion::KnifeIdle)];
+    for (const auto& [name, node] : ready.nodeAnimations) {
+        if (IsJointInBranch(name, "Shoulder.R")) {
+            // 斬撃が重なる前から、右手のナイフを握った姿勢にしておく。
+            BlendReadyPose(motion.nodeAnimations[name], node, 0.0f);
+        } else if (IsJointInBranch(name, "Abdomen")) {
+            // 歩行にないキーは構えで補い、斬撃から戻るときの基準にする。
+            BlendReadyPose(motion.nodeAnimations[name], node, 1.0f);
+        } else if (direction != 0 && IsJointInBranch(name, "Hips")) {
+            // 横と後ろの移動は既存の方向別の足運びを使い、歩幅と腰の上下動を抑える。
+            BlendReadyPose(motion.nodeAnimations[name], node, 0.5f);
+        }
+    }
+    animations_[static_cast<size_t>(Motion::KnifeWalk) + direction] = std::move(motion);
 }
 
 bool Player::ContinueInitialize()
@@ -147,14 +220,16 @@ bool Player::ContinueInitialize()
     if (!loadingAnimations_) { return true; }
     // 1回の呼び出しで1クリップまたは1方向だけを作り、連続して読み込まない。
     const std::string directory = "Resources/player_modular";
+    const auto loadSourceMotion = [&](const char* name) {
+        const auto found = std::find(loadingAnimationNames_.begin(), loadingAnimationNames_.end(), name);
+        assert(found != loadingAnimationNames_.end());
+        return LoadAnimationFile(directory, "Swat.gltf", static_cast<uint32_t>(found - loadingAnimationNames_.begin()));
+    };
     if (animationLoadStep_ == 0) {
         loadingAnimationNames_ = GetAnimationNames(directory, "Swat.gltf");
     } else if (animationLoadStep_ <= 5) {
         const char* names[] = { "Idle_Gun", "Run", "Run_Back", "Run_Left", "Run_Right" };
-        const auto found = std::find(loadingAnimationNames_.begin(), loadingAnimationNames_.end(), names[animationLoadStep_-1]);
-        assert(found != loadingAnimationNames_.end());
-        animations_[animationLoadStep_-1] = LoadAnimationFile(directory, "Swat.gltf",
-            static_cast<uint32_t>(found-loadingAnimationNames_.begin()));
+        animations_[animationLoadStep_ - 1] = loadSourceMotion(names[animationLoadStep_ - 1]);
     } else if (animationLoadStep_ == 6) {
         animations_[static_cast<size_t>(Motion::AimIdle)] = LoadAnimationFile(directory, "SwatTwoHand.gltf", 0);
     } else if (animationLoadStep_ == 7) {
@@ -162,13 +237,36 @@ bool Player::ContinueInitialize()
     } else if (animationLoadStep_ == 8) {
         PrepareAimingAnimations();
     } else if (animationLoadStep_ <= 12) {
-        CreateAimedLocomotion(animationLoadStep_-9);
+        CreateArmedLocomotion(animationLoadStep_ - 9, Motion::AimIdle, Motion::AimRun, 2.0f);
     } else if (animationLoadStep_ == 13) {
-        // 死亡時にファイル読み込みで止まらないよう、倒れる動作も先に準備する。
-        const auto found = std::find(loadingAnimationNames_.begin(), loadingAnimationNames_.end(), "Death");
-        assert(found != loadingAnimationNames_.end());
-        animations_[static_cast<size_t>(Motion::Death)] = LoadAnimationFile(directory, "Swat.gltf",
-            static_cast<uint32_t>(found-loadingAnimationNames_.begin()));
+        animations_[static_cast<size_t>(Motion::Death)] = loadSourceMotion("Death");
+    } else if (animationLoadStep_ == 14) {
+        animations_[static_cast<size_t>(Motion::KnifeIdle)] = loadSourceMotion("Idle_Sword");
+    } else if (animationLoadStep_ == 15) {
+        // 斬撃は腹部より上の骨だけに重ね、腰と脚のモーションを維持する。
+        knifeSwingPose_ = loadSourceMotion("Sword_Slash");
+        std::erase_if(knifeSwingPose_.nodeAnimations,
+            [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
+        KnifeSwing::Retime(knifeSwingPose_);
+    } else if (animationLoadStep_ <= 19) {
+        CreateArmedLocomotion(animationLoadStep_ - 16, Motion::KnifeIdle, Motion::KnifeRun, 1.0f);
+    } else if (animationLoadStep_ == 20) {
+        CreateKnifeWalkMotion(loadSourceMotion("Walk"), 0, 1.0f);
+    } else if (animationLoadStep_ <= 23) {
+        const size_t direction = animationLoadStep_ - 20;
+        const auto& source = animations_[static_cast<size_t>(Motion::Run) + direction];
+        const float walkDuration = animations_[static_cast<size_t>(Motion::KnifeWalk)].duration;
+        CreateKnifeWalkMotion(source, direction, walkDuration / source.duration);
+    } else if (animationLoadStep_ == 24) {
+        // ライフル用の両手構えを読み込む。腰の基準姿勢はハンドガンと共通。
+        animations_[static_cast<size_t>(Motion::RifleAimIdle)] = LoadAnimationFile(directory, "SwatRifle.gltf", 0);
+    } else if (animationLoadStep_ == 25) {
+        rifleShootingOverlay_ = LoadAnimationFile(directory, "SwatRifle.gltf", 1);
+        // 反動を上半身に限定し、構えながら移動しても足の動きを残す。
+        std::erase_if(rifleShootingOverlay_.nodeAnimations,
+            [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
+    } else if (animationLoadStep_ <= 29) {
+        CreateArmedLocomotion(animationLoadStep_ - 26, Motion::RifleAimIdle, Motion::RifleAimRun, 2.0f);
     } else if (bulletPool_.GetCreatedCount() < 32) {
         // 分割読み込み中に1発ずつ準備し、通常の連射では生成済みの弾を使う。
         bulletPool_.Prewarm(bulletPool_.GetCreatedCount() + 1,
@@ -180,7 +278,7 @@ bool Player::ContinueInitialize()
             [this](Casing& casing) { PrepareCasing(casing); });
         return false;
     } else {
-        PlayMotion(Motion::Idle, true);
+        PlayMotion(Motion::KnifeIdle, true);
         loadingAnimationNames_.clear();
         loadingAnimations_ = false;
     }
@@ -190,16 +288,22 @@ bool Player::ContinueInitialize()
 
 void Player::PlayMotion(Motion motion, bool restart)
 {
-    // 同じモーションを毎フレーム先頭へ戻さず、切り替え時だけリセットする。
+    // 同じ足運びは継続し、新しいモーションへ移るときだけ切り替える。
     if (currentMotion_ == motion && !restart) { return; }
     object_->SetAnimationLooping(motion != Motion::Death);
     const auto isLocomotion = [](Motion value) {
         return (value >= Motion::Run && value <= Motion::RunRight) ||
-            (value >= Motion::AimRun && value <= Motion::AimRight);
+            (value >= Motion::AimRun && value <= Motion::AimRight) ||
+            (value >= Motion::KnifeRun && value <= Motion::KnifeWalkRight) ||
+            (value >= Motion::RifleAimRun && value <= Motion::RifleAimRight);
     };
     if (!restart && currentMotion_ != Motion::Count) {
-        // 足の周期を保ったまま約0.15秒で次の姿勢へつなぐ。
-        object_->TransitionToAnimation(animations_[static_cast<size_t>(motion)], 0.15f,
+        // 足の周期を保ち、ライフルを構えるときは腕を上げる時間を少し長く取る。
+        const auto isRifleMotion = [](Motion value) {
+            return value >= Motion::RifleAimIdle && value <= Motion::RifleAimRight;
+        };
+        const float blendSeconds = isRifleMotion(currentMotion_) != isRifleMotion(motion) ? 0.22f : 0.15f;
+        object_->TransitionToAnimation(animations_[static_cast<size_t>(motion)], blendSeconds,
             isLocomotion(currentMotion_) && isLocomotion(motion));
         currentMotion_ = motion;
         return;
@@ -215,11 +319,14 @@ void Player::UpdateAnimation(const Vector3& movement, bool isAiming)
 {
     // 構え姿勢を使う間は、足運びに含まれる腰の回転で銃口を振らない。
     const bool usesAimingPose = isAiming && !IsReloading();
-    object_->SetAnimationParentCorrectionEnabled(usesAimingPose);
+    const bool usesRiflePose = isAiming && IsRifleEquipped();
+    const bool usesKnifePose = !isAiming && !grenadeEquipped_;
+    object_->SetAnimationParentCorrectionEnabled(usesAimingPose || usesRiflePose);
     const bool moving = movement.x * movement.x + movement.z * movement.z > 0.000001f;
     if (!isAiming || IsReloading()) { object_->StopAnimationOverlay(); }
     if (!moving) {
-        PlayMotion(isAiming && !IsReloading() ? Motion::AimIdle : Motion::Idle);
+        PlayMotion(usesRiflePose ? Motion::RifleAimIdle :
+            (usesKnifePose ? Motion::KnifeIdle : (usesAimingPose ? Motion::AimIdle : Motion::Idle)));
         return;
     }
 
@@ -233,7 +340,9 @@ void Player::UpdateAnimation(const Vector3& movement, bool isAiming)
     } else {
         direction = right < 0.0f ? 2 : 3;
     }
-    const Motion first = usesAimingPose ? Motion::AimRun : Motion::Run;
+    const Motion knifeLocomotion = IsKnifeSwinging() ? Motion::KnifeWalk : Motion::KnifeRun;
+    const Motion first = usesRiflePose ? Motion::RifleAimRun :
+        (usesKnifePose ? knifeLocomotion : (usesAimingPose ? Motion::AimRun : Motion::Run));
     PlayMotion(static_cast<Motion>(static_cast<size_t>(first) + direction));
 }
 
@@ -278,15 +387,16 @@ public:
     void Update(Player& owner, Camera* camera) const override {
         if (!owner.input_->HasKeyboardFocus()) {
             owner.CancelGrenadeAim();
-        } else if (owner.input_->TriggerKey(DIK_G)) {
+            owner.CancelKnifeSwing();
+        } else if (!owner.IsKnifeSwinging() && owner.input_->TriggerKey(DIK_G)) {
             // Gで持ち替え、再度押すと解除する。持ち替え前から押していた左クリックは使わない。
             const bool hasGrenade = owner.unlimitedGrenades_ || owner.grenadeCount_ > 0;
             owner.grenadeEquipped_ = hasGrenade && !owner.grenadeEquipped_;
             owner.SuppressFireUntilRelease();
         }
 
-        // グレネードを手に持っている間は銃の構えと射撃を止める。
-        OnAim(owner, !owner.grenadeEquipped_ && owner.input_->PushMouseRight());
+        // 投擲の構えや斬撃が進んでいる間は、銃への切り替えを待つ。
+        OnAim(owner, !owner.grenadeEquipped_ && !owner.IsKnifeSwinging() && owner.input_->PushMouseRight());
         owner.UpdateLiving(camera, owner.state_->IsAiming());
     }
 };
@@ -346,6 +456,27 @@ void Player::Update(Camera* camera)
 
 void Player::UpdateLiving(Camera* camera, bool isAimingGun)
 {
+#ifdef _DEBUG
+    // Pキーを押すたびに全ての銃を切り替え、Qで持ち替えても同じ設定を使う。
+    if (input_->HasKeyboardFocus() && input_->TriggerKey(DIK_P)) {
+        const bool enabled = !HasDebugUnlimitedAmmo();
+        for (auto& gun : guns_) { gun->SetDebugUnlimitedAmmo(enabled); }
+    }
+#endif
+
+    // Qキーで銃の配列を順番に切り替え、リロードと連射入力を解除する。
+    if (input_->TriggerKey(DIK_Q)) {
+        const size_t selectedIndex = static_cast<size_t>(selectedGunMode_);
+        selectedGunMode_ = static_cast<AttackMode>((selectedIndex + 1) % guns_.size());
+        for (auto& gun : guns_) { gun->CancelReload(); gun->ResetTrigger(); }
+        object_->StopAnimationOverlay(); // 切り替え前の銃の反動を新しい構えへ持ち越さない。
+    }
+
+    // 右クリックで構えている間は銃、それ以外はナイフを選ぶ。
+    attackMode_ = isAimingGun ? selectedGunMode_ : AttackMode::Knife;
+    const bool startKnifeSwing = !IsKnifeSwinging() && IsMeleeMode() && input_->HasKeyboardFocus() &&
+        input_->TriggerMouseLeft();
+    knifeImpactPending_ = false;
     // 被弾後は壁と床を確認して吹き飛ばし、勢いを徐々に弱める。
     const float knockbackSpeedSq = knockbackVelocity_.x * knockbackVelocity_.x +
         knockbackVelocity_.z * knockbackVelocity_.z;
@@ -357,31 +488,21 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
         knockbackVelocity_ = {};
     }
 
-    const float currentMoveSpeed = isAimingGun ? aimingMoveSpeed_ : moveSpeed_; // 構え中はゆっくり歩く
+    // 攻撃を入力したフレームから構えに戻るまでは、歩幅に合う速度で移動する。
+    const bool walkWithKnife = IsKnifeSwinging() || startKnifeSwing;
+    const float currentMoveSpeed = walkWithKnife ? KnifeSwing::kWalkSpeed :
+        (isAimingGun ? aimingMoveSpeed_ : moveSpeed_);
 
     Vector3 pos = object_->GetTranslate();
 
     prevPos_ = pos;
 
-    // 左に動く
-    if (input_->PushKey(DIK_A)) {
-        pos.x -= currentMoveSpeed;
-    }
-
-    // 右に動く
-    if (input_->PushKey(DIK_D)) {
-        pos.x += currentMoveSpeed;
-    }
-
-    // 前に動く
-    if (input_->PushKey(DIK_W)) {
-        pos.z += currentMoveSpeed;
-    }
-
-    // 後ろに動く
-    if (input_->PushKey(DIK_S)) {
-        pos.z -= currentMoveSpeed;
-    }
+    // 斬撃中は斜めへ歩いても、直進時と同じ移動速度を保つ。
+    const int moveX = input_->PushKey(DIK_D) - input_->PushKey(DIK_A);
+    const int moveZ = input_->PushKey(DIK_W) - input_->PushKey(DIK_S);
+    const float diagonalScale = walkWithKnife && moveX != 0 && moveZ != 0 ? 0.70710678f : 1.0f;
+    pos.x += static_cast<float>(moveX) * currentMoveSpeed * diagonalScale;
+    pos.z += static_cast<float>(moveZ) * currentMoveSpeed * diagonalScale;
 
     // Blender JSON の床コライダーを使って地面の高さを合わせる
     ResolveGroundHeight(pos);
@@ -392,22 +513,12 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
     // 位置を反映する
     object_->SetTranslate(pos);
 
-    // マウスの方向へ向ける
-    RotateToMouse(camera);
-
-    // Qキーでは銃だけを切り替え、近距離攻撃は右クリックを離した時の通常状態にする
-    if (input_->TriggerKey(DIK_Q)) {
-        // 銃の配列の順に進め、最後の銃からは先頭へ戻る。
-        const size_t selectedIndex = static_cast<size_t>(selectedGunMode_);
-        selectedGunMode_ = static_cast<AttackMode>((selectedIndex + 1) % guns_.size());
-
-        // 銃を切り替えたらリロードや連射状態をリセットする
-        // 切り替え時は全銃の入力継続と装填だけを解除し、弾薬は維持する。
-        for (auto& gun : guns_) { gun->CancelReload(); gun->ResetTrigger(); }
+    // 振り始めの方向を決め、振り終えるまではマウスを動かしても向きを変えない。
+    if (!IsKnifeSwinging()) { RotateToMouse(camera, startKnifeSwing); }
+    if (startKnifeSwing) {
+        object_->StopAnimationOverlay();
+        knifeSwing_.Start();
     }
-
-    // 右クリック長押し中だけ選択中の銃、それ以外はナイフにする
-    attackMode_ = isAimingGun ? selectedGunMode_ : AttackMode::Knife;
 
     if (!isAimingGun) {
         // 銃を構えていない間は連射状態だけ止め、リロードはそのまま進める
@@ -420,12 +531,18 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
     }
     UpdateReload();
 
-    // 移動・向き・構えの骨を先に1回更新し、描画中の銃口から弾を出せるようにする。
+    // 足運びを更新し、その上に命中判定と同じ時刻の斬撃を重ねる。
     UpdateAnimation({ pos.x - prevPos_.x, 0.0f, pos.z - prevPos_.z }, isAimingGun);
-    object_->Update();
+    if (IsKnifeSwinging()) {
+        knifeImpactPending_ = knifeSwing_.Advance();
+        const float time = knifeSwing_.GetTime();
+        object_->Update({ &knifeSwingPose_, time, KnifeSwing::GetPoseWeight(time) });
+    } else {
+        object_->Update();
+    }
 
     // 常に現在の銃口を保存し、光の減衰中やデバッグ点灯中も位置を合わせる。
-    muzzleLightPosition_ = GetPlayerMuzzlePosition(*object_);
+    muzzleLightPosition_ = GetEquippedMuzzlePosition();
 
     // 同じ入口から各銃の仮想関数を呼び、単発・連射・散弾を切り替える。
     if (isAimingGun) {
@@ -438,7 +555,7 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
 
     if (firedThisFrame_ && isAimingGun && !IsReloading()) {
         // 発射後に反動を開始する。次の骨更新で再生し、このフレームの銃口と弾を一致させる。
-        object_->PlayAnimationOverlay(shootingOverlay_);
+        object_->PlayAnimationOverlay(IsRifleEquipped() ? rifleShootingOverlay_ : shootingOverlay_);
     }
 
     // 弾とグレネードを更新する
@@ -453,6 +570,22 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
         invincibleTimer_--;
     }
 
+}
+
+std::optional<Vector3> Player::ConsumeKnifeImpactDirection()
+{
+    if (!knifeImpactPending_) { return std::nullopt; }
+    knifeImpactPending_ = false;
+    // 振り始めに固定した正面方向で、当たり判定と斬撃エフェクトを出す。
+    const float yaw = rotate_.y - frontAngleOffset_;
+    return Vector3{ std::sin(yaw), 0.0f, std::cos(yaw) };
+}
+
+void Player::CancelKnifeSwing()
+{
+    // 中断した斬撃の命中を残さず、次の更新から通常の移動に戻す。
+    knifeImpactPending_ = false;
+    knifeSwing_.Cancel();
 }
 
 
@@ -524,7 +657,15 @@ void Player::Draw()
         object_->SetColor({ 1.0f, 1.0f, 1.0f, 1.0f });
     }
 
-    object_->Draw();
+    // 別モデルを手に持つ場合は、SWATに含まれるハンドガンを描かない。
+    const bool knifeEquipped = attackMode_ == AttackMode::Knife && !grenadeEquipped_ && rightWristJoint_ >= 0;
+    const bool rifleEquipped = IsRifleEquipped();
+    object_->Draw((knifeEquipped || rifleEquipped) ? "Cube.204_" : "");
+    if (knifeEquipped && !IsDead()) { DrawHeldKnife(); }
+    if (rifleEquipped && !IsDead()) {
+        heldRifle_->UpdateTransform(GetHeldRifleWorldMatrix());
+        heldRifle_->Draw();
+    }
 
     // 待機や移動で左手が動いても、グレネードを同じ位置に持たせる。
     Vector3 grenadeHandPosition{};
@@ -549,6 +690,55 @@ void Player::Draw()
     for (const auto& casing : casings_) {
         casing->object->Draw();
     }
+}
+
+void Player::DrawHeldKnife()
+{
+    // 柄を手のひらへ入れ、刃の -Z 軸を小指側から人差し指側へ向ける。
+    constexpr Matrix4x4 gripLocal{{
+        { 0.19419f, -0.98096f, 0.0f, 0.0f },
+        { 0.03239f, 0.00641f, 0.99945f, 0.0f },
+        { -0.98043f, -0.19408f, 0.03301f, 0.0f },
+        { -0.003f, 0.148f, -0.025f, 1.0f },
+    }};
+    const auto& wrist = object_->GetSkeleton().joints[rightWristJoint_];
+    const auto wristWorld = Multiply(wrist.skeletonSpaceMatrix, object_->GetWorldMatrix());
+    heldKnife_->UpdateTransform(Multiply(gripLocal, wristWorld));
+    heldKnife_->Draw();
+}
+
+bool Player::IsRifleEquipped() const
+{
+    return attackMode_ == AttackMode::AssaultRifle && heldRifle_ && rightWristJoint_ >= 0;
+}
+
+Matrix4x4 Player::GetHeldRifleWorldMatrix() const
+{
+    // 構えデータに合わせ、0.70倍のモデルのグリップを右手のひらへ置く。
+    constexpr Matrix4x4 gripLocal{{
+        { 0.0222324f, -0.0153720f, -0.6994780f, 0.0f },
+        { 0.6988902f, 0.0330265f, 0.0214880f, 0.0f },
+        { 0.0325299f, -0.6990514f, 0.0163966f, 0.0f },
+        { 0.0031582f, 0.0918982f, -0.0159297f, 1.0f },
+    }};
+    const auto& wrist = object_->GetSkeleton().joints[rightWristJoint_];
+    return Multiply(gripLocal, Multiply(wrist.skeletonSpaceMatrix, object_->GetWorldMatrix()));
+}
+
+Vector3 Player::GetEquippedMuzzlePosition() const
+{
+    if (!IsRifleEquipped()) { return GetPlayerMuzzlePosition(*object_); }
+
+    // モデルの銃口中心と描画用の行列から求め、発射炎の分だけ前へ出す。
+    constexpr float muzzleY = 0.173f;
+    constexpr float muzzleZ = -0.731f;
+    const auto rifle = GetHeldRifleWorldMatrix();
+    const Vector3 forward = Normalize(Vector3{ -rifle.m[2][0], -rifle.m[2][1], -rifle.m[2][2] });
+    return {
+        rifle.m[3][0] + muzzleY * rifle.m[1][0] + muzzleZ * rifle.m[2][0] + forward.x * 0.03f,
+        rifle.m[3][1] + muzzleY * rifle.m[1][1] + muzzleZ * rifle.m[2][1] + forward.y * 0.03f,
+        rifle.m[3][2] + muzzleY * rifle.m[1][2] + muzzleZ * rifle.m[2][2] + forward.z * 0.03f,
+    };
 }
 
 
@@ -592,16 +782,17 @@ bool Player::OnHit(const Vector3& attackerPosition)
     knockbackVelocity_ = { direction.x * 0.28f, 0.0f, direction.z * 0.28f };
     object_->StopAnimationOverlay();
 
-    // 攻撃元に近い体の表面から、敵と同じ暗赤色の血しぶきを出す。
-    const Vector3 hitPosition{
-        position.x - direction.x * colliderRadius_,
-        position.y + 0.5f,
-        position.z - direction.z * colliderRadius_
+    // 胴体の攻撃元側を表面として渡し、粒子をその外から発生させる。
+    const SurfaceContact hitSurface{
+        { position.x - direction.x * colliderRadius_, position.y + 0.5f,
+            position.z - direction.z * colliderRadius_ },
+        { -direction.x, 0.0f, -direction.z }
     };
-    HitEffects::EmitBloodSplatter(bloodParticleSystem_, hitPosition, direction);
+    HitEffects::EmitBloodSplatter(bloodParticleSystem_, hitSurface);
 
-    // 最後の一撃でも血しぶきを出してから、倒れる動作へ切り替える。
+    // 被弾して中断された斬撃の命中を持ち越さない。
     if (hp_ <= 0) { Die(); }
+    else { CancelKnifeSwing(); }
     return true;
 }
 
@@ -609,6 +800,7 @@ void Player::Die()
 {
     if (!object_ || IsDead()) { return; }
     hp_ = 0;
+    CancelKnifeSwing();
     state_->OnDeath(*this);
     GetSelectedGun().CancelReload();
     invincibleTimer_ = 0;
@@ -978,8 +1170,8 @@ bool Player::FireBullet(Camera* camera, float spreadAngle, const Vector3* aimTar
         return false;
     }
 
-    // タイトルと同じ銃口の10頂点から、弾と発射炎の位置を求める。
-    const Vector3 firePosition = GetPlayerMuzzlePosition(*object_);
+    // 手に持っている銃の先端から、弾と発射炎を出す。
+    const Vector3 firePosition = GetEquippedMuzzlePosition();
 
     // 自動射撃は指定の位置へ向け、本編はマウスと敵の位置から弾道を決める。
     float flightHeight = 0.0f;
@@ -1805,7 +1997,7 @@ void Player::UpdateBullets()
         bullets_.end());
 }
 
-void Player::RotateToMouse(Camera* camera)
+void Player::RotateToMouse(Camera* camera, bool snap)
 {
     if (!object_ || !input_ || !camera) {
         return;
@@ -1829,7 +2021,7 @@ void Player::RotateToMouse(Camera* camera)
     const float targetYaw = std::atan2(direction.x, direction.z) + frontAngleOffset_;
     const float difference = std::atan2(std::sin(targetYaw - rotate_.y), std::cos(targetYaw - rotate_.y));
     const float followRate = input_->PushMouseRight() ? 0.55f : 0.32f;
-    rotate_.y += difference * followRate;
+    rotate_.y = snap ? targetYaw : rotate_.y + difference * followRate;
 
     // 回転を反映する
     object_->SetRotate(rotate_);
@@ -1862,6 +2054,7 @@ void Player::RecordShotHit(const PlayerBullet& bullet)
 
 void Player::Respawn()
 {
+    CancelKnifeSwing();
     // 復活時は3個へ補充し、復活前の投擲や爆発を持ち越さない。
     grenadeCount_ = kInitialGrenadeCount;
     grenades_.clear();
@@ -1910,7 +2103,8 @@ void Player::Respawn()
         // 復活時に直前の射撃や走行モーションを引き継がない。
         object_->StopAnimationOverlay();
         object_->SetAnimationParentCorrectionEnabled(false);
-        PlayMotion(Motion::Idle, true);
+        attackMode_ = AttackMode::Knife;
+        PlayMotion(Motion::KnifeIdle, true);
         object_->Update();
     }
 }
@@ -2012,7 +2206,7 @@ void Player::UpdateRenderOnly()
     if (object_) {
         object_->Update();
         // デバッグカメラ中の点灯プレビューも現在の銃口へ合わせる。
-        muzzleLightPosition_ = GetPlayerMuzzlePosition(*object_);
+        muzzleLightPosition_ = GetEquippedMuzzlePosition();
     }
 
     // // 弾も見た目だけ更新する

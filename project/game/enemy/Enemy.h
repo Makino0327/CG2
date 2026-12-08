@@ -9,6 +9,7 @@
 #include "../../engine/3d/obj3d/Object3d.h"
 #include "../../engine/math/Math.h"
 #include "../collision/Collision.h"
+#include "../common/HitStagger.h"
 #include "../common/WaypointMover.h"
 #include "../map/MapChipField.h"
 #include "../../scene/LevelLoader.h"
@@ -52,8 +53,9 @@ public:
     // 弾と敵が同時に動く場合の判定へ、移動前の位置を渡す。
     const Vector3& GetPreviousPosition() const { return prevPosition_; }
 
-    // 被弾時の処理を行う
-    void OnHit(const Vector3& hitPosition, const Vector3& hitDirection);
+    // 銃弾とナイフのダメージを受け、命中面から血しぶきを出して攻撃元を向く。
+    void OnHit(const SurfaceContact& hitSurface, const Vector3& attackOrigin);
+    bool IsStaggering() const { return hitStagger_.IsActive(); }
 
     // グレネードの爆発範囲へ入った敵を即死させる
     void OnExplosionHit();
@@ -102,9 +104,6 @@ public:
     // マップ情報を設定する
     void SetMap(const MapChipField* mapField, float tileSize);
     bool IsTargetInSight() const { return isTargetInSight_; }
-
-    // ナイフで敵に1ダメージを与える。
-    void OnMeleeDamage(const Vector3& hitPosition, const Vector3& hitDirection);
 
     void AppendVisionDebugLines(DebugLine3D& debugLine) const;
 
@@ -190,9 +189,6 @@ private:
     // NavMesh三角形の中心位置を返す
     Vector3 GetNavMeshTriangleCenter(int triangleIndex) const;
 
-    // 被弾方向へ血しぶきを生成する
-    void EmitBloodSplatter(const Vector3& hitPosition, const Vector3& hitDirection);
-
     // 死亡時の大きな血しぶきと破片を開始する
     void StartDeathEffect();
 
@@ -205,6 +201,7 @@ private:
     // 指定したXZ座標にある床の高さを取得する
     bool GetGroundHeight(float x, float z, float& groundY) const;
 private:
+    HitStagger hitStagger_;
     // 敵の移動と描画を管理する
     WaypointMover waypointMover_;
 

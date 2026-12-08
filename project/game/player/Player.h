@@ -1,9 +1,11 @@
 #pragma once
+#include "KnifeSwing.h"
 #define NOMINMAX
 
 #include <memory>
 #include <array>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include "../../engine/3d/obj3d/Object3d.h"
@@ -137,6 +139,9 @@ public:
             !grenadeEquipped_ && !suppressFireUntilRelease_;
     }
 
+    // 刃が正面を横切ったフレームにだけ、命中判定の向きをシーンへ渡す。
+    std::optional<Vector3> ConsumeKnifeImpactDirection();
+
     // 現在の武器に残っている弾数を返す
     int GetCurrentAmmo() const;
 
@@ -169,6 +174,9 @@ public:
     int GetCurrentReserveAmmo() const;
     // チュートリアル用。ハンドガンは予備弾を減らさず、何度でもリロードできる。
     void SetUnlimitedHandgunReserve(bool unlimited) { guns_[0]->SetUnlimitedReserve(unlimited); }
+#ifdef _DEBUG
+    bool HasDebugUnlimitedAmmo() const { return GetSelectedGun().HasDebugUnlimitedAmmo(); }
+#endif
 
     // このフレームに発砲したかを返す(銃声の発生検知用)
     bool HasFiredThisFrame() const { return firedThisFrame_; }
@@ -213,23 +221,40 @@ private:
     enum class Motion : size_t {
         Idle, Run, RunBack, RunLeft, RunRight,
         AimIdle, AimRun, AimBack, AimLeft, AimRight,
+        KnifeIdle, KnifeRun, KnifeBack, KnifeLeft, KnifeRight,
+        KnifeWalk, KnifeWalkBack, KnifeWalkLeft, KnifeWalkRight,
+        RifleAimIdle, RifleAimRun, RifleAimBack, RifleAimLeft, RifleAimRight,
         Death,
         Count
     };
 
     // モーションは初期化時に読み込み、毎フレームのファイルアクセスを避ける。
     void PrepareAimingAnimations();
-    void CreateAimedLocomotion(size_t direction);
-    bool IsUpperBodyJoint(const std::string& name) const;
+    void CreateArmedLocomotion(size_t direction, Motion idleMotion, Motion firstMotion, float timeScale);
+    void CreateKnifeWalkMotion(Animation motion, size_t direction, float timeScale);
+    bool IsJointInBranch(const std::string& name, std::string_view root) const;
     size_t animationLoadStep_ = 0;
     std::vector<std::string> loadingAnimationNames_;
     bool loadingAnimations_ = false;
     void UpdateAnimation(const Vector3& movement, bool isAiming);
     void PlayMotion(Motion motion, bool restart = false);
+    bool IsKnifeSwinging() const { return knifeSwing_.IsActive(); }
+    void CancelKnifeSwing();
+    void DrawHeldKnife();
+    bool IsRifleEquipped() const;
+    Matrix4x4 GetHeldRifleWorldMatrix() const;
+    Vector3 GetEquippedMuzzlePosition() const;
 
     std::array<Animation, static_cast<size_t>(Motion::Count)> animations_{};
     Motion currentMotion_ = Motion::Count;
     Animation shootingOverlay_; // 両手・肩・胸の反動だけを重ねるモーション
+    Animation rifleShootingOverlay_; // ライフルを支えたまま反動を重ねる。
+    Animation knifeSwingPose_; // 足運びに重ねる、上半身だけの斬撃モーション。
+    KnifeSwing::Playback knifeSwing_;
+    std::unique_ptr<Object3d> heldKnife_;
+    std::unique_ptr<Object3d> heldRifle_; // SWAT内蔵の銃と切り替えて表示する。
+    int32_t rightWristJoint_ = -1; // ナイフとライフルの取り付けに使う右手首。
+    bool knifeImpactPending_ = false;
 
     // 下方向のマップ当たり判定を処理する
     void ResolveBottomCollisionWithMap(Vector3& pos);
@@ -328,7 +353,7 @@ private:
     void EmitGrenadeExplosion(const Vector3& explosionPosition);
 
     // マウスの方向へプレイヤーを向ける
-    void RotateToMouse(Camera* camera);
+    void RotateToMouse(Camera* camera, bool snap = false);
 
     // 床コライダーから現在位置の地面高さを合わせる
     void ResolveGroundHeight(Vector3& pos);

@@ -112,8 +112,9 @@ void UpdateSkeleton(Skeleton& skeleton)
     }
 }
 
-void ApplyAnimation(Skeleton& skeleton, const Animation& animation, float animationTime)
+void ApplyAnimation(Skeleton& skeleton, const Animation& animation, float animationTime, float weight)
 {
+    if (weight <= 0.0f) { return; }
     for (Joint& joint : skeleton.joints) {
         // Joint 名に対応する animation を探す
         auto it = animation.nodeAnimations.find(joint.name);
@@ -125,20 +126,20 @@ void ApplyAnimation(Skeleton& skeleton, const Animation& animation, float animat
 
         // translate のキーフレームがあれば現在時刻の値を適用する
         if (!nodeAnimation.translate.keyframes.empty()) {
-            joint.transform.translate =
-                CalculateValue(nodeAnimation.translate.keyframes, animationTime);
+            const auto value = CalculateValue(nodeAnimation.translate.keyframes, animationTime);
+            joint.transform.translate = weight >= 1.0f ? value : Lerp(joint.transform.translate, value, weight);
         }
 
         // rotate のキーフレームがあれば現在時刻の値を適用する
         if (!nodeAnimation.rotate.keyframes.empty()) {
-            joint.transform.rotate =
-                CalculateValue(nodeAnimation.rotate.keyframes, animationTime);
+            const auto value = CalculateValue(nodeAnimation.rotate.keyframes, animationTime);
+            joint.transform.rotate = weight >= 1.0f ? value : Slerp(joint.transform.rotate, value, weight);
         }
 
         // scale のキーフレームがあれば現在時刻の値を適用する
         if (!nodeAnimation.scale.keyframes.empty()) {
-            joint.transform.scale =
-                CalculateValue(nodeAnimation.scale.keyframes, animationTime);
+            const auto value = CalculateValue(nodeAnimation.scale.keyframes, animationTime);
+            joint.transform.scale = weight >= 1.0f ? value : Lerp(joint.transform.scale, value, weight);
         }
     }
 }

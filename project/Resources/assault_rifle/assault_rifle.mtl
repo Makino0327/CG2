@@ -1,0 +1,8 @@
+# アサルトライフル外装の共通パレット。
+newmtl AssaultRiflePalette
+Kd 1.0 1.0 1.0
+Ks 0.18 0.18 0.18
+Ns 64.0
+d 1.0
+illum 2
+map_Kd assault_rifle_palette.png

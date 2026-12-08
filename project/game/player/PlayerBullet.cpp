@@ -31,7 +31,7 @@ void PlayerBullet::Initialize(
     size_t shotNumber)
 {
     // 初期位置を保存する
-    position_ = previousPosition_ = movementEnd_ = position;
+    position_ = previousPosition_ = movementEnd_ = launchPosition_ = position;
     wallHitTime_ = 1.0f;
     isDead_ = wallHitPending_ = effectsPending_ = false;
     lifeTime_ = 120;
@@ -75,12 +75,12 @@ void PlayerBullet::Update(bool deferEffects)
     // 移動前の位置を保存し、弾が通った区間全体を判定する。
     previousPosition_ = position_;
     AdvanceBulletFlight(position_, velocity_, flightHeight_);
-    wallHitPending_ = false;
     effectsPending_ = true;
 
     // 一覧の順序に関係なく、移動区間で最初に触れる壁を探す。
     movementEnd_ = position_;
     float nearestTime = 1.0f;
+    const LevelColliderData* hitWall = nullptr;
     if (wallColliders_) {
         for (const LevelColliderData& collider : *wallColliders_) {
             if (!collider.hasCollider || collider.type != "BOX") { continue; }
@@ -96,13 +96,21 @@ void PlayerBullet::Update(bool deferEffects)
             if (Collision::SweepSphereAabb(previousPosition_, position_, colliderRadius_,
                 minimum, maximum, hitTime) && hitTime <= nearestTime) {
                 nearestTime = hitTime;
-                wallHitPending_ = true;
+                hitWall = &collider;
             }
         }
     }
     // 壁より向こう側の敵は判定せず、手前の敵への命中を先に調べられるようにする。
     wallHitTime_ = nearestTime;
-    if (wallHitPending_) { position_ = Lerp(previousPosition_, movementEnd_, wallHitTime_); }
+    wallHitPending_ = hitWall != nullptr;
+    if (hitWall) {
+        position_ = Lerp(previousPosition_, movementEnd_, wallHitTime_);
+        // 火花は弾の中心座標からではなく、最初に当たった壁の面を基準に出す。
+        const BoxCollider wall{ hitWall->center,
+            { hitWall->size.x * 0.5f, hitWall->size.y * 0.5f, hitWall->size.z * 0.5f }, 0.0f };
+        wallImpactSurface_ = Collision::GetBoxSurfaceContact(position_, wall,
+            { -velocity_.x, -velocity_.y, -velocity_.z });
+    }
     object_->SetTranslate(position_);
     object_->Update();
     if (!deferEffects) { FinishUpdate(); }
@@ -125,25 +133,24 @@ void PlayerBullet::FinishUpdate()
 void PlayerBullet::EmitWallImpact()
 {
     if (!particleSystem_) { return; }
-    // 弾の進行方向と反対側へ着弾の火花を飛ばす。
-    Vector3 impactDirection = Normalize(Vector3{
-        -velocity_.x,
-        0.35f,
-        -velocity_.z
-    });
+    // 壁の外へ火花を飛ばしながら、命中面に沿って左右と上へ散らす。
+    const Vector3& outward = wallImpactSurface_.normal;
+    const auto [side, up] = wallImpactSurface_.GetTangents();
+    const Vector3 sparkPosition = wallImpactSurface_.Offset(0.22f);
 
     // 火花の色を黄色とオレンジで交互に変える。
     for (int index = 0; index < 10; ++index) {
         const float sideOffset =
             (static_cast<float>(index % 5) - 2.0f) * 0.35f;
+        const float upwardSpeed = 0.8f + index * 0.08f;
 
         particleSystem_->Emit(
-            position_,
+            sparkPosition,
             { 0.12f, 0.12f, 0.12f },
             {
-                impactDirection.x * 2.5f + sideOffset,
-                impactDirection.y * 2.5f + index * 0.08f,
-                impactDirection.z * 2.5f - sideOffset
+                outward.x * 2.5f + side.x * sideOffset + up.x * upwardSpeed,
+                outward.y * 2.5f + up.y * upwardSpeed,
+                outward.z * 2.5f + side.z * sideOffset + up.z * upwardSpeed
             },
             index % 2 == 0
                 ? Vector4{ 1.0f, 0.75f, 0.20f, 0.90f }
@@ -151,9 +158,9 @@ void PlayerBullet::EmitWallImpact()
             0.18f);
     }
 
-    // 命中した位置へ短い閃光を出す。
+    // 大きい閃光も、壁の面から離して見える位置に置く。
     particleSystem_->Emit(
-        position_,
+        wallImpactSurface_.Offset(0.36f),
         { 0.55f, 0.55f, 0.55f },
         { 0.0f, 0.0f, 0.0f },
         { 1.0f, 0.90f, 0.50f, 0.85f },

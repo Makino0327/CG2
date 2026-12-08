@@ -1396,13 +1396,19 @@ void Model::DrawInstanced(UINT instanceCount, const D3D12_VERTEX_BUFFER_VIEW& in
 #endif
 void Model::DrawWithSkinnedVertexBuffer(
 	const D3D12_VERTEX_BUFFER_VIEW& skinnedVertexBufferView,
-	const Vector4& color)
+	const Vector4& color,
+	std::string_view hiddenMeshPrefix)
 {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 	uint32_t baseVertexLocation = 0;
 
 	for (size_t meshIndex = 0; meshIndex < modelData_.meshes.size(); ++meshIndex) {
 		const MeshData& mesh = modelData_.meshes[meshIndex];
+		if (!hiddenMeshPrefix.empty() && mesh.name.starts_with(hiddenMeshPrefix)) {
+			// 描画を省いた部品の頂点も、連結バッファのオフセットには含める。
+			baseVertexLocation += static_cast<uint32_t>(mesh.vertices.size());
+			continue;
+		}
 
 		// meshごとのマテリアル色に、Object3d側の点滅色などを掛け合わせる
 		materialData_->color = MultiplyColor(mesh.material.baseColor, color);

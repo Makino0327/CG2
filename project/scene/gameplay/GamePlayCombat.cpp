@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "../../engine/base/offscreen/OffscreenRenderer.h"
-#include "../../engine/input/Input.h"
 #include "../../engine/particle/Particle.h"
 #include "../../engine/utils/Logger.h"
 #include "../../game/camera/Camera.h"
@@ -16,25 +15,11 @@
 #include "../../game/player/PlayerBullet.h"
 
 // 近接攻撃の位置に縦または横の斬撃エフェクトを出す。
-void GamePlayScene::EmitMeleeSlashEffect(const Vector3& center, const Vector3& direction)
+void GamePlayScene::EmitMeleeSlashEffect(const Vector3& position)
 {
     if (!particleSystem_) {
         return;
     }
-
-    Vector3 slashDirection = { direction.x, 0.0f, direction.z };
-    if (slashDirection.x == 0.0f && slashDirection.z == 0.0f) {
-        slashDirection = { 0.0f, 0.0f, 1.0f };
-    } else {
-        slashDirection = Normalize(slashDirection);
-    }
-
-    // 球を細長く伸ばした斬撃を1個だけ出す
-    const Vector3 slashPosition = {
-        center.x,
-        center.y + 1.0f,
-        center.z
-    };
 
     static std::mt19937 randomEngine{ std::random_device{}() };
     std::uniform_int_distribution<int> randomDirection(0, 1);
@@ -45,7 +30,7 @@ void GamePlayScene::EmitMeleeSlashEffect(const Vector3& center, const Vector3& d
 
     // エンジン側を変えず、縦長か横長かをランダムに切り替える
     particleSystem_->Emit(
-        slashPosition,
+        position,
         slashScale,
         { 0.0f, 0.0f, 0.0f },
         { 0.95f, 0.98f, 1.0f, 0.90f },
@@ -55,36 +40,23 @@ void GamePlayScene::EmitMeleeSlashEffect(const Vector3& center, const Vector3& d
 // ナイフ攻撃の範囲を調べ、当たった敵や木箱にダメージを与える。
 void GamePlayScene::UpdateMeleeAttack()
 {
-    if (!player_ || player_->IsDead() || !GetContext().input) {
+    if (!player_ || player_->IsDead()) {
         return;
     }
 
-    // ナイフを使っているときだけ、左クリックで斬撃を出す。
-    if (!player_->IsMeleeMode() || !GetContext().input->TriggerMouseLeft()) {
-        return;
-    }
-
+    // 入力を押した時点ではなく、刃が正面を通ったフレームにだけ判定する。
+    const auto impactDirection = player_->ConsumeKnifeImpactDirection();
+    if (!impactDirection) { return; }
+    const Vector3& slashDirection = *impactDirection;
     const Vector3 playerPosition = player_->GetWorldPosition();
-    Vector3 slashDirection = PlayerBullet::CalcDirectionToMouseGround(
-        playerPosition,
-        GetContext().camera,
-        GetContext().input);
 
-    if (slashDirection.x == 0.0f && slashDirection.z == 0.0f) {
-        slashDirection = { 0.0f, 0.0f, 1.0f };
-    } else {
-        slashDirection = Normalize(slashDirection);
-    }
-
-    // 斬撃の判定範囲の中央にエフェクトを出す。
+    // 空振りではこれまで通り、斬撃範囲の中央の高さに表示する。
     const float normalMeleeEffectDistance = normalMeleeAttackRange_ * 0.5f;
-    const Vector3 normalMeleeEffectPosition = {
+    Vector3 slashEffectPosition = {
         playerPosition.x + slashDirection.x * normalMeleeEffectDistance,
-        playerPosition.y,
+        playerPosition.y + 1.0f,
         playerPosition.z + slashDirection.z * normalMeleeEffectDistance
     };
-
-    EmitMeleeSlashEffect(normalMeleeEffectPosition, slashDirection);
 
     Enemy* normalMeleeHitTarget = nullptr;
     float nearestNormalHitForward = normalMeleeAttackRange_;
@@ -125,10 +97,16 @@ void GamePlayScene::UpdateMeleeAttack()
     }
 
     if (normalMeleeHitTarget) {
-        normalMeleeHitTarget->OnMeleeDamage(
-            normalMeleeHitTarget->GetWorldPosition(),
-            slashDirection);
+        // 攻撃元に近い胴体の面を選び、白い斬撃と血しぶきを同じ面の外へ出す。
+        const BoxCollider hitBox = normalMeleeHitTarget->GetBulletCollider();
+        const Vector3 attackSide{ playerPosition.x, hitBox.center.y + hitBox.halfSize.y * 0.35f,
+            playerPosition.z };
+        const SurfaceContact surface = Collision::GetBoxSurfaceContact(attackSide, hitBox,
+            { -slashDirection.x, 0.0f, -slashDirection.z });
+        slashEffectPosition = surface.Offset(0.45f);
+        normalMeleeHitTarget->OnHit(surface, playerPosition);
     }
+    EmitMeleeSlashEffect(slashEffectPosition);
 
     // 弾切れでも補給できるよう、近くで正面を向いて切れば木箱を壊せる。
     for (size_t index = 0; index < ammoCrates_.size(); ++index) {
@@ -265,8 +243,8 @@ void GamePlayScene::CheckCollisions()
             SphereCollider enemyCollider = enemy->GetCollider();
             if (!Collision::IsHit(playerCollider, enemyCollider)) { continue; }
 
-            // 実際にHPが減った接触だけ、揺れと短いノイズを開始する。練習用の敵は押し返すだけ。
-            if (!enemy->IsPassive()) { ApplyPlayerDamage(enemyCollider.center); }
+            // 練習用の敵とひるみ中の敵からはダメージを受けず、重なりだけを解消する。
+            if (!enemy->IsPassive() && !enemy->IsStaggering()) { ApplyPlayerDamage(enemyCollider.center); }
             BodyContact::Separate(playerCollider, enemyCollider, &wallColliders_, &floorColliders_);
             player_->SetPosition(playerCollider.center);
             enemy->SetPosition(enemyCollider.center);

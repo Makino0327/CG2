@@ -7,6 +7,7 @@
 
 #include "../../engine/math/Math.h"
 #include "../collision/Collision.h"
+#include "../common/HitStagger.h"
 #include "BossCharge.h"
 
 class Camera;
@@ -122,6 +123,7 @@ private:
 
     Action action_ = Action::Chase; // 現在の行動
     int actionTimer_ = 0; // 現在の行動の経過フレーム
+    HitStagger hitStagger_;
     int attackCount_ = 0; // 3回に1回、周囲への踏みつけを行う
     bool stompAttack_ = false; // 周囲への踏みつけか
     bool impactThisFrame_ = false; // 着地した1フレームだけ有効

@@ -29,7 +29,7 @@ void Object3d::Initialize(Object3dCommon* object3dCommon)
 
 }
 
-void Object3d::Update()
+void Object3d::Update(const AnimationPoseLayer& poseLayer)
 {
     assert(transformationMatrixData_);
 
@@ -103,6 +103,10 @@ void Object3d::Update()
                 animationBlendSource_.clear();
             }
         }
+        // 移動方向の切り替えを補間した後で、斬撃の姿勢を指定の骨だけに重ねる。
+        if (poseLayer.animation) {
+            ApplyAnimation(skeleton_, *poseLayer.animation, poseLayer.time, poseLayer.weight);
+        }
         // animation 適用後の transform から Skeleton 行列を更新する
         UpdateSkeleton(skeleton_);
     }
@@ -137,6 +141,12 @@ void Object3d::UpdateTransform()
     UpdateTransformMatrix(MakeAffineMatrix(transform.scale, transform.rotate, transform.translate));
 }
 
+void Object3d::UpdateTransform(const Matrix4x4& parentWorld)
+{
+    const auto local = MakeAffineMatrix(transform.scale, transform.rotate, transform.translate);
+    UpdateTransformMatrix(Multiply(local, parentWorld));
+}
+
 void Object3d::UpdateTransformMatrix(Matrix4x4 worldMatrix)
 {
     assert(transformationMatrixData_);
@@ -163,7 +173,7 @@ void Object3d::UpdateTransformMatrix(Matrix4x4 worldMatrix)
     }
 }
 
-void Object3d::Draw()
+void Object3d::Draw(std::string_view hiddenMeshPrefix)
 {
     assert(object3dCommon_);
     DirectXCommon* dxCommon = object3dCommon_->GetDxCommon();
@@ -203,7 +213,8 @@ void Object3d::Draw()
     if (model_) {
         if (hasSkinCluster_) {
             // Skinning 用の influence VBV も渡して描画する
-            model_->DrawWithSkinnedVertexBuffer(skinCluster_.skinnedVertexBufferView, materialData_->color);
+            model_->DrawWithSkinnedVertexBuffer(skinCluster_.skinnedVertexBufferView, materialData_->color,
+                hiddenMeshPrefix);
 
         } else {
             // 通常描画を行う
