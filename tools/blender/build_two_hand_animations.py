@@ -150,6 +150,11 @@ def animation(name, seconds, shooting, pose_builder=make_pose, sample_rate=60):
         return 0
     poses = [pose_builder(envelope(t) if shooting else 0,
                           0 if shooting else 0.002 * math.sin(t / seconds * math.tau)) for t in times]
+    return animation_from_poses(name, times, poses)
+
+
+def animation_from_poses(name, times, poses):
+    # 時刻ごとの姿勢を、全ての骨の移動・回転・拡縮キーとして書き出す。
     time_accessor = append_accessor([(t,) for t in times], "SCALAR")
     result = {"name": name, "samplers": [], "channels": []}
     for index, node in enumerate(nodes):

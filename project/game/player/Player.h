@@ -1,5 +1,7 @@
 #pragma once
 #include "KnifeSwing.h"
+#include "ShotgunPump.h"
+#include "DodgeRoll.h"
 #define NOMINMAX
 
 #include <memory>
@@ -124,6 +126,9 @@ public:
     // プレイヤーが消えたかを返す
     bool IsDead() const;
 
+    // 回避ローリングの最中かを返す。
+    bool IsRolling() const { return dodgeRoll_.IsActive(); }
+
     // その場で倒れる動作を開始し、最後の姿勢を保持する。
     void Die();
 
@@ -224,6 +229,8 @@ private:
         KnifeIdle, KnifeRun, KnifeBack, KnifeLeft, KnifeRight,
         KnifeWalk, KnifeWalkBack, KnifeWalkLeft, KnifeWalkRight,
         RifleAimIdle, RifleAimRun, RifleAimBack, RifleAimLeft, RifleAimRight,
+        ShotgunAimIdle, ShotgunAimRun, ShotgunAimBack, ShotgunAimLeft, ShotgunAimRight,
+        RollForward, RollBack, RollLeft, RollRight,
         Death,
         Count
     };
@@ -243,6 +250,21 @@ private:
     void DrawHeldKnife();
     bool IsRifleEquipped() const;
     Matrix4x4 GetHeldRifleWorldMatrix() const;
+    bool IsShotgunEquipped() const;
+    Matrix4x4 GetHeldShotgunWorldMatrix() const;
+    void DrawHeldShotgun();
+    // 引き切ったポンプから空のシェルを右へ排出する。
+    void EjectShotgunShell();
+    // ポンプ操作を打ち切る。まだ排莢していなければ、その場で1個だけ出す。
+    void CancelShotgunPump();
+
+    // Spaceで入力方向（止まっていれば正面）へ転がり、途中は攻撃を受けない。
+    bool CanStartRoll() const;
+    void StartRoll();
+    void UpdateRoll();
+    DodgeRoll::Playback dodgeRoll_;
+    Vector3 rollDirection_{ 0.0f, 0.0f, 1.0f };
+    int rollCooldown_ = 0; // 転がり終えてから次の回避を受け付けるまでのフレーム数。
     Vector3 GetEquippedMuzzlePosition() const;
 
     std::array<Animation, static_cast<size_t>(Motion::Count)> animations_{};
@@ -253,7 +275,11 @@ private:
     KnifeSwing::Playback knifeSwing_;
     std::unique_ptr<Object3d> heldKnife_;
     std::unique_ptr<Object3d> heldRifle_; // SWAT内蔵の銃と切り替えて表示する。
-    int32_t rightWristJoint_ = -1; // ナイフとライフルの取り付けに使う右手首。
+    Animation shotgunShootingOverlay_; // 反動の後に左手でポンプを引くモーション。
+    std::unique_ptr<Object3d> heldShotgun_;
+    std::unique_ptr<Object3d> heldShotgunPump_; // 左手と一緒に前後させるポンプ。
+    ShotgunPump::Playback shotgunPump_;
+    int32_t rightWristJoint_ = -1; // 手に持つ武器の取り付けに使う右手首。
     bool knifeImpactPending_ = false;
 
     // 下方向のマップ当たり判定を処理する
@@ -472,6 +498,7 @@ private:
     class AliveState;
     class NormalState;
     class AimingState;
+    class RollingState;
     class DeadState;
     template<class T> static const State& GetState();
     void ChangeState(const State& state);

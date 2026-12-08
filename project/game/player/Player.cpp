@@ -81,11 +81,25 @@ void Player::BeginInitialize(
     heldRifle_ = std::make_unique<Object3d>();
     heldRifle_->Initialize(object3dCommon);
     heldRifle_->SetModel(kHeldRifleModel);
+    // ショットガンは本体と、発砲後に前後させるポンプを別々に持つ。
+    constexpr char kHeldShotgunModel[] = "shotgun/shotgun.obj";
+    constexpr char kHeldShotgunPumpModel[] = "shotgun/shotgun_pump.obj";
+    ModelManager::GetInstance()->LoadModel(kHeldShotgunModel);
+    ModelManager::GetInstance()->LoadModel(kHeldShotgunPumpModel);
+    heldShotgun_ = std::make_unique<Object3d>();
+    heldShotgun_->Initialize(object3dCommon);
+    heldShotgun_->SetModel(kHeldShotgunModel);
+    heldShotgunPump_ = std::make_unique<Object3d>();
+    heldShotgunPump_->Initialize(object3dCommon);
+    heldShotgunPump_->SetModel(kHeldShotgunPumpModel);
+    shotgunPump_.Cancel();
     const auto& joints = object_->GetSkeleton().jointMap;
     const auto wrist = joints.find("Wrist.R");
     rightWristJoint_ = wrist == joints.end() ? -1 : wrist->second;
     knifeImpactPending_ = false;
     knifeSwing_.Cancel();
+    dodgeRoll_.Cancel();
+    rollCooldown_ = 0;
 
     // 手持ちにはUIと同じモデルを使う。投げた後の点滅用マテリアルからは独立させる。
     constexpr char kHeldGrenadeModel[] = "./grenade/grenade.obj";
@@ -267,6 +281,22 @@ bool Player::ContinueInitialize()
             [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
     } else if (animationLoadStep_ <= 29) {
         CreateArmedLocomotion(animationLoadStep_ - 26, Motion::RifleAimIdle, Motion::RifleAimRun, 2.0f);
+    } else if (animationLoadStep_ == 30) {
+        // ショットガンの構えはライフルと同じ肩付けで、左手をポンプに添える。
+        animations_[static_cast<size_t>(Motion::ShotgunAimIdle)] = LoadAnimationFile(directory, "SwatShotgun.gltf", 0);
+    } else if (animationLoadStep_ == 31) {
+        // 反動とポンプ操作も上半身に限定し、移動中の足運びを残す。
+        shotgunShootingOverlay_ = LoadAnimationFile(directory, "SwatShotgun.gltf", 1);
+        std::erase_if(shotgunShootingOverlay_.nodeAnimations,
+            [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
+    } else if (animationLoadStep_ <= 35) {
+        CreateArmedLocomotion(animationLoadStep_ - 32, Motion::ShotgunAimIdle, Motion::ShotgunAimRun, 2.0f);
+    } else if (animationLoadStep_ <= 39) {
+        // 前・後・左・右の回避ローリングを、全身のモーションとして回避の長さへ縮めて使う。
+        const uint32_t direction = static_cast<uint32_t>(animationLoadStep_ - 36);
+        Animation roll = LoadAnimationFile(directory, "SwatRoll.gltf", direction);
+        DodgeRoll::Retime(roll);
+        animations_[static_cast<size_t>(Motion::RollForward) + direction] = std::move(roll);
     } else if (bulletPool_.GetCreatedCount() < 32) {
         // 分割読み込み中に1発ずつ準備し、通常の連射では生成済みの弾を使う。
         bulletPool_.Prewarm(bulletPool_.GetCreatedCount() + 1,
@@ -290,19 +320,23 @@ void Player::PlayMotion(Motion motion, bool restart)
 {
     // 同じ足運びは継続し、新しいモーションへ移るときだけ切り替える。
     if (currentMotion_ == motion && !restart) { return; }
-    object_->SetAnimationLooping(motion != Motion::Death);
+    const bool isRoll = motion >= Motion::RollForward && motion <= Motion::RollRight;
+    object_->SetAnimationLooping(motion != Motion::Death && !isRoll);
     const auto isLocomotion = [](Motion value) {
         return (value >= Motion::Run && value <= Motion::RunRight) ||
             (value >= Motion::AimRun && value <= Motion::AimRight) ||
             (value >= Motion::KnifeRun && value <= Motion::KnifeWalkRight) ||
-            (value >= Motion::RifleAimRun && value <= Motion::RifleAimRight);
+            (value >= Motion::RifleAimRun && value <= Motion::RifleAimRight) ||
+            (value >= Motion::ShotgunAimRun && value <= Motion::ShotgunAimRight);
     };
     if (!restart && currentMotion_ != Motion::Count) {
-        // 足の周期を保ち、ライフルを構えるときは腕を上げる時間を少し長く取る。
+        // 足の周期を保ち、長物を構えるときは腕を上げる時間を少し長く取る。
         const auto isRifleMotion = [](Motion value) {
-            return value >= Motion::RifleAimIdle && value <= Motion::RifleAimRight;
+            return value >= Motion::RifleAimIdle && value <= Motion::ShotgunAimRight;
         };
-        const float blendSeconds = isRifleMotion(currentMotion_) != isRifleMotion(motion) ? 0.22f : 0.15f;
+        // 回避は入力にすぐ応えるよう、ごく短い時間で転がり始める。
+        const float blendSeconds = isRoll ? 0.05f :
+            (isRifleMotion(currentMotion_) != isRifleMotion(motion) ? 0.22f : 0.15f);
         object_->TransitionToAnimation(animations_[static_cast<size_t>(motion)], blendSeconds,
             isLocomotion(currentMotion_) && isLocomotion(motion));
         currentMotion_ = motion;
@@ -320,12 +354,17 @@ void Player::UpdateAnimation(const Vector3& movement, bool isAiming)
     // 構え姿勢を使う間は、足運びに含まれる腰の回転で銃口を振らない。
     const bool usesAimingPose = isAiming && !IsReloading();
     const bool usesRiflePose = isAiming && IsRifleEquipped();
+    const bool usesShotgunPose = isAiming && IsShotgunEquipped();
     const bool usesKnifePose = !isAiming && !grenadeEquipped_;
-    object_->SetAnimationParentCorrectionEnabled(usesAimingPose || usesRiflePose);
+    object_->SetAnimationParentCorrectionEnabled(usesAimingPose || usesRiflePose || usesShotgunPose);
     const bool moving = movement.x * movement.x + movement.z * movement.z > 0.000001f;
-    if (!isAiming || IsReloading()) { object_->StopAnimationOverlay(); }
+    if (!isAiming || IsReloading()) {
+        object_->StopAnimationOverlay();
+        // 手が構えから離れたら、引いたままのポンプも前へ戻す。
+        CancelShotgunPump();
+    }
     if (!moving) {
-        PlayMotion(usesRiflePose ? Motion::RifleAimIdle :
+        PlayMotion(usesShotgunPose ? Motion::ShotgunAimIdle : usesRiflePose ? Motion::RifleAimIdle :
             (usesKnifePose ? Motion::KnifeIdle : (usesAimingPose ? Motion::AimIdle : Motion::Idle)));
         return;
     }
@@ -341,7 +380,7 @@ void Player::UpdateAnimation(const Vector3& movement, bool isAiming)
         direction = right < 0.0f ? 2 : 3;
     }
     const Motion knifeLocomotion = IsKnifeSwinging() ? Motion::KnifeWalk : Motion::KnifeRun;
-    const Motion first = usesRiflePose ? Motion::RifleAimRun :
+    const Motion first = usesShotgunPose ? Motion::ShotgunAimRun : usesRiflePose ? Motion::RifleAimRun :
         (usesKnifePose ? knifeLocomotion : (usesAimingPose ? Motion::AimRun : Motion::Run));
     PlayMotion(static_cast<Motion>(static_cast<size_t>(first) + direction));
 }
@@ -395,6 +434,13 @@ public:
             owner.SuppressFireUntilRelease();
         }
 
+        // Spaceで回避する。構えや斬撃の途中でも打ち切って転がり始める。
+        if (owner.CanStartRoll() && owner.input_->TriggerKey(DIK_SPACE)) {
+            owner.StartRoll();
+            owner.UpdateRoll();
+            return;
+        }
+
         // 投擲の構えや斬撃が進んでいる間は、銃への切り替えを待つ。
         OnAim(owner, !owner.grenadeEquipped_ && !owner.IsKnifeSwinging() && owner.input_->PushMouseRight());
         owner.UpdateLiving(camera, owner.state_->IsAiming());
@@ -414,6 +460,12 @@ public:
     void OnAim(Player& owner, bool aiming) const override {
         if (!aiming) { owner.ChangeState(GetState<NormalState>()); }
     }
+};
+
+class Player::RollingState final : public Player::State {
+public:
+    // 転がり終えるまでは構え・射撃・斬撃を受け付けず、終わったら通常状態へ戻す。
+    void Update(Player& owner, Camera*) const override { owner.UpdateRoll(); }
 };
 
 class Player::DeadState final : public Player::State {
@@ -449,6 +501,7 @@ void Player::Update(Camera* camera)
     if (muzzleLightFrames_ > 0) {
         --muzzleLightFrames_;
     }
+    if (rollCooldown_ > 0) { --rollCooldown_; }
 
     // 現在の状態の仮想関数で、通常操作または死亡後の更新を実行する。
     state_->Update(*this, camera);
@@ -541,6 +594,13 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
         object_->Update();
     }
 
+    // 骨と同じ時刻でポンプを動かし、引き切った瞬間に排莢する。持ち替えたら打ち切る。
+    if (!IsShotgunEquipped()) {
+        CancelShotgunPump();
+    } else if (shotgunPump_.Advance()) {
+        EjectShotgunShell();
+    }
+
     // 常に現在の銃口を保存し、光の減衰中やデバッグ点灯中も位置を合わせる。
     muzzleLightPosition_ = GetEquippedMuzzlePosition();
 
@@ -555,7 +615,14 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
 
     if (firedThisFrame_ && isAimingGun && !IsReloading()) {
         // 発射後に反動を開始する。次の骨更新で再生し、このフレームの銃口と弾を一致させる。
-        object_->PlayAnimationOverlay(IsRifleEquipped() ? rifleShootingOverlay_ : shootingOverlay_);
+        if (IsShotgunEquipped()) {
+            // 前のポンプ操作が途中なら、その分のシェルを出してから最初から引き直す。
+            CancelShotgunPump();
+            shotgunPump_.Start();
+            object_->PlayAnimationOverlay(shotgunShootingOverlay_);
+        } else {
+            object_->PlayAnimationOverlay(IsRifleEquipped() ? rifleShootingOverlay_ : shootingOverlay_);
+        }
     }
 
     // 弾とグレネードを更新する
@@ -660,12 +727,14 @@ void Player::Draw()
     // 別モデルを手に持つ場合は、SWATに含まれるハンドガンを描かない。
     const bool knifeEquipped = attackMode_ == AttackMode::Knife && !grenadeEquipped_ && rightWristJoint_ >= 0;
     const bool rifleEquipped = IsRifleEquipped();
-    object_->Draw((knifeEquipped || rifleEquipped) ? "Cube.204_" : "");
+    const bool shotgunEquipped = IsShotgunEquipped();
+    object_->Draw((knifeEquipped || rifleEquipped || shotgunEquipped) ? "Cube.204_" : "");
     if (knifeEquipped && !IsDead()) { DrawHeldKnife(); }
     if (rifleEquipped && !IsDead()) {
         heldRifle_->UpdateTransform(GetHeldRifleWorldMatrix());
         heldRifle_->Draw();
     }
+    if (shotgunEquipped && !IsDead()) { DrawHeldShotgun(); }
 
     // 待機や移動で左手が動いても、グレネードを同じ位置に持たせる。
     Vector3 grenadeHandPosition{};
@@ -725,14 +794,130 @@ Matrix4x4 Player::GetHeldRifleWorldMatrix() const
     return Multiply(gripLocal, Multiply(wrist.skeletonSpaceMatrix, object_->GetWorldMatrix()));
 }
 
+bool Player::IsShotgunEquipped() const
+{
+    return attackMode_ == AttackMode::Shotgun && heldShotgun_ && heldShotgunPump_ && rightWristJoint_ >= 0;
+}
+
+Matrix4x4 Player::GetHeldShotgunWorldMatrix() const
+{
+    // tools/blender/build_shotgun_animations.py の出力。0.66倍のモデルのグリップを右手のひらへ置く。
+    constexpr Matrix4x4 gripLocal{{
+        { 0.0209620f, -0.0144936f, -0.6595078f, 0.0f },
+        { 0.6589537f, 0.0311392f, 0.0202601f, 0.0f },
+        { 0.0306711f, -0.6591057f, 0.0154596f, 0.0f },
+        { 0.0031582f, 0.0918982f, -0.0159297f, 1.0f },
+    }};
+    const auto& wrist = object_->GetSkeleton().joints[rightWristJoint_];
+    return Multiply(gripLocal, Multiply(wrist.skeletonSpaceMatrix, object_->GetWorldMatrix()));
+}
+
+void Player::DrawHeldShotgun()
+{
+    const Matrix4x4 gun = GetHeldShotgunWorldMatrix();
+    heldShotgun_->UpdateTransform(gun);
+    heldShotgun_->Draw();
+    // ゲーム内ではローカル -Z が銃口側なので、ポンプを引くと +Z へ動く。
+    const float slide = ShotgunPump::kTravel * shotgunPump_.GetPumpAmount();
+    heldShotgunPump_->UpdateTransform(Multiply(MakeTranslateMatrix({ 0.0f, 0.0f, slide }), gun));
+    heldShotgunPump_->Draw();
+}
+
+void Player::EjectShotgunShell()
+{
+    if (!object_) { return; }
+    // 銃の前方向から排出の向きを決め、通常の薬莢と同じ物理で落とす。
+    const Matrix4x4 gun = GetHeldShotgunWorldMatrix();
+    EjectCasing(GetEquippedMuzzlePosition(), { -gun.m[2][0], -gun.m[2][1], -gun.m[2][2] });
+}
+
+void Player::CancelShotgunPump()
+{
+    if (!shotgunPump_.IsActive()) { return; }
+    const bool shellPending = shotgunPump_.GetTime() < ShotgunPump::kShellEjectTime;
+    shotgunPump_.Cancel();
+    if (shellPending && rightWristJoint_ >= 0) { EjectShotgunShell(); }
+}
+
+bool Player::CanStartRoll() const
+{
+    // モーションの読み込み中と、前の回避の直後は受け付けない。
+    return object_ && input_ && input_->HasKeyboardFocus() && !loadingAnimations_ &&
+        !dodgeRoll_.IsActive() && rollCooldown_ <= 0;
+}
+
+void Player::StartRoll()
+{
+    // 移動キーの方向へ転がる。止まっているときは今向いている正面へ転がる。
+    Vector3 direction{
+        static_cast<float>(input_->PushKey(DIK_D) - input_->PushKey(DIK_A)), 0.0f,
+        static_cast<float>(input_->PushKey(DIK_W) - input_->PushKey(DIK_S)) };
+    if (direction.x == 0.0f && direction.z == 0.0f) {
+        const float yaw = rotate_.y - frontAngleOffset_;
+        direction = { std::sin(yaw), 0.0f, std::cos(yaw) };
+    }
+    rollDirection_ = Normalize(direction);
+
+    // 構え・反動・斬撃・ポンプ操作の途中状態を打ち切り、転がる間はナイフ持ちの姿勢として扱う。
+    CancelKnifeSwing();
+    CancelShotgunPump();
+    CancelGrenadeAim();
+    GetSelectedGun().ResetTrigger();
+    object_->StopAnimationOverlay();
+    object_->SetAnimationParentCorrectionEnabled(false);
+    attackMode_ = AttackMode::Knife;
+
+    // 今の体の向きに対して移動方向が前後左右のどれに近いかで、前転・後転・横転がりを選ぶ。
+    // 体の向きは最大45度だけ回し、選んだ転がりの向きと移動方向をぴったり合わせる。
+    const float facingYaw = rotate_.y - frontAngleOffset_;
+    const float forward = rollDirection_.x * std::sin(facingYaw) + rollDirection_.z * std::cos(facingYaw);
+    const float right = rollDirection_.x * std::cos(facingYaw) - rollDirection_.z * std::sin(facingYaw);
+    const DodgeRoll::Direction rollType = DodgeRoll::Classify(forward, right);
+    const float moveYaw = std::atan2(rollDirection_.x, rollDirection_.z);
+    rotate_.y = DodgeRoll::GetBodyYaw(moveYaw, rollType) + frontAngleOffset_;
+    object_->SetRotate(rotate_);
+    dodgeRoll_.Start();
+    PlayMotion(static_cast<Motion>(static_cast<size_t>(Motion::RollForward) + static_cast<size_t>(rollType)));
+    ChangeState(GetState<RollingState>());
+}
+
+void Player::UpdateRoll()
+{
+    prevPos_ = GetWorldPosition();
+
+    // 回避の速度に、被弾直後の吹き飛びが残っていれば重ねる。壁と床は通常移動と同じく判定する。
+    const float step = dodgeRoll_.Advance();
+    MoveWithCollision({ rollDirection_.x * step + knockbackVelocity_.x, 0.0f,
+        rollDirection_.z * step + knockbackVelocity_.z });
+    knockbackVelocity_.x *= 0.82f;
+    knockbackVelocity_.z *= 0.82f;
+
+    // リロードは転がっている間も進める。
+    UpdateReload();
+    object_->Update();
+    muzzleLightPosition_ = GetEquippedMuzzlePosition();
+
+    UpdateBullets();
+    UpdateGrenades();
+    UpdateCasings();
+    if (invincibleTimer_ > 0) { --invincibleTimer_; }
+
+    // 起き上がったら通常状態へ戻す。右クリックを押していれば次の更新で構え直す。
+    if (!dodgeRoll_.IsActive()) {
+        rollCooldown_ = DodgeRoll::kCooldownFrames;
+        ChangeState(GetState<NormalState>());
+    }
+}
+
 Vector3 Player::GetEquippedMuzzlePosition() const
 {
-    if (!IsRifleEquipped()) { return GetPlayerMuzzlePosition(*object_); }
+    const bool shotgun = IsShotgunEquipped();
+    if (!IsRifleEquipped() && !shotgun) { return GetPlayerMuzzlePosition(*object_); }
 
     // モデルの銃口中心と描画用の行列から求め、発射炎の分だけ前へ出す。
-    constexpr float muzzleY = 0.173f;
-    constexpr float muzzleZ = -0.731f;
-    const auto rifle = GetHeldRifleWorldMatrix();
+    const float muzzleY = shotgun ? 0.195f : 0.173f;
+    const float muzzleZ = shotgun ? -0.740f : -0.731f;
+    const auto rifle = shotgun ? GetHeldShotgunWorldMatrix() : GetHeldRifleWorldMatrix();
     const Vector3 forward = Normalize(Vector3{ -rifle.m[2][0], -rifle.m[2][1], -rifle.m[2][2] });
     return {
         rifle.m[3][0] + muzzleY * rifle.m[1][0] + muzzleZ * rifle.m[2][0] + forward.x * 0.03f,
@@ -760,8 +945,8 @@ void Player::MoveWithCollision(const Vector3& movement)
 
 bool Player::OnHit(const Vector3& attackerPosition)
 {
-    // 無敵中の接触では、ダメージと被弾演出を繰り返さない。
-    if (!object_ || IsDead() || invincibleTimer_ > 0) { return false; }
+    // 無敵中の接触では、ダメージと被弾演出を繰り返さない。転がって床に沈んでいる間もかわす。
+    if (!object_ || IsDead() || invincibleTimer_ > 0 || dodgeRoll_.IsInvincible()) { return false; }
 
     const Vector3 position = GetWorldPosition();
     Vector3 direction{ position.x - attackerPosition.x, 0.0f, position.z - attackerPosition.z };
@@ -801,6 +986,7 @@ void Player::Die()
     if (!object_ || IsDead()) { return; }
     hp_ = 0;
     CancelKnifeSwing();
+    dodgeRoll_.Cancel();
     state_->OnDeath(*this);
     GetSelectedGun().CancelReload();
     invincibleTimer_ = 0;
@@ -1311,7 +1497,7 @@ bool Player::FireShotgun(Camera* camera, const ScatterShot& pattern)
     }
 
     // 全ての散弾と発射炎を、同じ銃口の実頂点の位置から出す。
-    const Vector3 firePosition = GetPlayerMuzzlePosition(*object_);
+    const Vector3 firePosition = GetEquippedMuzzlePosition();
 
     // 散弾も、マウスが重なる敵の胴体へ中心の弾を向ける。
     float flightHeight = 0.0f;
@@ -1392,7 +1578,8 @@ bool Player::FireShotgun(Camera* camera, const ScatterShot& pattern)
     muzzleLightFrames_ = ShootingBloom::muzzleLightDurationFrames;
 
     // 散弾の生成ループの外で排出し、1回の発射で薬莢を1個だけ出す。
-    EjectCasing(firePosition, baseDirection);
+    // 手にショットガンのモデルを持つ場合は、ポンプを引いたときに排出する。
+    if (!IsShotgunEquipped()) { EjectCasing(firePosition, baseDirection); }
 
     if (particleSystem_) {
         // 通常弾より大きい発射炎でショットガンらしさを出す
@@ -2076,6 +2263,8 @@ void Player::Respawn()
     // 被弾状態を解除する
     isHit_ = false;
     knockbackVelocity_ = {}; // 復活時に被弾前の勢いを持ち越さない。
+    dodgeRoll_.Cancel();
+    rollCooldown_ = 0;
 
     // 無敵時間をリセットする
     invincibleTimer_ = 0;

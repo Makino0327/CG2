@@ -1,0 +1,8 @@
+# ショットガンの各部に共通のパレットを使う。
+newmtl ShotgunPalette
+Kd 1.0 1.0 1.0
+Ks 0.18 0.18 0.18
+Ns 64.0
+d 1.0
+illum 2
+map_Kd shotgun_palette.png
