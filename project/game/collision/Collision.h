@@ -5,6 +5,9 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <vector>
+
+struct LevelColliderData;
 
 // 球の当たり判定に必要な情報をまとめる
 struct SphereCollider
@@ -48,6 +51,10 @@ struct SurfaceContact
 class Collision
 {
 public:
+    // 指定したXZ座標にある床のうち、最も高い上面のY座標を取得する。
+    static bool TryGetGroundHeight(const std::vector<LevelColliderData>* floors,
+        float x, float z, float& groundY);
+
     // 描画のMakeAffineMatrixと同じ回転を逆に適用し、箱のローカル座標へ戻す。
     static Vector3 ToBoxLocal(const Vector3& point, const BoxCollider& box)
     {

@@ -1,7 +1,7 @@
 #include "PlayerGrenade.h"
+#include "../collision/Collision.h"
 
 #include <algorithm>
-#include <cfloat>
 #include <cmath>
 
 #include "../camera/Camera.h"
@@ -193,43 +193,8 @@ bool PlayerGrenade::ConsumeExplosion(Vector3& explosionPosition)
 }
 bool PlayerGrenade::GetGroundHeight(float x, float z, float& groundY) const
 {
-    if (!floorColliders_) {
-        return false;
-    }
-
-    bool foundGround = false;
-    float highestGroundY = -FLT_MAX;
-
-    for (const LevelColliderData& collider : *floorColliders_) {
-        // BOX型の床だけを接地対象にする
-        if (!collider.hasCollider || collider.type != "BOX") {
-            continue;
-        }
-
-        const float halfX = collider.size.x * 0.5f;
-        const float halfY = collider.size.y * 0.5f;
-        const float halfZ = collider.size.z * 0.5f;
-
-        // グレネードのXZ座標が床の範囲外なら無視する
-        if (x < collider.center.x - halfX ||
-            x > collider.center.x + halfX ||
-            z < collider.center.z - halfZ ||
-            z > collider.center.z + halfZ) {
-            continue;
-        }
-
-        const float topY = collider.center.y + halfY;
-        if (!foundGround || topY > highestGroundY) {
-            highestGroundY = topY;
-            foundGround = true;
-        }
-    }
-
-    if (foundGround) {
-        groundY = highestGroundY;
-    }
-
-    return foundGround;
+    // 跳ね返りの判定に使う床の高さを取得する。
+    return Collision::TryGetGroundHeight(floorColliders_, x, z, groundY);
 }
 
 void PlayerGrenade::ResolveWallCollision(const Vector3& previousPosition)

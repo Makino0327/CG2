@@ -1272,44 +1272,8 @@ bool Enemy::TryGetReinforcementPosition(const Vector3& marker, Vector3& position
 
 bool Enemy::GetGroundHeight(float x, float z, float& groundY) const
 {
-    if (!floorColliders_) {
-        return false;
-    }
-
-    bool foundGround = false;
-    float highestGroundY = -FLT_MAX;
-
-    for (const LevelColliderData& collider : *floorColliders_) {
-        // BOX型の床だけを調べる
-        if (!collider.hasCollider || collider.type != "BOX") {
-            continue;
-        }
-
-        const float halfX = collider.size.x * 0.5f;
-        const float halfY = collider.size.y * 0.5f;
-        const float halfZ = collider.size.z * 0.5f;
-
-        // 破片のXZ位置が床の範囲内か調べる
-        if (x < collider.center.x - halfX ||
-            x > collider.center.x + halfX ||
-            z < collider.center.z - halfZ ||
-            z > collider.center.z + halfZ) {
-            continue;
-        }
-
-        // 複数の床が重なった場合は一番高い床を使用する
-        const float topY = collider.center.y + halfY;
-        if (!foundGround || topY > highestGroundY) {
-            highestGroundY = topY;
-            foundGround = true;
-        }
-    }
-
-    if (foundGround) {
-        groundY = highestGroundY;
-    }
-
-    return foundGround;
+    // 敵の移動や破片の接地でも、同じ床の検索を使う。
+    return Collision::TryGetGroundHeight(floorColliders_, x, z, groundY);
 }
 void Enemy::SetTargetPosition(const Vector3& targetPosition)
 {
@@ -2070,48 +2034,10 @@ void Enemy::ResolveBottomCollisionWithMap(Vector3& pos)
 
 void Enemy::ResolveGroundHeight(Vector3& pos)
 {
-    // 床コライダーがなければ何もしない
-    if (!floorColliders_) {
-        return;
-    }
-
-    bool foundGround = false;
-    float bestGroundY = -FLT_MAX;
-
-    // XZ が床の範囲外なら無視する
-    for (const LevelColliderData& collider : *floorColliders_) {
-        // BOX コライダーだけを対象にする
-        if (!collider.hasCollider || collider.type != "BOX") {
-            continue;
-        }
-
-        float halfX = collider.size.x * 0.5f;
-        float halfY = collider.size.y * 0.5f;
-        float halfZ = collider.size.z * 0.5f;
-
-        float minX = collider.center.x - halfX;
-        float maxX = collider.center.x + halfX;
-        float minZ = collider.center.z - halfZ;
-        float maxZ = collider.center.z + halfZ;
-
-        // XZ 範囲に入っている床だけを調べる
-        if (pos.x < minX || pos.x > maxX || pos.z < minZ || pos.z > maxZ) {
-            continue;
-        }
-
-        // 床の上面 Y 座標を求める
-        float groundY = collider.center.y + halfY;
-
-        // 最も高い床を採用する
-        if (!foundGround || groundY > bestGroundY) {
-            bestGroundY = groundY;
-            foundGround = true;
-        }
-    }
-
-    // 接地できたら床の上に乗せる
-    if (foundGround) {
-        pos.y = bestGroundY + colliderRadius_;
+    // 床が見つかったときだけ、敵の中心を半径分上に置く。
+    float groundY = 0.0f;
+    if (GetGroundHeight(pos.x, pos.z, groundY)) {
+        pos.y = groundY + colliderRadius_;
     }
 }
 

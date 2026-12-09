@@ -116,21 +116,12 @@ void Minimap::Initialize(
         "Resources/white2x2.png");
 
     borderSprite_->SetAnchorPoint({ 0.5f, 0.5f });
-    borderSprite_->SetPosition({
-        minimapOrigin_.x + minimapWidth * 0.5f,
-        minimapOrigin_.y + minimapHeight * 0.5f
-        });
-    borderSprite_->SetSize({
-        minimapWidth + 8.0f,
-        minimapHeight + 8.0f
-        });
     borderSprite_->SetColor({
         0.45f,
         0.45f,
         0.45f,
         1.0f
         });
-    borderSprite_->Update();
 
     // 灰色枠の内側に黒背景を作成する
     backgroundSprite_ = std::make_unique<Sprite>();
@@ -140,21 +131,13 @@ void Minimap::Initialize(
         "Resources/white2x2.png");
 
     backgroundSprite_->SetAnchorPoint({ 0.5f, 0.5f });
-    backgroundSprite_->SetPosition({
-        minimapOrigin_.x + minimapWidth * 0.5f,
-        minimapOrigin_.y + minimapHeight * 0.5f
-        });
-    backgroundSprite_->SetSize({
-        minimapWidth,
-        minimapHeight
-        });
     backgroundSprite_->SetColor({
         0.0f,
         0.0f,
         0.0f,
         1.0f
         });
-    backgroundSprite_->Update();
+    UpdateFrameSprites(minimapWidth, minimapHeight);
 
     // JSONから床と壁のSpriteを作成する
     for (const json& objectJson : rootJson["objects"]) {
@@ -617,6 +600,23 @@ void Minimap::NotifyGunshot()
     gunshotFlashTimer_ = kGunshotFlashFrames;
 }
 
+void Minimap::UpdateFrameSprites(float width, float height)
+{
+    // 外枠と背景の中心をそろえ、外枠だけ縦横に8ピクセル広げる。
+    const Vector2 center{
+        minimapOrigin_.x + width * 0.5f,
+        minimapOrigin_.y + height * 0.5f
+    };
+
+    borderSprite_->SetPosition(center);
+    borderSprite_->SetSize({ width + 8.0f, height + 8.0f });
+    borderSprite_->Update();
+
+    backgroundSprite_->SetPosition(center);
+    backgroundSprite_->SetSize({ width, height });
+    backgroundSprite_->Update();
+}
+
 void Minimap::ToggleExpanded()
 {
     if (!initialized_) {
@@ -679,31 +679,7 @@ void Minimap::ToggleExpanded()
     const float scaleRatio =
         minimapScale_ / oldScale;
 
-    // 灰色の外枠を新しい大きさへ更新する
-    borderSprite_->SetPosition({
-        minimapOrigin_.x + minimapWidth * 0.5f,
-        minimapOrigin_.y + minimapHeight * 0.5f
-        });
-
-    borderSprite_->SetSize({
-        minimapWidth + 8.0f,
-        minimapHeight + 8.0f
-        });
-
-    borderSprite_->Update();
-
-    // 黒背景を新しい大きさへ更新する
-    backgroundSprite_->SetPosition({
-        minimapOrigin_.x + minimapWidth * 0.5f,
-        minimapOrigin_.y + minimapHeight * 0.5f
-        });
-
-    backgroundSprite_->SetSize({
-        minimapWidth,
-        minimapHeight
-        });
-
-    backgroundSprite_->Update();
+    UpdateFrameSprites(minimapWidth, minimapHeight);
 
     // 壁の位置と大きさを新しい倍率へ更新する
     for (auto& sprite : mapSprites_) {

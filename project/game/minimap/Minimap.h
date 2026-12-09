@@ -77,6 +77,9 @@ private:
     // 通常表示と拡大表示に合わせて設置物マーカーの位置とサイズを更新する
     void UpdateObjectMarkers();
 
+    // ミニマップの外枠と背景の位置・サイズを更新する。
+    void UpdateFrameSprites(float width, float height);
+
     // 壁を塗りつぶさず、4本の線で輪郭として作成する
     void CreateWallOutline(
         float worldX,

@@ -2210,48 +2210,10 @@ void Player::Respawn()
 
 void Player::ResolveGroundHeight(Vector3& pos)
 {
-    // 床コライダーが無ければ何もしない
-    if (!floorColliders_) {
-        return;
-    }
-
-    bool foundGround = false;
-    float bestGroundY = -FLT_MAX;
-
-    // プレイヤーの今の XZ 座標が乗っている床を探す
-    for (const LevelColliderData& collider : *floorColliders_) {
-        // BOX collider 以外は今は使わない
-        if (!collider.hasCollider || collider.type != "BOX") {
-            continue;
-        }
-
-        float halfX = collider.size.x * 0.5f;
-        float halfY = collider.size.y * 0.5f;
-        float halfZ = collider.size.z * 0.5f;
-
-        float minX = collider.center.x - halfX;
-        float maxX = collider.center.x + halfX;
-        float minZ = collider.center.z - halfZ;
-        float maxZ = collider.center.z + halfZ;
-
-        // プレイヤーがこの床の上にいるかを XZ で判定する
-        if (pos.x < minX || pos.x > maxX || pos.z < minZ || pos.z > maxZ) {
-            continue;
-        }
-
-        // 床の上面 Y を求める
-        float groundY = collider.center.y + halfY;
-
-        // いちばん高い床を採用する
-        if (!foundGround || groundY > bestGroundY) {
-            bestGroundY = groundY;
-            foundGround = true;
-        }
-    }
-
-    // 見つかった床の上にプレイヤーを乗せる
-    if (foundGround) {
-        pos.y = bestGroundY + colliderRadius_ ;
+    // 床が見つかったときだけ、プレイヤーの中心を半径分上に置く。
+    float groundY = 0.0f;
+    if (Collision::TryGetGroundHeight(floorColliders_, pos.x, pos.z, groundY)) {
+        pos.y = groundY + colliderRadius_;
     }
 }
 
