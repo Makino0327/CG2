@@ -186,6 +186,8 @@ private:
 
     // プレイヤー、敵、弾の当たり判定をまとめて処理する
     void CheckCollisions();
+    // 画面外の古い死体を片付け、血だまりをステージに残す。
+    void UpdateEnemyCorpses();
     // 撃破された通常敵から弾薬を出し、接近したプレイヤーに渡す。
     void UpdateAmmoDrops();
     // 敵と木箱の両方から、同じ拾える弾薬を出す。
@@ -299,6 +301,9 @@ private:
     std::unordered_map<int, Vector3> tutorialCheckpoints_;
     Vector3 tutorialGoal_{};
     size_t tutorialAmmoTotal_ = 0;
+    // 最初の課題は、目印への到着と回避をどちらの順で行っても達成できる。
+    bool tutorialReachedGoal_ = false;
+    bool tutorialDidRoll_ = false;
     uint32_t tutorialFiredWeapons_ = 0; // 撃った銃の種類をビットで覚える
     int tutorialDeathFrames_ = 0;
     bool tutorialLeaving_ = false;
@@ -340,7 +345,6 @@ private:
     std::unique_ptr<FollowCamera> followCamera_;
     // Gameが所有する線描画の共通設定を借りる。シーン側では解放しない。
     Line3DCommon* line3dCommon_ = nullptr;
-    DebugLine3D enemyVisionDebug_;
 
 private:
     /// プレイヤー
@@ -362,6 +366,8 @@ private:
     /// 敵
     // 現在出現している敵
     std::vector<std::unique_ptr<Enemy>> enemies_;
+    // 血だまりは敵を削除した後もステージの描画物として保持する。
+    std::vector<std::unique_ptr<BloodPool>> enemyBloodPools_;
     // レベルの再読み込みや増援をまたいで、敵とボスの破片を共有・再利用する。
     std::shared_ptr<ObjectPool<Object3d>> fragmentPool_;
 

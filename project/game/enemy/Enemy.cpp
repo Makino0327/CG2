@@ -5,13 +5,85 @@
 #include <cmath>
 #include <random>
 #include <queue>
+#include <utility>
 
 #include "../../engine/3d/obj3d/Object3dCommon.h"
+#include "../../engine/3d/model/ModelManager.h"
+#include "../common/AnimationBranch.h"
+#include <cassert>
 #include "../../engine/particle/Particle.h"
 #include "../generator/GeneratorApproach.h"
 #include "../common/BloodSplatter.h"
+#include "../common/BloodPool.h"
 
 namespace {
+    // SWATの骨と体を流用したゾンビ。tools/blender/build_zombie_model.py で生成する。
+    constexpr char kZombieModel[] = "zombie/Zombie.gltf";
+    // プレイヤーと同じ倍率で描き、足元を当たり判定の下端（中心から半径1下）に合わせる。
+    constexpr float kZombieScale = 2.4f;
+    // この距離までプレイヤーへ近づいたら、つかみかかる動きを見せる。
+    constexpr float kZombieAttackRange = 2.8f;
+    constexpr int kZombieAttackCooldownFrames = 60;
+    // 撃破直後は死体を残し、画面外で片付けられるまで最低3秒待つ。
+    constexpr float kZombieCorpseMinAge = 3.0f;
+    // タイトルでは倒れる動きを見せた後、床へ少しずつ沈める。
+    constexpr float kZombieCorpseSinkStart = 2.2f;
+    constexpr float kZombieCorpseSinkDepth = 1.2f;
+    // 撃破時の位置からずれた頭や足まで含め、画面の端で急に消えないよう余裕を持たせる。
+    constexpr float kZombieCorpseViewRadius = 5.0f;
+
+    bool IsCorpseOutsideView(const Vector3& center, const Matrix4x4& viewProjection)
+    {
+        // クリップ空間の6つの面のどれかより、死体を包む球全体が外側にあるか調べる。
+        const auto outsidePlane = [&](int axis, float sign, float w) {
+            const float a = sign * viewProjection.m[0][axis] + w * viewProjection.m[0][3];
+            const float b = sign * viewProjection.m[1][axis] + w * viewProjection.m[1][3];
+            const float c = sign * viewProjection.m[2][axis] + w * viewProjection.m[2][3];
+            const float d = sign * viewProjection.m[3][axis] + w * viewProjection.m[3][3];
+            const float distance = a * center.x + b * center.y + c * center.z + d;
+            return distance < -kZombieCorpseViewRadius * std::sqrt(a * a + b * b + c * c);
+        };
+
+        return outsidePlane(0, 1.0f, 1.0f) || outsidePlane(0, -1.0f, 1.0f) ||
+            outsidePlane(1, 1.0f, 1.0f) || outsidePlane(1, -1.0f, 1.0f) ||
+            outsidePlane(2, 1.0f, 0.0f) || outsidePlane(2, -1.0f, 1.0f);
+    }
+
+    // 全ての敵で共有する、読み込み済みのゾンビの動き。
+    struct ZombieAnimations {
+        Animation walk;
+        Animation idle;
+        Animation attack; // 上半身だけに重ねる
+        Animation hit;    // 上半身だけに重ねる
+        Animation death;
+        bool upperBodyOnly = false;
+    };
+
+    ZombieAnimations& GetZombieAnimations()
+    {
+        static ZombieAnimations animations = [] {
+            ZombieAnimations result;
+            // tools/blender/build_zombie_animations.py が書き出す順（歩き・待機・攻撃）。
+            const std::string zombieDirectory = "Resources/zombie";
+            result.walk = LoadAnimationFile(zombieDirectory, "ZombieAnim.gltf", 0);
+            result.idle = LoadAnimationFile(zombieDirectory, "ZombieAnim.gltf", 1);
+            result.attack = LoadAnimationFile(zombieDirectory, "ZombieAnim.gltf", 2);
+            // 被弾と死亡は、同じ骨を持つSWATの元の動きを使う。
+            const std::string swatDirectory = "Resources/player_modular";
+            const auto names = GetAnimationNames(swatDirectory, "Swat.gltf");
+            const auto load = [&](const char* name) {
+                const auto found = std::find(names.begin(), names.end(), name);
+                assert(found != names.end());
+                return LoadAnimationFile(swatDirectory, "Swat.gltf", static_cast<uint32_t>(found - names.begin()));
+            };
+            result.hit = load("HitRecieve");
+            result.death = load("Death");
+            return result;
+        }();
+        return animations;
+    }
+
+
     // a から b を引いたベクトルを返す
     Vector3 SubtractVector3(const Vector3& a, const Vector3& b) {
         return {
@@ -216,6 +288,7 @@ void Enemy::Initialize(Object3dCommon* object3dCommon, Camera* camera, const Vec
 
     // 死亡演出の状態も初期化する
     deathEffectTimer_ = 0.0f;
+    pendingCorpseBloodPosition_.reset();
     isReadyToRemove_ = false;
 
     // 初期位置を設定する
@@ -232,6 +305,67 @@ void Enemy::Initialize(Object3dCommon* object3dCommon, Camera* camera, const Vec
 
     // 初期状態を反映する
     waypointMover_.Update();
+
+    // 見た目はSWATと同じ骨のゾンビで描く。巡回クラスの立方体は移動の計算だけに使う。
+    PreloadZombieAssets();
+    if (!zombie_) {
+        zombie_ = std::make_unique<Object3d>();
+        zombie_->Initialize(object3dCommon);
+        zombie_->SetModel(kZombieModel);
+    }
+    zombie_->SetCamera(camera);
+    zombie_->SetScale({ kZombieScale, kZombieScale, kZombieScale });
+    zombie_->SetModelOffset({ 0.0f, 2.0f / 3.0f - colliderRadius_ / kZombieScale, 0.0f });
+    ZombieAnimations& animations = GetZombieAnimations();
+    if (!animations.upperBodyOnly) {
+        // 攻撃と被弾は腹部より上の骨だけに重ね、歩きの足運びを残す。
+        KeepAnimationBranch(animations.attack, zombie_->GetSkeleton(), "Abdomen");
+        KeepAnimationBranch(animations.hit, zombie_->GetSkeleton(), "Abdomen");
+        animations.upperBodyOnly = true;
+    }
+    zombie_->StopAnimationOverlay();
+    zombieMotion_ = ZombieMotion::None;
+    zombieAttackCooldown_ = 0;
+    PlayZombieMotion(ZombieMotion::Idle);
+    // 骨の姿勢まで計算して、最初のフレームから待機の姿勢で描く。
+    UpdateZombieBody(true);
+}
+
+void Enemy::PreloadZombieAssets()
+{
+    ModelManager::GetInstance()->LoadModel(kZombieModel);
+    GetZombieAnimations();
+}
+
+void Enemy::PlayZombieMotion(ZombieMotion motion)
+{
+    if (!zombie_ || zombieMotion_ == motion) { return; }
+    const ZombieAnimations& animations = GetZombieAnimations();
+    const Animation& animation = motion == ZombieMotion::Walk ? animations.walk :
+        (motion == ZombieMotion::Death ? animations.death : animations.idle);
+    // 倒れる動きだけは一度きりで、最後の姿勢のまま止める。
+    zombie_->SetAnimationLooping(motion != ZombieMotion::Death);
+    if (zombieMotion_ == ZombieMotion::None) {
+        zombie_->ResetSkeletonPose();
+        zombie_->SetAnimation(animation);
+        zombie_->ResetAnimationTime();
+        zombie_->SetIsAnimationPlaying(true);
+    } else {
+        zombie_->TransitionToAnimation(animation, motion == ZombieMotion::Death ? 0.12f : 0.25f, false);
+    }
+    zombieMotion_ = motion;
+}
+
+void Enemy::UpdateZombieBody(bool advanceAnimation)
+{
+    if (!zombie_) { return; }
+    zombie_->SetTranslate(position_);
+    zombie_->SetRotate(rotation_);
+    if (advanceAnimation) {
+        zombie_->Update();
+    } else {
+        zombie_->UpdateTransform();
+    }
 }
 
 // 共通の通知と更新を仮想関数にし、現在の状態自身が遷移先を決める。
@@ -374,6 +508,11 @@ public:
     void Enter(Enemy& enemy) const override {
         enemy.hearingTimer_ = enemy.hearingTurnFrames_;
         enemy.hasReachedGenerator_ = false;
+    }
+    // 振り向いている間の銃声は目的地だけを更新し、振り向きの時間は取り直さない。
+    // 取り直すと連射中は時間が尽きず、その場で振り向き続けて寄ってこなくなる。
+    void OnHearSound(Enemy& enemy, const Vector3& soundPosition) const override {
+        enemy.heardSoundPosition_ = soundPosition;
     }
     bool CanInvestigateGenerator() const override { return false; }
     void Update(Enemy& enemy, Vector3& nextPosition) const override {
@@ -543,7 +682,7 @@ void Enemy::State::OnHearGenerator(Enemy& enemy, const Vector3& center, const Ve
 
 void Enemy::Update()
 {
-    // 死亡後は通常移動を止め、破片だけを更新する
+    // 死亡後は通常移動を止め、倒れる動き（または破片）だけを更新する
     if (isDead_) {
         UpdateDeathFragments();
         return;
@@ -560,6 +699,8 @@ void Enemy::Update()
         rotation_.y = hitStagger_.GetFacingYaw(position_, rotation_.y);
         ResolveGroundHeight(position_);
         UpdateRenderOnly();
+        PlayZombieMotion(ZombieMotion::Idle);
+        UpdateZombieBody(true);
         return;
     }
     if (isPassive_) {
@@ -567,6 +708,8 @@ void Enemy::Update()
         isTargetInSight_ = false;
         ResolveGroundHeight(position_);
         UpdateRenderOnly();
+        PlayZombieMotion(ZombieMotion::Idle);
+        UpdateZombieBody(true);
         return;
     }
     if (generatorApproachRetryTimer_ > 0) {
@@ -601,13 +744,39 @@ void Enemy::Update()
 
     // 内部オブジェクトを取り出さず、巡回クラスの専用関数から描画へ反映する。
     UpdateRenderOnly();
+
+    // 実際に動いた距離で歩きと待機を切り替え、近くで見つけたプレイヤーへつかみかかる。
+    const float movedX = position_.x - prevPosition_.x;
+    const float movedZ = position_.z - prevPosition_.z;
+    PlayZombieMotion(movedX * movedX + movedZ * movedZ > 0.0001f ? ZombieMotion::Walk : ZombieMotion::Idle);
+    if (zombieAttackCooldown_ > 0) {
+        --zombieAttackCooldown_;
+    } else if (zombie_ && isTargetInSight_) {
+        const float toTargetX = targetPosition_.x - position_.x;
+        const float toTargetZ = targetPosition_.z - position_.z;
+        if (toTargetX * toTargetX + toTargetZ * toTargetZ < kZombieAttackRange * kZombieAttackRange) {
+            zombie_->PlayAnimationOverlay(GetZombieAnimations().attack);
+            zombieAttackCooldown_ = kZombieAttackCooldownFrames;
+        }
+    }
+    UpdateZombieBody(true);
 }
 
 void Enemy::Draw()
 {
-    // 生存中は通常の敵モデルを描画する
+    // 生存中はゾンビを描画する。ゾンビが無い場合だけ従来の敵モデルを描く。
     if (!isDead_) {
-        waypointMover_.Draw();
+        if (zombie_) {
+            zombie_->Draw();
+        } else {
+            waypointMover_.Draw();
+        }
+        return;
+    }
+
+    // ゾンビは、各シーンの死亡演出で片付けられるまで描画する。
+    if (zombie_) {
+        if (!isReadyToRemove_) { zombie_->Draw(); }
         return;
     }
 
@@ -630,6 +799,7 @@ void Enemy::SetPosition(const Vector3& position)
         // 押し戻し後の位置を、通常更新を繰り返さずに描画へ反映する。
         waypointMover_.UpdateTransform();
     }
+    if (!isDead_) { UpdateZombieBody(false); }
 }
 
 Vector3 Enemy::GetWorldPosition() const
@@ -763,6 +933,8 @@ void Enemy::OnHit(const SurfaceContact& hitSurface, const Vector3& attackOrigin)
     // 命中するたびに短いひるみを取り直し、連続命中で時間を足し合わせない。
     constexpr int kStaggerFrames = 10;
     hitStagger_.Start(attackOrigin, kStaggerFrames);
+    // 上半身をのけぞらせる。つかみかかりの途中でも被弾の動きを優先する。
+    if (zombie_) { zombie_->PlayAnimationOverlay(GetZombieAnimations().hit); }
 }
 
 void Enemy::OnExplosionHit()
@@ -786,6 +958,13 @@ void Enemy::StartDeathEffect()
 
     // 敵の中心から通常より大きな血しぶきを出す
     EmitDeathBurst();
+
+    // ゾンビは破片にせず、その場で倒れる動きを再生する。
+    if (zombie_) {
+        zombie_->StopAnimationOverlay();
+        PlayZombieMotion(ZombieMotion::Death);
+        return;
+    }
     // 単体で使う敵にも対応し、シーンから渡された共有プールを優先する。
     if (!fragmentPool_) { fragmentPool_ = std::make_shared<ObjectPool<Object3d>>(deathFragments_.size()); }
 
@@ -911,11 +1090,73 @@ void Enemy::EmitDeathBurst()
         1.35f);
 }
 
+bool Enemy::IsReadyToRemove() const
+{
+    if (!isDead_) { return false; }
+    if (!zombie_ || corpseMode_ == CorpseMode::Sink) { return isReadyToRemove_; }
+
+    // 長いクリップでも最後の姿勢を計算し終えてから回収する。
+    const float minAge = (std::max)(kZombieCorpseMinAge, GetZombieAnimations().death.duration);
+    if (deathEffectTimer_ < minAge) { return false; }
+
+    return camera_ && IsCorpseOutsideView(position_, camera_->GetViewProjectionMatrix());
+}
+
+std::unique_ptr<BloodPool> Enemy::TakeCorpseBloodPool()
+{
+    const auto ground = std::exchange(pendingCorpseBloodPosition_, std::nullopt);
+    if (!ground) { return nullptr; }
+
+    auto bloodPool = std::make_unique<BloodPool>();
+    bloodPool->Start(object3dCommon_, camera_, BloodPool::Layers::MainOnly);
+    // 後ろへ倒れる姿勢に合わせ、胴体から頭側へ血だまりが広がる向きにする。
+    bloodPool->SetAnchor(*ground, { -std::sin(rotation_.y), 0.0f, -std::cos(rotation_.y) });
+    return bloodPool;
+}
+
 void Enemy::UpdateDeathFragments()
 {
     if (isReadyToRemove_) { return; }
     // 現在のEnemy::Updateがフレーム単位なので60FPS相当で計算する
     constexpr float kDeltaTime = 1.0f / 60.0f;
+
+    if (zombie_) {
+        if (corpseMode_ == CorpseMode::Sink) {
+            // タイトルは倒れてから2.2秒で沈み始め、3秒で片付ける。
+            deathEffectTimer_ += kDeltaTime;
+            const float sink = std::clamp((deathEffectTimer_ - kZombieCorpseSinkStart) /
+                (kZombieCorpseMinAge - kZombieCorpseSinkStart), 0.0f, 1.0f);
+            zombie_->SetTranslate({ position_.x, position_.y - kZombieCorpseSinkDepth * sink, position_.z });
+            zombie_->SetRotate(rotation_);
+            zombie_->Update();
+            isReadyToRemove_ = deathEffectTimer_ >= kZombieCorpseMinAge;
+            return;
+        }
+
+        const float deathDuration = (std::max)(kDeltaTime, GetZombieAnimations().death.duration);
+        const bool isFalling = deathEffectTimer_ < deathDuration;
+        deathEffectTimer_ += kDeltaTime;
+        // 倒れたあとは最後に変形した頂点を再利用し、カメラ行列だけを更新する。
+        UpdateZombieBody(isFalling);
+        if (isFalling && deathEffectTimer_ >= deathDuration) {
+            // 倒れた胴体の位置を、床に残す血だまりの中心にする。
+            Vector3 bloodPosition{ position_.x, position_.y - colliderRadius_, position_.z };
+            const Skeleton& skeleton = zombie_->GetSkeleton();
+            const auto body = skeleton.jointMap.find("Body");
+            if (body != skeleton.jointMap.end()) {
+                const Matrix4x4 bodyWorld = Multiply(skeleton.joints[body->second].skeletonSpaceMatrix,
+                    zombie_->GetWorldMatrix());
+                float groundY = 0.0f;
+                // 胴体が床の端から出たときは、倒れ始めた床に血だまりを配置する。
+                if (GetGroundHeight(bodyWorld.m[3][0], bodyWorld.m[3][2], groundY) &&
+                    std::abs(groundY - bloodPosition.y) <= 0.1f) {
+                    bloodPosition = { bodyWorld.m[3][0], groundY, bodyWorld.m[3][2] };
+                }
+            }
+            pendingCorpseBloodPosition_ = bloodPosition;
+        }
+        return;
+    }
 
     // 破片を床へ落とす重力加速度
     constexpr float kGravity = 12.0f;
@@ -1614,43 +1855,15 @@ bool Enemy::CheckTargetInSight() const
     return true;
 }
 
-void Enemy::AppendVisionDebugLines(DebugLine3D& debugLine) const
+float Enemy::GetSightRange() const
 {
-    // 周りを見ない練習用の敵には、視界の扇形を出さない。
-    if (isPassive_) {
-        return;
-    }
+    // 周りを見ない練習用の敵には、視界を表示しない。
+    return isPassive_ ? 0.0f : detectRange_;
+}
 
-    // 視野の始点を目線の高さに合わせる
-    Vector3 origin = position_;
-    origin.y += sightHeight_;
-
-    // 左右の視野角を計算する
-    const float centerYaw = rotation_.y;
-    const float leftYaw = centerYaw - sightHalfAngleRad_;
-    const float rightYaw = centerYaw + sightHalfAngleRad_;
-
-    // 2D表示用にXZ平面上の左右端点だけを使う
-    Vector3 leftEnd = {
-        origin.x + std::sin(leftYaw) * detectRange_,
-        origin.y,
-        origin.z + std::cos(leftYaw) * detectRange_
-    };
-    Vector3 rightEnd = {
-        origin.x + std::sin(rightYaw) * detectRange_,
-        origin.y,
-        origin.z + std::cos(rightYaw) * detectRange_
-    };
-
-    // 追跡中だけ緑、それ以外は黄色にする
-    Vector4 edgeColor = IsInState<ChaseState>()
-        ? Vector4{ 0.1f, 0.8f, 0.1f, 1.0f }
-        : Vector4{ 0.9f, 0.5f, 0.1f, 1.0f };
-
-    // 中央線は描かず、左右の境界線と先端だけを描く
-    debugLine.AddLine(origin, leftEnd, edgeColor);
-    debugLine.AddLine(origin, rightEnd, edgeColor);
-    debugLine.AddLine(leftEnd, rightEnd, edgeColor);
+bool Enemy::IsChasing() const
+{
+    return IsInState<ChaseState>();
 }
 void Enemy::ResolveLeftCollisionWithMap(Vector3& pos)
 {
@@ -1954,12 +2167,20 @@ void Enemy::ResolveWallCollision(Vector3& pos)
 
 void Enemy::UpdateRenderOnly()
 {
-    // デバッグカメラ用の姿勢更新も、巡回クラスの公開操作だけを使う。
     if (waypointMover_.IsInitialized() && !isDead_) {
+        // 巡回処理が使う座標と向きを、補正後の値に合わせる。
         waypointMover_.SetScale(scale_);
         waypointMover_.SetRotation(rotation_);
         waypointMover_.SetPosition(position_);
-        waypointMover_.UpdateRenderOnly();
+
+        if (!zombie_) {
+            waypointMover_.UpdateTransform();
+        }
+    }
+
+    if (zombie_ && !isReadyToRemove_) {
+        // 骨の姿勢や死亡時の沈み込みを保ち、描画行列だけを更新する。
+        zombie_->UpdateTransform();
     }
 }
 

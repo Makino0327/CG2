@@ -159,6 +159,9 @@ void Game::Initialize() {
 void Game::Update() {
     Framework::Update();
 
+    // 前のフレームで破棄したスキニング付きモデルのバッファを、GPUの完了後に解放する。
+    if (object3dCommon_) { object3dCommon_->ReleaseRetiredSkinClusters(); }
+
     // メッセージ処理（元 while 内の先頭）
     if (winApp_ && winApp_->ProcessMessage()) {
         RequestEnd();

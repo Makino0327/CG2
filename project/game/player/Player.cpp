@@ -52,11 +52,9 @@ void Player::BeginInitialize(
 
     // 円柱と底の縁を持つ薬莢モデルを読み込み、古い演出をリセットする。
     ModelManager::GetInstance()->LoadModel("casing/casing.obj");
-    // 死亡時の血だまりは、輪郭の違う2枚の板を重ねて使う。
-    ModelManager::GetInstance()->LoadModel("blood/bloodPoolA.obj");
-    ModelManager::GetInstance()->LoadModel("blood/bloodPoolB.obj");
+    BloodPool::PreloadAssets();
     casings_.clear();
-    bloodPoolLayers_.clear();
+    bloodPool_ = {};
     muzzleLightFrames_ = 0; // 初期化時に発射光を消す。
     knockbackVelocity_ = {}; // 初期化前の被弾移動を残さない。
 
@@ -76,22 +74,19 @@ void Player::BeginInitialize(
     heldKnife_ = std::make_unique<Object3d>();
     heldKnife_->Initialize(object3dCommon);
     heldKnife_->SetModel(kHeldKnifeModel);
-    constexpr char kHeldRifleModel[] = "assault_rifle/assault_rifle.obj";
-    ModelManager::GetInstance()->LoadModel(kHeldRifleModel);
+    ModelManager::GetInstance()->LoadModel(HeldWeapon::kAssaultRifle.model);
     heldRifle_ = std::make_unique<Object3d>();
     heldRifle_->Initialize(object3dCommon);
-    heldRifle_->SetModel(kHeldRifleModel);
+    heldRifle_->SetModel(HeldWeapon::kAssaultRifle.model);
     // ショットガンは本体と、発砲後に前後させるポンプを別々に持つ。
-    constexpr char kHeldShotgunModel[] = "shotgun/shotgun.obj";
-    constexpr char kHeldShotgunPumpModel[] = "shotgun/shotgun_pump.obj";
-    ModelManager::GetInstance()->LoadModel(kHeldShotgunModel);
-    ModelManager::GetInstance()->LoadModel(kHeldShotgunPumpModel);
+    ModelManager::GetInstance()->LoadModel(HeldWeapon::kShotgun.model);
+    ModelManager::GetInstance()->LoadModel(HeldWeapon::kShotgunPumpModel);
     heldShotgun_ = std::make_unique<Object3d>();
     heldShotgun_->Initialize(object3dCommon);
-    heldShotgun_->SetModel(kHeldShotgunModel);
+    heldShotgun_->SetModel(HeldWeapon::kShotgun.model);
     heldShotgunPump_ = std::make_unique<Object3d>();
     heldShotgunPump_->Initialize(object3dCommon);
-    heldShotgunPump_->SetModel(kHeldShotgunPumpModel);
+    heldShotgunPump_->SetModel(HeldWeapon::kShotgunPumpModel);
     shotgunPump_.Cancel();
     const auto& joints = object_->GetSkeleton().jointMap;
     const auto wrist = joints.find("Wrist.R");
@@ -783,15 +778,7 @@ bool Player::IsRifleEquipped() const
 
 Matrix4x4 Player::GetHeldRifleWorldMatrix() const
 {
-    // 構えデータに合わせ、0.70倍のモデルのグリップを右手のひらへ置く。
-    constexpr Matrix4x4 gripLocal{{
-        { 0.0222324f, -0.0153720f, -0.6994780f, 0.0f },
-        { 0.6988902f, 0.0330265f, 0.0214880f, 0.0f },
-        { 0.0325299f, -0.6990514f, 0.0163966f, 0.0f },
-        { 0.0031582f, 0.0918982f, -0.0159297f, 1.0f },
-    }};
-    const auto& wrist = object_->GetSkeleton().joints[rightWristJoint_];
-    return Multiply(gripLocal, Multiply(wrist.skeletonSpaceMatrix, object_->GetWorldMatrix()));
+    return HeldWeapon::GetWorldMatrix(*object_, rightWristJoint_, HeldWeapon::kAssaultRifle);
 }
 
 bool Player::IsShotgunEquipped() const
@@ -801,15 +788,7 @@ bool Player::IsShotgunEquipped() const
 
 Matrix4x4 Player::GetHeldShotgunWorldMatrix() const
 {
-    // tools/blender/build_shotgun_animations.py の出力。0.66倍のモデルのグリップを右手のひらへ置く。
-    constexpr Matrix4x4 gripLocal{{
-        { 0.0209620f, -0.0144936f, -0.6595078f, 0.0f },
-        { 0.6589537f, 0.0311392f, 0.0202601f, 0.0f },
-        { 0.0306711f, -0.6591057f, 0.0154596f, 0.0f },
-        { 0.0031582f, 0.0918982f, -0.0159297f, 1.0f },
-    }};
-    const auto& wrist = object_->GetSkeleton().joints[rightWristJoint_];
-    return Multiply(gripLocal, Multiply(wrist.skeletonSpaceMatrix, object_->GetWorldMatrix()));
+    return HeldWeapon::GetWorldMatrix(*object_, rightWristJoint_, HeldWeapon::kShotgun);
 }
 
 void Player::DrawHeldShotgun()
@@ -817,9 +796,8 @@ void Player::DrawHeldShotgun()
     const Matrix4x4 gun = GetHeldShotgunWorldMatrix();
     heldShotgun_->UpdateTransform(gun);
     heldShotgun_->Draw();
-    // ゲーム内ではローカル -Z が銃口側なので、ポンプを引くと +Z へ動く。
-    const float slide = ShotgunPump::kTravel * shotgunPump_.GetPumpAmount();
-    heldShotgunPump_->UpdateTransform(Multiply(MakeTranslateMatrix({ 0.0f, 0.0f, slide }), gun));
+    heldShotgunPump_->UpdateTransform(
+        HeldWeapon::GetPumpMatrix(gun, ShotgunPump::kTravel * shotgunPump_.GetPumpAmount()));
     heldShotgunPump_->Draw();
 }
 
@@ -915,15 +893,8 @@ Vector3 Player::GetEquippedMuzzlePosition() const
     if (!IsRifleEquipped() && !shotgun) { return GetPlayerMuzzlePosition(*object_); }
 
     // モデルの銃口中心と描画用の行列から求め、発射炎の分だけ前へ出す。
-    const float muzzleY = shotgun ? 0.195f : 0.173f;
-    const float muzzleZ = shotgun ? -0.740f : -0.731f;
-    const auto rifle = shotgun ? GetHeldShotgunWorldMatrix() : GetHeldRifleWorldMatrix();
-    const Vector3 forward = Normalize(Vector3{ -rifle.m[2][0], -rifle.m[2][1], -rifle.m[2][2] });
-    return {
-        rifle.m[3][0] + muzzleY * rifle.m[1][0] + muzzleZ * rifle.m[2][0] + forward.x * 0.03f,
-        rifle.m[3][1] + muzzleY * rifle.m[1][1] + muzzleZ * rifle.m[2][1] + forward.y * 0.03f,
-        rifle.m[3][2] + muzzleY * rifle.m[1][2] + muzzleZ * rifle.m[2][2] + forward.z * 0.03f,
-    };
+    return shotgun ? HeldWeapon::GetMuzzlePosition(GetHeldShotgunWorldMatrix(), HeldWeapon::kShotgun)
+        : HeldWeapon::GetMuzzlePosition(GetHeldRifleWorldMatrix(), HeldWeapon::kAssaultRifle);
 }
 
 
@@ -1714,8 +1685,7 @@ bool Player::GetGrenadeHandPosition(Vector3& position) const
 
 void Player::StartBloodPool()
 {
-    bloodPoolLayers_.clear();
-    bloodPoolTime_ = 0.0f;
+    bloodPool_ = {};
     if (!object_ || !object3dCommon_) { return; }
 
     // 体の下にある床の上面を探す。見つからなければ足元の高さを使う。
@@ -1741,42 +1711,7 @@ void Player::StartBloodPool()
     bloodPoolCenter_ = { position.x, 0.0f, position.z };
     TrackBloodPoolAnchor();
 
-    static std::mt19937 randomEngine{ std::random_device{}() };
-    std::uniform_real_distribution<float> angle(0.0f, 6.2831853f);
-    std::uniform_real_distribution<float> variation(0.88f, 1.12f);
-    const float sideSign = (randomEngine() & 1u) ? 1.0f : -1.0f;
-
-    // 胴体の下の大きな溜まりに、胸側と腰側へ流れ出た小さな溜まりを重ねる。
-    // 広がる速さを変えることで、時間とともに輪郭の形も変わっていく。
-    // 死亡演出は約2.5秒で画面を保存するため、それまでにほぼ広がり切る長さにする。
-    struct LayerSetting {
-        const char* model;
-        float side, forward, scale, delay, duration;
-    };
-    const LayerSetting settings[] = {
-        // 体は高さ約4.4なので、胴体の幅を十分に超える大きさにする。
-        { "blood/bloodPoolA.obj", 0.0f, 0.5f, 3.2f, 0.3f, 2.4f },
-        { "blood/bloodPoolB.obj", 0.8f * sideSign, 1.6f, 2.2f, 0.6f, 2.8f },
-        { "blood/bloodPoolB.obj", -1.0f * sideSign, -0.8f, 1.6f, 0.9f, 3.0f },
-    };
-    float heightOffset = 0.012f;
-    for (const LayerSetting& setting : settings) {
-        BloodPoolLayer layer{};
-        layer.object = std::make_unique<Object3d>();
-        layer.object->Initialize(object3dCommon_);
-        layer.object->SetModel(setting.model);
-        layer.object->SetLightingType(LightingType::HalfLambert);
-        layer.side = setting.side;
-        layer.forward = setting.forward;
-        layer.yaw = angle(randomEngine);
-        layer.maxScale = setting.scale * variation(randomEngine);
-        layer.delay = setting.delay;
-        layer.duration = setting.duration * variation(randomEngine);
-        layer.heightOffset = heightOffset;
-        // 重なった板が同じ高さで奥行きを奪い合わないよう、少しずつ浮かせる。
-        heightOffset += 0.004f;
-        bloodPoolLayers_.push_back(std::move(layer));
-    }
+    bloodPool_.Start(object3dCommon_);
     UpdateBloodPool();
 }
 
@@ -1798,47 +1733,21 @@ void Player::TrackBloodPoolAnchor()
 
 void Player::UpdateBloodPool()
 {
-    if (bloodPoolLayers_.empty()) { return; }
+    if (!bloodPool_.IsActive()) { return; }
     constexpr float kDeltaTime = 1.0f / 60.0f;
-    bloodPoolTime_ += kDeltaTime;
 
     // 倒れ終わるまでは体の位置を追い、その後は床に固定する。
     const float settleTime = std::clamp(
         animations_[static_cast<size_t>(Motion::Death)].duration, 0.5f, 2.0f);
-    if (bloodPoolTime_ <= settleTime + kDeltaTime) { TrackBloodPoolAnchor(); }
+    if (bloodPool_.GetTime() <= settleTime) { TrackBloodPoolAnchor(); }
 
-    const Vector3 right{ bloodPoolForward_.z, 0.0f, -bloodPoolForward_.x };
-    for (BloodPoolLayer& layer : bloodPoolLayers_) {
-        const float elapsed = bloodPoolTime_ - layer.delay;
-        if (elapsed < 0.0f) { continue; }
-
-        // 最初は勢いよく、だんだんゆっくり広がる。
-        const float progress = std::clamp(elapsed / layer.duration, 0.0f, 1.0f);
-        const float inverse = 1.0f - progress;
-        const float grow = 1.0f - inverse * inverse * inverse;
-        const float scale = layer.maxScale * (0.12f + 0.88f * grow);
-        // 出始めは薄く、時間がたつと乾いたように少し暗くする。
-        // 床と同じ光で暗くなる分を補い、黒ではなく赤黒く見える明るさにする。
-        const float alpha = std::clamp(elapsed / 0.3f, 0.0f, 1.0f);
-        const float darken = 2.4f - 0.5f * std::clamp(elapsed / 10.0f, 0.0f, 1.0f);
-
-        layer.object->SetTranslate({
-            bloodPoolCenter_.x + right.x * layer.side + bloodPoolForward_.x * layer.forward,
-            bloodPoolFloorY_ + layer.heightOffset,
-            bloodPoolCenter_.z + right.z * layer.side + bloodPoolForward_.z * layer.forward });
-        layer.object->SetRotate({ 0.0f, layer.yaw, 0.0f });
-        layer.object->SetScale({ scale, 1.0f, scale });
-        layer.object->SetColor({ darken, darken, darken, alpha });
-        layer.object->Update();
-    }
+    bloodPool_.SetAnchor({ bloodPoolCenter_.x, bloodPoolFloorY_, bloodPoolCenter_.z }, bloodPoolForward_);
+    bloodPool_.Update(kDeltaTime);
 }
 
 void Player::DrawBloodPool()
 {
-    for (const BloodPoolLayer& layer : bloodPoolLayers_) {
-        // 広がり始める前の板は、透明でも奥行きを書き込まないよう描画しない。
-        if (bloodPoolTime_ >= layer.delay) { layer.object->Draw(); }
-    }
+    bloodPool_.Draw();
 }
 
 void Player::UpdateCasings()
@@ -2251,7 +2160,7 @@ void Player::Respawn()
 
     // 復活前の薬莢や血だまりを残さず、演出も初期状態へ戻す。
     casings_.clear();
-    bloodPoolLayers_.clear();
+    bloodPool_ = {};
     muzzleLightFrames_ = 0; // 復活前の発射光も消す。
 
     // HPを最大まで戻す
@@ -2391,19 +2300,14 @@ void Player::UpdateRenderOnly()
         --muzzleLightFrames_;
     }
 
-    // // 本体オブジェクトがあればカメラ反映用に更新する
+    // プレイヤー本体に現在のカメラを反映する。
     if (object_) {
         object_->Update();
         // デバッグカメラ中の点灯プレビューも現在の銃口へ合わせる。
         muzzleLightPosition_ = GetEquippedMuzzlePosition();
     }
 
-    // // 弾も見た目だけ更新する
-    for (auto& bullet : bullets_) {
-        if (!bullet->IsDead()) {
-            bullet->Update();
-        }
-    }
+    // 弾の移動と命中判定は通常のゲーム更新でまとめて処理する。
 }
 
 // 銃は描画資源を持たず、弾の生成が成功した結果だけを受け取る。

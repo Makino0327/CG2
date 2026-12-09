@@ -17,6 +17,13 @@ void SrvManager::Initialize(DirectXCommon* dxCommon)
 
 uint32_t SrvManager::Allocate()
 {
+	// 返却済みの番号があれば、それを先に再利用する。
+	if (!freeIndices_.empty()) {
+		const uint32_t reused = freeIndices_.back();
+		freeIndices_.pop_back();
+		return reused;
+	}
+
 	// 上限チェック（資料の assert）
 	assert(useIndex_ < kMaxSRVCount_);
 
@@ -114,10 +121,18 @@ void SrvManager::SetGraphicsRootDescriptorTable(UINT RootParameterIndex, uint32_
 		GetGPUDescriptorHandle(srvIndex));
 }
 
+void SrvManager::Free(uint32_t index)
+{
+	// 未使用の番号や二重の返却は受け付けない。
+	assert(index < useIndex_);
+	assert(std::find(freeIndices_.begin(), freeIndices_.end(), index) == freeIndices_.end());
+	freeIndices_.push_back(index);
+}
+
 bool SrvManager::CanAllocate() const
 {
 	// 上限に達していなければ true
-	return useIndex_ < kMaxSRVCount_;
+	return !freeIndices_.empty() || useIndex_ < kMaxSRVCount_;
 }
 
 void SrvManager::CreateSRVForRenderTexture(

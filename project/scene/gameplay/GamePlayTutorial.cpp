@@ -27,7 +27,9 @@ namespace {
     constexpr float kRowWidth = 1024.0f;
     constexpr float kRowHeight = 64.0f;
     constexpr int kCheckLabelRow = TutorialFlow::kStepCount * 3;
-    enum CheckLabel { kCheckWalk, kCheckDefeat, kCheckPickup, kCheckGuns, kCheckGenerator, kCheckPortal, kCheckCount };
+    enum CheckLabel {
+        kCheckWalk, kCheckRoll, kCheckDefeat, kCheckPickup, kCheckGuns, kCheckGenerator, kCheckPortal, kCheckCount
+    };
     constexpr int kBannerRow = kCheckLabelRow + kCheckCount;
     enum BannerLabel { kBannerClear, kBannerDefeated, kBannerFinished,
         kBannerNextRoom, kBannerRetry, kBannerBackToTitle };
@@ -132,6 +134,8 @@ void GamePlayScene::ResetTutorial(const std::vector<LevelObjectData>& allObjects
 {
     tutorial_.Reset();
     tutorialStepState_ = &GetTutorialStepState(1);
+    tutorialReachedGoal_ = false;
+    tutorialDidRoll_ = false;
     tutorialFiredWeapons_ = 0;
     tutorialDeathFrames_ = 0;
     tutorialLeaving_ = false;
@@ -233,14 +237,20 @@ class GamePlayScene::WalkTutorialStep final : public GamePlayScene::TutorialStep
 public:
     WalkTutorialStep() : TutorialStepState(1) {}
     int GetChecks(const GamePlayScene& owner, std::array<TutorialCheck, 2>& checks) const override {
+        checks[0] = { kCheckWalk, 0, 0, owner.tutorialReachedGoal_ };
+        checks[1] = { kCheckRoll, 0, 0, owner.tutorialDidRoll_ };
+        return 2;
+    }
+    void RecordActions(GamePlayScene& owner) const override {
         const Vector3 position = owner.player_->GetWorldPosition();
         const float dx = position.x - owner.tutorialGoal_.x;
         const float dz = position.z - owner.tutorialGoal_.z;
-        checks[0] = { kCheckWalk, 0, 0, dx * dx + dz * dz <= kGoalRadius * kGoalRadius };
-        return 1;
+        owner.tutorialReachedGoal_ |= dx * dx + dz * dz <= kGoalRadius * kGoalRadius;
+        // キー入力だけで進めず、回避が実際に始まったことを確認する。
+        owner.tutorialDidRoll_ |= owner.player_->IsRolling();
     }
     void EmitMarkers(GamePlayScene& owner) const override {
-        if (!owner.tutorial_.IsStepCleared(1)) {
+        if (!owner.tutorialReachedGoal_) {
             owner.EmitTutorialMarker(owner.tutorialGoal_, 1.4f, { 0.3f, 1.0f, 0.45f, 0.85f });
         }
     }

@@ -424,10 +424,6 @@ void ParticleSystem::Update(float deltaTime)
 {
     if (!camera_) { return; }
 
-    // VertexShader で使うビュー情報を更新する
-    perViewData_->viewProjection = camera_->GetViewProjectionMatrix();
-    perViewData_->billboardMatrix = camera_->GetBillboardMatrix();
-
     // Emit関数で生成した手動パーティクルを更新する
     UpdateManualParticles(deltaTime);
 
@@ -583,8 +579,18 @@ void ParticleSystem::Update(float deltaTime)
     //}
 }
 
+void ParticleSystem::UpdateViewForDraw()
+{
+    if (!camera_) { return; }
+
+    // 追従や揺れを反映した、描画時点のカメラ行列を使う。
+    perViewData_->viewProjection = camera_->GetViewProjectionMatrix();
+    perViewData_->billboardMatrix = camera_->GetBillboardMatrix();
+}
+
 void ParticleSystem::Draw()
 {
+    UpdateViewForDraw();
     particleCommon_->CommonDrawSetting(blendMode_);
     ID3D12GraphicsCommandList* cmd = dxCommon_->GetCommandList();
 
@@ -648,6 +654,7 @@ bool ParticleSystem::IsSegmentVisible(const Vector3& start, const Vector3& end) 
 void ParticleSystem::DrawBloom()
 {
     if (!bloomParticleData_ || bloomParticleCount_ == 0) { return; }
+    UpdateViewForDraw();
     // 位置・寿命・深度判定は通常描画と同じにし、指定した粒子の光だけを描く。
     particleCommon_->CommonBloomDrawSetting();
     ID3D12GraphicsCommandList* cmd = dxCommon_->GetCommandList();

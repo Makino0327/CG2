@@ -265,11 +265,23 @@ void Minimap::EnsureEnemyMarkerCount(size_t requiredCount)
 
         enemyMarkers_.push_back(std::move(marker));
     }
+
+    // 視界の扇形は、頂点（画像の下辺の中央）を敵の位置に合わせて回す
+    while (visionCones_.size() < requiredCount) {
+        auto cone = std::make_unique<Sprite>();
+        cone->Initialize(
+            spriteCommon_,
+            directionalLightResource_,
+            "Resources/minimap/vision_cone.png");
+        cone->SetAnchorPoint({ 0.5f, 1.0f });
+        cone->Update();
+        visionCones_.push_back(std::move(cone));
+    }
 }
 
 void Minimap::Update(
     const Vector3& playerPosition,
-    const std::vector<Vector3>& enemyPositions)
+    const std::vector<MinimapEnemyData>& enemies)
 {
     if (!initialized_) {
         return;
@@ -308,18 +320,30 @@ void Minimap::Update(
     }
 
     // 現在の敵数に合わせてマーカーを確保する
-    EnsureEnemyMarkerCount(enemyPositions.size());
-    visibleEnemyCount_ = enemyPositions.size();
+    EnsureEnemyMarkerCount(enemies.size());
+    visibleEnemyCount_ = enemies.size();
 
+    // 扇形の画像は幅が高さの約1.41倍（半角45度）。高さを視界の距離に合わせる
+    constexpr float kConeAspect = 362.0f / 256.0f;
+    visionConeVisible_.assign(enemies.size(), false);
     for (size_t index = 0;
-        index < enemyPositions.size();
+        index < enemies.size();
         ++index) {
-        enemyMarkers_[index]->SetPosition(
-            ConvertWorldToScreen(
-                enemyPositions[index].x,
-                enemyPositions[index].z));
-
+        const MinimapEnemyData& enemy = enemies[index];
+        const Vector2 screenPosition = ConvertWorldToScreen(enemy.position.x, enemy.position.z);
+        enemyMarkers_[index]->SetPosition(screenPosition);
         enemyMarkers_[index]->Update();
+
+        // ワールドのZ+は画面の上。Spriteの正の回転は上向きの扇形を右へ回すため、
+        // 敵の角度をそのまま使うと、画面上の前方は (sin(yaw), -cos(yaw)) になる。
+        const float coneLength = enemy.sightRange * minimapScale_;
+        visionConeVisible_[index] = coneLength > 0.0f;
+        Sprite& cone = *visionCones_[index];
+        cone.SetPosition(screenPosition);
+        cone.SetSize({ coneLength * kConeAspect, coneLength });
+        cone.SetRotation(enemy.yaw);
+        cone.SetColor(enemy.isAlerted ? Vector4{ 1.0f, 0.25f, 0.2f, 0.55f } : Vector4{ 1.0f, 0.85f, 0.35f, 0.35f });
+        cone.Update();
     }
 }
 
@@ -345,6 +369,14 @@ void Minimap::Draw()
         soundRangeWorldRadius_ > 0.0f &&
         gunshotFlashTimer_ > 0.0f) {
         soundRangeSprite_->Draw();
+    }
+
+    // 敵の視界の扇形を、壁より手前・マーカーより奥へ描画する
+    for (size_t index = 0;
+        index < visibleEnemyCount_ && index < visionCones_.size();
+        ++index) {
+        // 練習用の敵など、視界を持たない敵の扇形は描かない
+        if (visionConeVisible_[index]) { visionCones_[index]->Draw(); }
     }
 
     // 設置物を壁や音の範囲円より手前へ描画し、位置を強調する

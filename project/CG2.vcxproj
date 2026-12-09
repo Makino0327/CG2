@@ -234,6 +234,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="engine\3d\skybox\SkyboxCommon.cpp" />
     <ClCompile Include="engine\animation\Skeleton.cpp" />
     <ClCompile Include="engine\animation\SkinCluster.cpp" />
+    <ClCompile Include="game\common\BloodPool.cpp" />
     <ClCompile Include="game\common\WaypointMover.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -428,6 +429,8 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="game\player\KnifeSwing.h" />
     <ClInclude Include="game\player\ShotgunPump.h" />
     <ClInclude Include="game\player\DodgeRoll.h" />
+    <ClInclude Include="game\player\HeldWeapon.h" />
+    <ClInclude Include="game\common\AnimationBranch.h" />
     <ClInclude Include="game\collision\IBulletTarget.h" />
     <ClInclude Include="engine\particle\IParticleMesh.h" />
     <ClInclude Include="engine\base\offscreen\PostEffect.h" />
@@ -438,6 +441,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="scene\result\ResultScene.h" />
     <ClInclude Include="game\collision\Collision.h" />
     <ClInclude Include="game\collision\BodyContact.h" />
+    <ClInclude Include="game\common\BloodPool.h" />
     <ClInclude Include="game\common\BloodSplatter.h" />
     <ClInclude Include="game\common\HitStagger.h" />
     <ClInclude Include="game\boss\Boss.h" />

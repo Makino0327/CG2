@@ -3,6 +3,8 @@
 #include "ShotgunPump.h"
 #include "DodgeRoll.h"
 #define NOMINMAX
+// Windowsのヘッダーを読み込むため、NOMINMAXの後に置く。
+#include "HeldWeapon.h"
 
 #include <memory>
 #include <array>
@@ -12,6 +14,7 @@
 
 #include "../../engine/3d/obj3d/Object3d.h"
 #include "../../engine/input/Input.h"
+#include "../common/BloodPool.h"
 #include "../map/MapChipField.h"
 #include "../camera/Camera.h"
 #include "../collision/Collision.h"
@@ -340,18 +343,6 @@ private:
     ObjectPool<Casing> casingPool_{kCasingCapacity};
     std::vector<ObjectPool<Casing>::Handle> casings_;
 
-    // 死亡時に体の下から広がる血だまり。形の違う板をずらして重ね、輪郭を崩す。
-    struct BloodPoolLayer {
-        std::unique_ptr<Object3d> object;
-        float side = 0.0f;         // 体の横方向へのずれ
-        float forward = 0.0f;      // 腰から頭の方向へのずれ
-        float yaw = 0.0f;
-        float maxScale = 1.0f;
-        float delay = 0.0f;        // 広がり始めるまでの秒数
-        float duration = 1.0f;     // ほぼ最大まで広がる秒数
-        float heightOffset = 0.0f; // 重なりのちらつきを防ぐ床からの高さ
-    };
-
     // 倒れた位置に血だまりを用意し、少し遅れて広げ始める。
     void StartBloodPool();
     // 倒れる途中は体を追い、その後は床の上で広げて暗くしていく。
@@ -363,8 +354,7 @@ private:
     // 左手に描くモデルと実際の投擲に、同じ開始位置を使う。
     bool GetGrenadeHandPosition(Vector3& position) const;
 
-    std::vector<BloodPoolLayer> bloodPoolLayers_;
-    float bloodPoolTime_ = 0.0f;
+    BloodPool bloodPool_;
     float bloodPoolFloorY_ = 0.0f;
     Vector3 bloodPoolCenter_{};
     Vector3 bloodPoolForward_{ 0.0f, 0.0f, 1.0f };

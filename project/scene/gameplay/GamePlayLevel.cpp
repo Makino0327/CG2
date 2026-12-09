@@ -129,6 +129,8 @@ GamePlayScene::PreparedLevel GamePlayScene::ReadInitialLevel(const std::string& 
 // 地形や設置物、当たり判定を消去して、配置をやり直せる状態にする。
 void GamePlayScene::ResetMapObjects()
 {
+    // 床を作り直すときは、前の配置に残っていた血だまりも片付ける。
+    enemyBloodPools_.clear();
     ammoCrates_.clear();
     floorObjects_.clear();
     wallObjects_.clear();

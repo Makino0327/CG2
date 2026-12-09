@@ -89,6 +89,7 @@ try {
         # PlayerとGamePlaySceneで使用している実際の操作キーに合わせる
         $rows = @(
             @('W A S D', '移動'),
+            @('SPACE', '回避'),
             @('マウス', '方向／投擲の飛距離'),
             @('右クリック長押し', '銃を構える'),
             @('左クリック', '射撃／近接／投擲'),
@@ -98,9 +99,12 @@ try {
             @('M', 'マップ拡大 / 縮小'),
             @('TAB', 'ポーズ / 再開')
         )
+        # 回避を含む10行がパネルの中に収まるよう、行の間隔を揃える。
+        $rowHeight = 22
         for ($row = 0; $row -lt $rows.Count; $row++) {
-            Draw-HudText $graphics $rows[$row][0] 14 14 (32 + $row * 24) 24 ([System.Drawing.Color]::White) $true
-            Draw-HudText $graphics $rows[$row][1] 15 140 (32 + $row * 24) 24 ([System.Drawing.Color]::FromArgb(220, 225, 232))
+            $rowY = 32 + $row * $rowHeight
+            Draw-HudText $graphics $rows[$row][0] 14 14 $rowY $rowHeight ([System.Drawing.Color]::White) $true
+            Draw-HudText $graphics $rows[$row][1] 15 140 $rowY $rowHeight ([System.Drawing.Color]::FromArgb(220, 225, 232))
         }
     }
 } finally {

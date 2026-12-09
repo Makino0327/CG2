@@ -1,6 +1,8 @@
 #pragma once
 #include "../DirectX/DirectXCommon.h"
+#include <algorithm>
 #include <cassert>
+#include <vector>
 
 class SrvManager
 {
@@ -9,6 +11,9 @@ public:
 	void Initialize(DirectXCommon* dxCommon);
 
 	uint32_t Allocate();
+	// 使い終わった番号を返し、次のAllocateで再利用する。
+	// フレームの最後にGPUの完了を待つため、更新中に返した番号を同じフレームで使い回してよい。
+	void Free(uint32_t index);
 
 	bool CanAllocate() const;
 
@@ -63,6 +68,8 @@ private:
 
 	// 次に使用するSRVインデックス
 	uint32_t useIndex_ = 0;
+	// 返却された番号。新しい番号より先に使う。
+	std::vector<uint32_t> freeIndices_;
 
 	
 };

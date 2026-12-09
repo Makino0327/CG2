@@ -1,6 +1,29 @@
 #include "Object3dCommon.h"
 #include "../../2d/texture/TextureManager.h"
 
+void Object3dCommon::RetireSkinCluster(SkinCluster&& skinCluster)
+{
+    retiredSkinClusters_.push_back(std::move(skinCluster));
+}
+
+void Object3dCommon::ReleaseRetiredSkinClusters()
+{
+    // 前のフレームはPostDrawでGPUの完了を待っているため、ここで解放しても参照は残らない。
+    for (const SkinCluster& skinCluster : retiredSkinClusters_) {
+        if (!srvManager_) { break; }
+        srvManager_->Free(skinCluster.paletteSrvIndex);
+        srvManager_->Free(skinCluster.influenceSrvIndex);
+        srvManager_->Free(skinCluster.skinnedVertexUavIndex);
+    }
+    retiredSkinClusters_.clear();
+    retiredResources_.clear();
+}
+
+void Object3dCommon::RetireResource(Microsoft::WRL::ComPtr<ID3D12Resource> resource)
+{
+    if (resource) { retiredResources_.push_back(std::move(resource)); }
+}
+
 void Object3dCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
 {
     // DirectXCommon を保存する

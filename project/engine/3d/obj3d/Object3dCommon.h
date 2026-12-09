@@ -3,12 +3,22 @@
 #include "../../base/DirectX/DirectXCommon.h"
 #include "../../../game/camera/Camera.h"
 #include "../../base/srv/SrvManager.h"
+#include "../../animation/SkinCluster.h"
 #include "ShadowMap.h"
+#include <vector>
 
 class Object3dCommon
 {
 public:
     void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager);
+
+    // スキニングは更新中にコマンドを積むため、同じフレームで破棄したモデルのバッファを
+    // GPUの処理が終わるまで預かる。SRVの番号もそのときに返す。
+    void RetireSkinCluster(SkinCluster&& skinCluster);
+    // スキニングの命令が参照する定数バッファなど、同じく次のフレームまで残すバッファ。
+    void RetireResource(Microsoft::WRL::ComPtr<ID3D12Resource> resource);
+    // 前のフレームのGPU処理が終わった後（次のフレームの更新の最初）に呼ぶ。
+    void ReleaseRetiredSkinClusters();
 
     void CommonDrawSetting();
 
@@ -42,6 +52,8 @@ private:
 
 private:
     DirectXCommon* dxCommon_ = nullptr;
+    std::vector<SkinCluster> retiredSkinClusters_;
+    std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> retiredResources_;
 
     // HLSLのb6と同じ32バイト配置で、全3Dモデルへ銃口の光を渡す。
     struct MuzzleLightParameters {

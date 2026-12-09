@@ -33,19 +33,34 @@ public:
 	const ModelData& GetModelData() const { return modelData_; }
 	// ComputeShader で使う元頂点バッファ SRV の GPU ハンドルを返す
 
+	// メッシュごとの色を書き込む定数バッファ。1メッシュにつき256バイト（定数バッファの境界）を使う。
+	// GPUは描画時に色を読むため、全メッシュで1つのバッファを書き換えると最後の色に揃ってしまう。
+	struct MeshMaterialBuffer {
+		uint8_t* data = nullptr;
+		D3D12_GPU_VIRTUAL_ADDRESS address = 0;
+	};
+	static constexpr uint32_t kMeshMaterialStride = 256;
+
+	void Draw(const Vector4& color, const MeshMaterialBuffer& meshMaterials);
+
 	// ComputeShader で作った変形済み頂点バッファを使って描画する
 	void DrawWithSkinnedVertexBuffer(const D3D12_VERTEX_BUFFER_VIEW& skinnedVertexBufferView,
-		const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f }, std::string_view hiddenMeshPrefix = {});
+		const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f }, std::string_view hiddenMeshPrefix = {},
+		const MeshMaterialBuffer& meshMaterials = {});
 
 	// ComputeShader で作った変形済み頂点バッファを使って instancing 描画する
 	void DrawInstancedWithSkinnedVertexBuffer(
 		UINT instanceCount,
 		const D3D12_VERTEX_BUFFER_VIEW& skinnedVertexBufferView,
-		const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f });
+		const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f },
+		const MeshMaterialBuffer& meshMaterials = {});
 	// ComputeShader 用の全頂点連結バッファの SRV を返す
 	D3D12_GPU_DESCRIPTOR_HANDLE GetCombinedVertexSrvHandleGPU() const { return combinedVertexSrvHandleGPU_; }
 
 private:
+	// メッシュの色を書き込み、ルートパラメータ0へ設定する。
+	void BindMeshMaterial(size_t meshIndex, const Vector4& color, const MeshMaterialBuffer& meshMaterials);
+
 	// 頂点バッファ作成
 	void InitializeVertexBuffer();
 	// マテリアル初期化

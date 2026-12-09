@@ -50,6 +50,8 @@ void GamePlayScene::BeginInitialize()
         models->FindModel("./grenade/grenade.obj")->SetLightingType(LightingType::None);
     });
     loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("enemy/enemy.obj"); });
+    // 敵の見た目のゾンビと動きを、最初の出現より前に読み込む。
+    loadQueue_.Add([] { Enemy::PreloadZombieAssets(); });
     for (const auto& style : kAmmoDropStyles) {
         loadQueue_.Add([modelPath = style.modelPath] {
             // 弾薬を先に読み込み、暗い床の上でもモデルに付けた色で表示する。
@@ -72,6 +74,8 @@ void GamePlayScene::BeginInitialize()
     loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/monsterBall.png"); });
     loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/checkerBoard.png"); });
     loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/circle2.png"); });
+    // ミニマップに敵の視界を描く扇形
+    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/minimap/vision_cone.png"); });
     loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/fence.png"); });
     loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/Cube.png"); });
     loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/skybox.dds"); });
@@ -343,12 +347,10 @@ void GamePlayScene::BeginInitialize()
         skybox_->SetCamera(GetContext().camera);
     });
     loadQueue_.Add([this] {
-        // 敵の視界範囲をデバッグ線で描画するための準備をする
+        // グレネードの予測線を描くための準備をする
         // 起動時に作成した共通設定を借り、遷移中のシェーダー再コンパイルを省く。
         line3dCommon_ = GetContext().line3dCommon;
         assert(line3dCommon_);
-        enemyVisionDebug_.Initialize(GetContext().dxCommon, line3dCommon_);
-        // グレネードの予測線も、敵の視界表示と同じ線描画の仕組みを使う。
         grenadeTrajectoryLines_.Initialize(GetContext().dxCommon, line3dCommon_);
     
         debugCamera_ = std::make_unique<DebugCamera>();

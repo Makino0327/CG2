@@ -11,6 +11,7 @@
 #include "../../animation/Animation.h"
 #include "../../animation/Skeleton.h"
 #include "../model/ModelStructs.h"
+#include "../model/Model.h"
 #include "../../animation/SkinCluster.h"
 
 class Object3dCommon;
@@ -46,6 +47,12 @@ struct CameraForGPU {
 class Object3d
 {
 public:
+	Object3d() = default;
+	// スキニング用に確保したSRVの番号を返す。番号の二重返却を防ぐため、複製はできない。
+	~Object3d();
+	Object3d(const Object3d&) = delete;
+	Object3d& operator=(const Object3d&) = delete;
+
 	// 初期化
 	void Initialize(Object3dCommon* object3dCommon);
 
@@ -91,6 +98,8 @@ public:
 	Matrix4x4 GetViewProjectionMatrix() const { return viewProjectionMatrix_; }
 
 	void SetColor(const Vector4& color);
+	// 通常描画でも、色を個体ごとの定数バッファに書き込む。
+	void EnablePerObjectMeshMaterials() { usePerObjectMeshMaterials_ = true; }
 	void SetEnvironmentTexture(const std::string& filePath);
 	void SetEnvironmentCoefficient(float coefficient);
 	// マテリアル全体は渡さず、ライティングの種類だけを変更できるようにする
@@ -226,6 +235,14 @@ private:
 
 	// Skinning 用データ
 	SkinCluster skinCluster_;
+	// モデルの差し替えや破棄の前に、スキニング用のSRV番号を返す。
+	void ReleaseSkinCluster();
+	// このオブジェクト専用の、メッシュごとの色を書き込むバッファを用意する。
+	Model::MeshMaterialBuffer PrepareMeshMaterials();
+	bool usePerObjectMeshMaterials_ = false;
+	Microsoft::WRL::ComPtr<ID3D12Resource> meshMaterialResource_;
+	uint8_t* meshMaterialData_ = nullptr;
+	size_t meshMaterialCount_ = 0;
 
 	// Skinning を持つモデルかどうか
 	bool hasSkinCluster_ = false;

@@ -16,6 +16,8 @@
 #include "../../game/enemy/Enemy.h"
 #include "../../game/player/PlayerBullet.h"
 #include "../../game/player/PlayerMuzzle.h"
+#include "../../game/player/HeldWeapon.h"
+#include "../../game/common/AnimationBranch.h"
 #include "../../game/player/ShootingBloom.h"
 #include "../SceneManager.h"
 #include "../gameplay/GamePlayScene.h"
@@ -264,6 +266,7 @@ void TitleScene::InitializeTitle() {
     for (const char* model : { "cube.obj", "plane.obj", "player_modular/Swat.gltf", "enemy/enemy.obj", "bullet/bullet.obj" }) {
         models->LoadModel(model);
     }
+    Enemy::PreloadZombieAssets();
     // マーカーだけは別のモデルとして保持し、共有マテリアルの赤が床へ反映されるのを防ぐ。
     models->LoadModel("./cube.obj");
     originalCubeTextureIndex_ = models->FindModel("cube.obj")->GetModelData().material.textureIndex;
@@ -284,12 +287,35 @@ void TitleScene::InitializeTitle() {
     playerObject_->SetSkeletonVisible(false);
     // 本編と同じ補正を使い、足元を床の高さに合わせる。
     playerObject_->SetModelOffset(kPlayerModelOffset);
-    // 本編の両手構えモーションを読み込み、タイトルでも銃を構える。
-    playerObject_->ResetSkeletonPose();
-    playerObject_->SetAnimation(LoadAnimationFile("Resources/player_modular", "SwatTwoHand.gltf", 0));
-    playerObject_->ResetAnimationTime();
-    playerObject_->SetIsAnimationPlaying(true);
+    // 本編と同じライフル・ショットガンのモデルを読み込み、右手首の骨に取り付ける。
+    auto* weaponModels = ModelManager::GetInstance();
+    for (const char* model : { HeldWeapon::kAssaultRifle.model, HeldWeapon::kShotgun.model, HeldWeapon::kShotgunPumpModel }) {
+        weaponModels->LoadModel(model);
+    }
+    const auto createWeapon = [this](const char* model) {
+        auto weapon = CreateObject(model, kPlayerPosition, { 1,1,1 }, { 1,1,1,1 });
+        weapon->SetLightingType(LightingType::HalfLambert);
+        return weapon;
+    };
+    heldRifle_ = createWeapon(HeldWeapon::kAssaultRifle.model);
+    heldShotgun_ = createWeapon(HeldWeapon::kShotgun.model);
+    heldShotgunPump_ = createWeapon(HeldWeapon::kShotgunPumpModel);
+    const auto& joints = playerObject_->GetSkeleton().jointMap;
+    const auto wrist = joints.find("Wrist.R");
+    rightWristJoint_ = wrist == joints.end() ? -1 : wrist->second;
+    shotgunPump_.Cancel();
+
+    // 本編の武器ごとの構えと反動を読み込む。反動は上半身だけに重ねる。
+    const std::string animationDirectory = "Resources/player_modular";
+    rifleAim_ = LoadAnimationFile(animationDirectory, "SwatRifle.gltf", 0);
+    rifleShoot_ = LoadAnimationFile(animationDirectory, "SwatRifle.gltf", 1);
+    shotgunAim_ = LoadAnimationFile(animationDirectory, "SwatShotgun.gltf", 0);
+    shotgunShoot_ = LoadAnimationFile(animationDirectory, "SwatShotgun.gltf", 1);
+    KeepAnimationBranch(rifleShoot_, playerObject_->GetSkeleton(), "Abdomen");
+    KeepAnimationBranch(shotgunShoot_, playerObject_->GetSkeleton(), "Abdomen");
+    SetDemoWeaponPose(false);
     playerObject_->Update();
+    UpdateHeldWeapons();
     // 弾と同じ位置に小さな赤い印を置き、銃口との一致を確認できるようにする。
     showMuzzleMarker_ = true;
     muzzleMarker_ = CreateObject("./cube.obj", GetMuzzlePosition(), { 0.025f,0.025f,0.025f }, { 1,0,0,1 });
@@ -455,6 +481,7 @@ void TitleScene::SpawnEnemy(float radius) {
     // 本編と同じEnemyを使う。中央への巡回点を与え、視界に入ったら本編AIで追跡させる
     auto enemy = std::make_unique<Enemy>();
     enemy->Initialize(GetContext().object3dCommon, GetContext().camera, position);
+    enemy->SetCorpseMode(Enemy::CorpseMode::Sink);
     enemy->SetFloorColliders(&floorColliders_);
     enemy->SetBloodParticleSystem(bloodParticleSystem_.get());
     enemy->SetFragmentPool(fragmentPool_);
@@ -464,8 +491,55 @@ void TitleScene::SpawnEnemy(float radius) {
 }
 
 Vector3 TitleScene::GetMuzzlePosition() const {
-    // 本編のプレイヤーと同じ、銃口の実頂点を使う計算にそろえる。
-    return GetPlayerMuzzlePosition(*playerObject_);
+    // 本編のプレイヤーと同じく、手に持った銃のモデルの銃口から撃つ。
+    if (rightWristJoint_ < 0) { return GetPlayerMuzzlePosition(*playerObject_); }
+    const HeldWeapon::Spec& spec = weapon_ == DemoWeapon::Shotgun ? HeldWeapon::kShotgun : HeldWeapon::kAssaultRifle;
+    return HeldWeapon::GetMuzzlePosition(HeldWeapon::GetWorldMatrix(*playerObject_, rightWristJoint_, spec), spec);
+}
+
+void TitleScene::SetDemoWeaponPose(bool blend) {
+    // 武器を持ち替えたら、その武器の構えへ移る。前の武器の反動とポンプ操作は持ち越さない。
+    const Animation& aim = weapon_ == DemoWeapon::Shotgun ? shotgunAim_ : rifleAim_;
+    playerObject_->StopAnimationOverlay();
+    shotgunPump_.Cancel();
+    if (blend) {
+        playerObject_->TransitionToAnimation(aim, 0.22f, false);
+        return;
+    }
+    playerObject_->ResetSkeletonPose();
+    playerObject_->SetAnimation(aim);
+    playerObject_->ResetAnimationTime();
+    playerObject_->SetIsAnimationPlaying(true);
+}
+
+void TitleScene::UpdateHeldWeapons() {
+    // 骨を更新した後の右手首に、選んでいる銃を合わせる。
+    if (rightWristJoint_ < 0) { return; }
+    if (weapon_ == DemoWeapon::Shotgun) {
+        const Matrix4x4 shotgun = HeldWeapon::GetWorldMatrix(*playerObject_, rightWristJoint_, HeldWeapon::kShotgun);
+        heldShotgun_->UpdateTransform(shotgun);
+        heldShotgunPump_->UpdateTransform(
+            HeldWeapon::GetPumpMatrix(shotgun, ShotgunPump::kTravel * shotgunPump_.GetPumpAmount()));
+    } else {
+        heldRifle_->UpdateTransform(
+            HeldWeapon::GetWorldMatrix(*playerObject_, rightWristJoint_, HeldWeapon::kAssaultRifle));
+    }
+}
+
+void TitleScene::DrawPlayerAndWeapon() {
+    if (!playerObject_) { return; }
+    // 手に持つ銃を描く場合は、SWATに含まれるハンドガン（Cube.204）を描かない。
+    if (rightWristJoint_ < 0) {
+        playerObject_->Draw();
+        return;
+    }
+    playerObject_->Draw("Cube.204_");
+    if (weapon_ == DemoWeapon::Shotgun) {
+        heldShotgun_->Draw();
+        heldShotgunPump_->Draw();
+    } else {
+        heldRifle_->Draw();
+    }
 }
 
 void TitleScene::FireWeapon(const Vector3& direction) {
@@ -473,6 +547,9 @@ void TitleScene::FireWeapon(const Vector3& direction) {
     if (weapon_ == DemoWeapon::Shotgun) {
         FireShotgun(direction);
         fireTimer_ = 46;
+        // 本編と同じく、反動の後に左手でポンプを引く。
+        playerObject_->PlayAnimationOverlay(shotgunShoot_);
+        shotgunPump_.Start();
     } else {
         // 本編と同じく、連射するほど少しずつ弾をばらけさせる
         const float spread = std::min(kAssaultMaxSpreadAngle,
@@ -480,6 +557,7 @@ void TitleScene::FireWeapon(const Vector3& direction) {
         FireBullet(direction, spread);
         ++assaultContinuousShotCount_;
         fireTimer_ = kAssaultFireInterval;
+        playerObject_->PlayAnimationOverlay(rifleShoot_);
     }
 }
 
@@ -601,7 +679,7 @@ void TitleScene::CheckBulletHits() {
         // 命中位置が決まってから、その位置までの軌跡を生成する。
         bullet->FinishUpdate();
     }
-    // 死亡直後には消さず、破片演出が終わってから削除する
+    // 床へ沈む演出が終わった敵を片付ける。
     enemies_.erase(std::remove_if(enemies_.begin(), enemies_.end(),
         [](const std::unique_ptr<Enemy>& enemy) { return enemy->IsReadyToRemove(); }), enemies_.end());
     bullets_.erase(std::remove_if(bullets_.begin(), bullets_.end(),
@@ -643,6 +721,7 @@ void TitleScene::UpdateDemo() {
         weapon_ = static_cast<DemoWeapon>((static_cast<int>(weapon_)+1)%2);
         fireTimer_ = 0;
         assaultContinuousShotCount_ = 0;
+        SetDemoWeaponPose(true);
     }
     if (--spawnTimer_ <= 0) {
         const float radius = std::uniform_real_distribution<float>(kEnemySpawnRadiusMin, kEnemySpawnRadiusMax)(randomEngine_);
@@ -703,6 +782,9 @@ void TitleScene::UpdateDemo() {
     playerObject_->SetTranslate(kPlayerPosition);
     playerObject_->SetRotate({ 0,playerYaw_,0 });
     playerObject_->Update();
+    // 骨と同じ時刻でポンプを動かし、右手首に銃を合わせる。
+    shotgunPump_.Advance();
+    UpdateHeldWeapons();
     // 印と弾は同じ関数で位置を求め、回転や構えが変わってもずれないようにする。
     muzzleMarker_->SetTranslate(GetMuzzlePosition());
     muzzleMarker_->Update();
@@ -743,7 +825,7 @@ void TitleScene::DrawShadow() {
     // 保存するタイトル画像にも影を含め、画面が割れる時に影だけ消えないようにする。
     for (auto& object : scenery_) { object->Draw(); }
     for (auto& enemy : enemies_) { enemy->Draw(); }
-    if (playerObject_) { playerObject_->Draw(); }
+    DrawPlayerAndWeapon();
 }
 
 void TitleScene::Draw() {
@@ -767,9 +849,9 @@ void TitleScene::Draw() {
     // 通常時は背景の戦闘だけを描き、波動をかける対象を分離する
     GetContext().object3dCommon->CommonDrawSetting();
     for (auto& object : scenery_) { object->Draw(); }
-    // 敵は生存中は本体、撃破後は破片を描画する(本編と同じ)
+    // 生存中のゾンビと床に倒れたゾンビを描く。
     for (auto& enemy : enemies_) { enemy->Draw(); }
-    playerObject_->Draw();
+    DrawPlayerAndWeapon();
     // 開始演出用の画像に、銃口の印や止まったエフェクトを写さない。
     if (!IsStarting()) {
         if (showMuzzleMarker_) {
@@ -860,6 +942,10 @@ void TitleScene::Finalize() {
     fragmentPool_->Reset();
     floorColliders_.clear();
     playerObject_.reset();
+    heldRifle_.reset();
+    heldShotgun_.reset();
+    heldShotgunPump_.reset();
+    rightWristJoint_ = -1;
     muzzleMarker_.reset();
     scenery_.clear();
     particleSystem_.reset();

@@ -296,22 +296,35 @@ void GamePlayScene::CheckCollisions()
     // 銃・ナイフ・爆発のいずれで撃破しても、敵を削除する前にドロップを出す。
     if (demoMode_ != DemoMode::GameOver) { UpdateAmmoDrops(); }
 
-    enemies_.erase(
-        std::remove_if(
-            enemies_.begin(),
-            enemies_.end(),
-            [](const std::unique_ptr<Enemy>& enemy) {
-                // 死亡直後には消さず、破片演出が終わってから削除する
-                return enemy->IsReadyToRemove();
-            }),
-        enemies_.end());
+    UpdateEnemyCorpses();
+}
+
+void GamePlayScene::UpdateEnemyCorpses()
+{
+    for (const auto& enemy : enemies_) {
+        if (auto bloodPool = enemy->TakeCorpseBloodPool()) {
+            enemyBloodPools_.push_back(std::move(bloodPool));
+        }
+    }
+
+    // 死体の有無にかかわらず、床へ移した血だまりを広げる。
+    constexpr float kDeltaTime = 1.0f / 60.0f;
+    for (const auto& bloodPool : enemyBloodPools_) { bloodPool->Update(kDeltaTime); }
+
+    // 血だまりをシーンに移してから、画面外に出た古い死体を削除する。
+    std::erase_if(enemies_, [](const auto& enemy) { return enemy->IsReadyToRemove(); });
 }
 
 // 重なった敵同士を水平方向に押し戻す。
 void GamePlayScene::ResolveEnemyOverlap()
 {
     for (size_t i = 0; i < enemies_.size(); ++i) {
+        // 倒れた敵の位置は、敵同士の押し戻しで動かさない。
+        if (enemies_[i]->IsDead()) { continue; }
+
         for (size_t j = i + 1; j < enemies_.size(); ++j) {
+            if (enemies_[j]->IsDead()) { continue; }
+
             Vector3 posA = enemies_[i]->GetWorldPosition();
             Vector3 posB = enemies_[j]->GetWorldPosition();
 

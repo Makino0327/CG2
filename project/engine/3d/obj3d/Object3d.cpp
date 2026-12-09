@@ -212,13 +212,14 @@ void Object3d::Draw(std::string_view hiddenMeshPrefix)
 
     if (model_) {
         if (hasSkinCluster_) {
-            // Skinning 用の influence VBV も渡して描画する
+            // Skinning 用の influence VBV も渡して描画する。メッシュごとの色は専用のバッファへ書く。
             model_->DrawWithSkinnedVertexBuffer(skinCluster_.skinnedVertexBufferView, materialData_->color,
-                hiddenMeshPrefix);
+                hiddenMeshPrefix, PrepareMeshMaterials());
 
         } else {
-            // 通常描画を行う
-            model_->Draw(materialData_->color);
+            // 個別の色が必要なモデルだけ、専用の定数バッファを使う。
+            model_->Draw(materialData_->color,
+                usePerObjectMeshMaterials_ ? PrepareMeshMaterials() : Model::MeshMaterialBuffer{});
         }
     }
 }
@@ -294,12 +295,48 @@ void Object3d::InitializeCameraForGPU()
     cameraData_->padding = 0.0f;
 }
 
+Object3d::~Object3d()
+{
+    // スキニングの命令はこのフレームの更新中に積まれている可能性があるため、
+    // 命令が参照する定数バッファもGPUの完了まで残す。
+    if (object3dCommon_) {
+        if (hasSkinCluster_) { object3dCommon_->RetireResource(skinningInformationResource_); }
+        object3dCommon_->RetireResource(meshMaterialResource_);
+    }
+    ReleaseSkinCluster();
+}
+
+Model::MeshMaterialBuffer Object3d::PrepareMeshMaterials()
+{
+    if (!model_ || !object3dCommon_) { return {}; }
+    const size_t meshCount = model_->GetModelData().meshes.size();
+    if (!meshMaterialResource_ || meshMaterialCount_ != meshCount) {
+        // 差し替え前のバッファは、すでに積んだ描画命令が参照している可能性がある。
+        object3dCommon_->RetireResource(meshMaterialResource_);
+        meshMaterialResource_ = object3dCommon_->GetDxCommon()->CreateBufferResource(
+            Model::kMeshMaterialStride * meshCount);
+        meshMaterialResource_->Map(0, nullptr, reinterpret_cast<void**>(&meshMaterialData_));
+        meshMaterialCount_ = meshCount;
+    }
+    return { meshMaterialData_, meshMaterialResource_->GetGPUVirtualAddress() };
+}
+
+void Object3d::ReleaseSkinCluster()
+{
+    if (!hasSkinCluster_) { return; }
+    hasSkinCluster_ = false;
+    // 敵の出現や再読み込みで作り直してもSRVの番号を使い切らないよう、使い終わったら返す。
+    // このフレームの更新で積んだスキニングの命令が残っているため、解放は次のフレームまで待つ。
+    if (object3dCommon_) { object3dCommon_->RetireSkinCluster(std::move(skinCluster_)); }
+    skinCluster_ = {};
+}
+
 void Object3d::SetModel(const std::string& filePath)
 {
     model_ = ModelManager::GetInstance()->FindModel(filePath);
 
     hasSkeleton_ = false;
-    hasSkinCluster_ = false;
+    ReleaseSkinCluster();
 
     if (model_) {
         const ModelData& modelData = model_->GetModelData();
@@ -515,7 +552,8 @@ void Object3d::DrawInstanced(UINT instanceCount)
             model_->DrawInstancedWithSkinnedVertexBuffer(
                 instanceCount,
                 skinCluster_.skinnedVertexBufferView,
-                materialData_->color);
+                materialData_->color,
+                PrepareMeshMaterials());
 
         } else {
             // 通常のインスタンシング描画を行う

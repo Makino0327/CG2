@@ -551,16 +551,16 @@ void Model::SetLightingType(LightingType lightingType)
 
 void Model::Draw(const Vector4& color)
 {
+	Draw(color, {});
+}
+
+void Model::Draw(const Vector4& color, const MeshMaterialBuffer& meshMaterials)
+{
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 
 	for (size_t meshIndex = 0; meshIndex < modelData_.meshes.size(); ++meshIndex) {
 		const MeshData& mesh = modelData_.meshes[meshIndex];
-
-		// meshごとのマテリアル色に、Object3d側の点滅色などを掛け合わせる
-		materialData_->color = MultiplyColor(mesh.material.baseColor, color);
-		commandList->SetGraphicsRootConstantBufferView(
-			0,
-			materialResource_->GetGPUVirtualAddress());
+		BindMeshMaterial(meshIndex, color, meshMaterials);
 
 		commandList->SetGraphicsRootDescriptorTable(
 			5,
@@ -1394,10 +1394,30 @@ void Model::DrawInstanced(UINT instanceCount, const D3D12_VERTEX_BUFFER_VIEW& in
 
 // ComputeShader で作った変形済み頂点バッファを使って描画する
 #endif
+void Model::BindMeshMaterial(size_t meshIndex, const Vector4& color, const MeshMaterialBuffer& meshMaterials)
+{
+	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
+	// meshごとのマテリアル色に、Object3d側の点滅色などを掛け合わせる
+	const Vector4 meshColor = MultiplyColor(modelData_.meshes[meshIndex].material.baseColor, color);
+	if (!meshMaterials.data) {
+		// 呼び出し側が専用のバッファを持たない場合は、従来どおり共有のバッファを使う。
+		materialData_->color = meshColor;
+		commandList->SetGraphicsRootConstantBufferView(0, materialResource_->GetGPUVirtualAddress());
+		return;
+	}
+	static_assert(sizeof(Material) <= kMeshMaterialStride);
+	// 照明の種類などはモデルの設定を写し、色だけをメッシュごとに変える。
+	Material material = *materialData_;
+	material.color = meshColor;
+	std::memcpy(meshMaterials.data + meshIndex * kMeshMaterialStride, &material, sizeof(Material));
+	commandList->SetGraphicsRootConstantBufferView(0, meshMaterials.address + meshIndex * kMeshMaterialStride);
+}
+
 void Model::DrawWithSkinnedVertexBuffer(
 	const D3D12_VERTEX_BUFFER_VIEW& skinnedVertexBufferView,
 	const Vector4& color,
-	std::string_view hiddenMeshPrefix)
+	std::string_view hiddenMeshPrefix,
+	const MeshMaterialBuffer& meshMaterials)
 {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 	uint32_t baseVertexLocation = 0;
@@ -1410,11 +1430,7 @@ void Model::DrawWithSkinnedVertexBuffer(
 			continue;
 		}
 
-		// meshごとのマテリアル色に、Object3d側の点滅色などを掛け合わせる
-		materialData_->color = MultiplyColor(mesh.material.baseColor, color);
-		commandList->SetGraphicsRootConstantBufferView(
-			0,
-			materialResource_->GetGPUVirtualAddress());
+		BindMeshMaterial(meshIndex, color, meshMaterials);
 
 		commandList->SetGraphicsRootDescriptorTable(
 			5,
@@ -1445,7 +1461,8 @@ void Model::DrawWithSkinnedVertexBuffer(
 void Model::DrawInstancedWithSkinnedVertexBuffer(
 	UINT instanceCount,
 	const D3D12_VERTEX_BUFFER_VIEW& skinnedVertexBufferView,
-	const Vector4& color)
+	const Vector4& color,
+	const MeshMaterialBuffer& meshMaterials)
 {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 	uint32_t baseVertexLocation = 0;
@@ -1453,11 +1470,7 @@ void Model::DrawInstancedWithSkinnedVertexBuffer(
 	for (size_t meshIndex = 0; meshIndex < modelData_.meshes.size(); ++meshIndex) {
 		const MeshData& mesh = modelData_.meshes[meshIndex];
 
-		// meshごとのマテリアル色に、Object3d側の色を掛け合わせる
-		materialData_->color = MultiplyColor(mesh.material.baseColor, color);
-		commandList->SetGraphicsRootConstantBufferView(
-			0,
-			materialResource_->GetGPUVirtualAddress());
+		BindMeshMaterial(meshIndex, color, meshMaterials);
 
 		commandList->SetGraphicsRootDescriptorTable(
 			5,

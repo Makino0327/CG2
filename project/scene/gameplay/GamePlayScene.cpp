@@ -536,16 +536,16 @@ void GamePlayScene::UpdateBosses()
 // プレイヤーと生存中の敵の位置、銃声が届く範囲をミニマップに反映する。
 void GamePlayScene::UpdateMinimap()
 {
-    // ミニマップへ渡す生存中の敵位置を集める
-    std::vector<Vector3> minimapEnemyPositions;
+    // ミニマップへ渡す生存中の敵の位置と視界を集める
+    std::vector<MinimapEnemyData> minimapEnemies;
 
     for (const auto& enemy : enemies_) {
         if (enemy->IsDead()) {
             continue;
         }
 
-        minimapEnemyPositions.push_back(
-            enemy->GetWorldPosition());
+        minimapEnemies.push_back({
+            enemy->GetWorldPosition(), enemy->GetFacingYaw(), enemy->GetSightRange(), enemy->IsChasing() });
     }
 
     // プレイヤーと敵の現在位置をミニマップへ反映する
@@ -554,7 +554,7 @@ void GamePlayScene::UpdateMinimap()
         minimap_->SetSoundRange(player_->GetGunshotSoundRange());
         minimap_->Update(
             player_->GetWorldPosition(),
-            minimapEnemyPositions);
+            minimapEnemies);
     }
 }
 
@@ -711,6 +711,7 @@ void GamePlayScene::Draw()
     DrawGrenadePreview();
 
     // 死亡時の血だまりは、縁が床と混ざるよう床の後に描画する。
+    for (const auto& bloodPool : enemyBloodPools_) { bloodPool->Draw(); }
     if (player_) {
         player_->DrawBloodPool();
     }
@@ -740,22 +741,7 @@ void GamePlayScene::Draw()
         return;
     }
 
-    // 敵の視界範囲をデバッグ線で描画する
-    if (GetContext().camera && line3dCommon_) {
-        enemyVisionDebug_.Reset();
-
-        for (const auto& enemy : enemies_) {
-            if (enemy->IsDead()) {
-                continue;
-            }
-
-            enemy->AppendVisionDebugLines(enemyVisionDebug_);
-        }
-
-        enemyVisionDebug_.SetWVP(MakeIdentity4x4(), GetContext().camera->GetViewProjectionMatrix());
-        enemyVisionDebug_.Upload();
-        enemyVisionDebug_.Draw();
-    }
+    // 敵の視界はミニマップの扇形で示し、ゲーム画面には描かない。
     // 作戦開始中はHUDを隠し、プレイヤーとカメラの動きを見せる。
     if (missionStartActive_) {
         DrawIntroTransition();
@@ -904,6 +890,7 @@ void GamePlayScene::Finalize()
     debugCamera_.reset();
     player_.reset();
     enemies_.clear();
+    enemyBloodPools_.clear();
     ammoDrops_.clear();
     bosses_.clear();
     ammoCrates_.clear();

@@ -13,6 +13,8 @@
 #include "../LevelLoader.h"
 #include "../TransitionScanEffect.h"
 #include "../../engine/utils/ObjectPool.h"
+#include "../../engine/animation/Animation.h"
+#include "../../game/player/ShotgunPump.h"
 
 class Object3d;
 class Sprite;
@@ -104,6 +106,19 @@ private:
 
     // プレイヤーは位置固定の描画専用。ダメージ処理を持たないため絶対に死亡しない
     std::unique_ptr<Object3d> playerObject_;
+    // 本編と同じライフル・ショットガンを右手に持たせ、武器ごとの構えと反動を再生する。
+    void SetDemoWeaponPose(bool blend);
+    void UpdateHeldWeapons();
+    void DrawPlayerAndWeapon();
+    std::unique_ptr<Object3d> heldRifle_;
+    std::unique_ptr<Object3d> heldShotgun_;
+    std::unique_ptr<Object3d> heldShotgunPump_;
+    int32_t rightWristJoint_ = -1;
+    Animation rifleAim_;
+    Animation rifleShoot_;
+    Animation shotgunAim_;
+    Animation shotgunShoot_;
+    ShotgunPump::Playback shotgunPump_;
     // 銃口の発射位置を示す赤い印。Mキーで表示を切り替える。
     std::unique_ptr<Object3d> muzzleMarker_;
     bool showMuzzleMarker_ = true;

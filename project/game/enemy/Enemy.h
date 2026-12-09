@@ -3,6 +3,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "../../engine/3d/obj3d/DebugLine3D.h"
@@ -17,6 +18,7 @@
 
 class Object3dCommon;
 class ParticleSystem;
+class BloodPool;
 
 class Enemy : public IBulletTarget
 {
@@ -81,8 +83,12 @@ public:
     // 撃破後の最初の呼び出しだけドロップを許可する。
     bool ConsumeDeathDrop();
 
-    // 死亡演出が終わり、敵を配列から削除してよいか返す
-    bool IsReadyToRemove() const { return isReadyToRemove_; }
+    // タイトルの固定カメラでは、倒れた後に床へ沈む演出を選ぶ。
+    enum class CorpseMode { LeaveOnFloor, Sink };
+    void SetCorpseMode(CorpseMode mode) { corpseMode_ = mode; }
+    bool IsReadyToRemove() const;
+    // 床に残す血だまりを、一度だけ作ってシーンへ渡す。
+    std::unique_ptr<BloodPool> TakeCorpseBloodPool();
 
     // 銃声などの音を聞いたときに音のした方向へ振り向き、その位置まで調べに行かせる
     void OnHearSound(const Vector3& soundPosition);
@@ -105,7 +111,10 @@ public:
     void SetMap(const MapChipField* mapField, float tileSize);
     bool IsTargetInSight() const { return isTargetInSight_; }
 
-    void AppendVisionDebugLines(DebugLine3D& debugLine) const;
+    // ミニマップに視界の扇形を描くための向き・距離・追跡中か。
+    float GetFacingYaw() const { return rotation_.y; }
+    float GetSightRange() const;
+    bool IsChasing() const;
 
     // 床コライダーを設定する
     void SetFloorColliders(const std::vector<LevelColliderData>* floorColliders) {
@@ -359,7 +368,22 @@ private:
 
     // 死亡演出の経過時間
     float deathEffectTimer_ = 0.0f;
+    CorpseMode corpseMode_ = CorpseMode::LeaveOnFloor;
+    std::optional<Vector3> pendingCorpseBloodPosition_;
 
     // 死亡演出終了後、削除可能になったか
     bool isReadyToRemove_ = false;
+
+    // ---- ゾンビの見た目 ----
+    // SWATと同じ骨のゾンビを描き、移動・待機・攻撃・被弾・死亡の動きを再生する。
+    enum class ZombieMotion { None, Idle, Walk, Death };
+    void UpdateZombieBody(bool advanceAnimation);
+    void PlayZombieMotion(ZombieMotion motion);
+    std::unique_ptr<Object3d> zombie_;
+    ZombieMotion zombieMotion_ = ZombieMotion::None;
+    int zombieAttackCooldown_ = 0; // つかみかかりを連続で出さないための待ちフレーム。
+
+public:
+    // ゾンビのモデルと動きを、読み込み画面で先に読み込んでおく。
+    static void PreloadZombieAssets();
 };

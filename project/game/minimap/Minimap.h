@@ -21,6 +21,14 @@ struct MinimapObjectData {
     float rotation = 0.0f; // 画面上の回転角度（ラジアン）
 };
 
+// ミニマップに表示する敵の位置と視界。視界は向きと距離の扇形で描く。
+struct MinimapEnemyData {
+    Vector3 position = { 0.0f, 0.0f, 0.0f };
+    float yaw = 0.0f;          // 正面の向き（ワールドで (sin, cos) が前方）
+    float sightRange = 0.0f;   // 視認できる距離（ワールド座標）
+    bool isAlerted = false;    // プレイヤーを見つけている間は赤く描く
+};
+
 class Minimap
 {
 public:
@@ -36,7 +44,7 @@ public:
     // プレイヤーと敵の現在位置をミニマップへ反映する
     void Update(
         const Vector3& playerPosition,
-        const std::vector<Vector3>& enemyPositions);
+        const std::vector<MinimapEnemyData>& enemies);
 
     // ミニマップを画面へ描画する
     void Draw();
@@ -115,6 +123,9 @@ private:
 
     // 現在の敵位置
     std::vector<std::unique_ptr<Sprite>> enemyMarkers_;
+    // 敵ごとの視界の扇形。マーカーと同じ数だけ確保する
+    std::vector<std::unique_ptr<Sprite>> visionCones_;
+    std::vector<bool> visionConeVisible_;
     size_t visibleEnemyCount_ = 0;
 
     // JSONに保存されているマップ範囲

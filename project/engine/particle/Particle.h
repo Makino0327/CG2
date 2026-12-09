@@ -312,6 +312,9 @@ private:
     void InitializeBloomParticleResource();
     void WriteBloomParticle(uint32_t index);
 
+    // 通常描画と発光描画に、現在のカメラ行列を渡す。
+    void UpdateViewForDraw();
+
     // 手動生成したパーティクルを更新する
     void UpdateManualParticles(float deltaTime);
 
