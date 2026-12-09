@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 
 // 回避ローリングの時間・移動量・無敵時間。画面の動きと当たり判定で同じ値を使う。
 namespace DodgeRoll {
@@ -68,12 +69,15 @@ namespace DodgeRoll {
     inline float GetBodyYaw(float moveYaw, Direction direction)
     {
         constexpr float kHalfPi = 1.5707963f;
-        switch (direction) {
-        case Direction::Back: return moveYaw + 2.0f * kHalfPi;
-        case Direction::Left: return moveYaw + kHalfPi;
-        case Direction::Right: return moveYaw - kHalfPi;
-        default: return moveYaw;
-        }
+
+        // Direction の定義順に、前・後・左・右の補正角度を並べる。
+        constexpr std::array<float, 4> kYawOffsets{
+            0.0f, 2.0f * kHalfPi, kHalfPi, -kHalfPi
+        };
+
+        // 方向に対応する角度を足す。範囲外なら移動方向をそのまま返す。
+        const auto index = static_cast<std::size_t>(direction);
+        return index < kYawOffsets.size() ? moveYaw + kYawOffsets[index] : moveYaw;
     }
 
     // 1/60秒ずつ進め、モーションと移動・無敵時間を同じフレーム番号で扱う。
