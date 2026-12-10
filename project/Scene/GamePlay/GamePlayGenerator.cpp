@@ -1,5 +1,6 @@
-﻿#include "GamePlayScene.h"
-#include "../../engine/utils/FrameTiming.h"
+﻿#include <cstdint>
+#include "GamePlayScene.h"
+#include "../../Engine/Utils/FrameTiming.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,24 +8,24 @@
 #include <utility>
 #include <vector>
 
-#include "../../engine/2d/sprite/Sprite.h"
-#include "../../engine/2d/sprite/SpriteCommon.h"
-#include "../../engine/3d/model/ModelManager.h"
-#include "../../engine/3d/obj3d/Object3d.h"
-#include "../../engine/base/winapp/WinApp.h"
-#include "../../engine/input/Input.h"
-#include "../../engine/particle/Particle.h"
-#include "../../engine/utils/Logger.h"
-#include "../../game/camera/Camera.h"
+#include "../../Engine/Graphics2D/Sprite/Sprite.h"
+#include "../../Engine/Graphics2D/Sprite/SpriteCommon.h"
+#include "../../Engine/Graphics3D/Model/ModelManager.h"
+#include "../../Engine/Graphics3D/Object3d/Object3d.h"
+#include "../../Engine/Base/WinApp/WinApp.h"
+#include "../../Engine/Input/Input.h"
+#include "../../Engine/Particle/Particle.h"
+#include "../../Engine/Utils/Logger.h"
+#include "../../Game/Camera/Camera.h"
 
 namespace {
     // 画面に配置するスプライトやモデルの大きさ・色・姿勢。
-    const CG2Engine::Vector4 kGeneratorUiPanelColor{ 0.02f, 0.025f, 0.03f, 0.88f };
-    const CG2Engine::Vector4 kGeneratorGaugeFrameColor{ 0.75f, 0.75f, 0.65f, 1.0f };
-    const CG2Engine::Vector4 kGeneratorGaugeBackgroundColor{ 0.08f, 0.09f, 0.1f, 1.0f };
+    const cg2Engine::Vector4 kGeneratorUiPanelColor{ 0.02f, 0.025f, 0.03f, 0.88f };
+    const cg2Engine::Vector4 kGeneratorGaugeFrameColor{ 0.75f, 0.75f, 0.65f, 1.0f };
+    const cg2Engine::Vector4 kGeneratorGaugeBackgroundColor{ 0.08f, 0.09f, 0.1f, 1.0f };
 
     // 画像に並ぶ発電機ラベルの1行分。
-    constexpr CG2Engine::Vector2 kGeneratorLabelTextureSize{ 512.0f, 64.0f };
+    constexpr cg2Engine::Vector2 kGeneratorLabelTextureSize{ 512.0f, 64.0f };
 
 
     // Eキーの受付、進捗の判定、円の描画に同じ半径を使う。
@@ -40,8 +41,8 @@ namespace {
     struct GeneratorUiStyle {
         float labelRow;
         float panelHeight;
-        CG2Engine::Vector4 labelColor;
-        CG2Engine::Vector4 gaugeColor;
+        cg2Engine::Vector4 labelColor;
+        cg2Engine::Vector4 gaugeColor;
     };
 
     // GeneratorActivation::State の順に並べる。一時停止中は起動中の配色で案内だけ差し替える。
@@ -53,17 +54,15 @@ namespace {
     constexpr float kGeneratorPausedLabelRow = 3.0f;
 
     // 発電機を中心とした円の判定には、床に沿った水平距離を使う。
-    float GetGeneratorDistanceSqXZ(const CG2Engine::Vector3& position, const CG2Engine::Vector3& center)
-    {
+    float GetGeneratorDistanceSqXZ(const cg2Engine::Vector3& position, const cg2Engine::Vector3& center) {
         const float dx = position.x - center.x;
         const float dz = position.z - center.z;
         return dx * dx + dz * dz;
     }
 
     // 球と箱の当たり判定を調べる
-    bool IsSphereHitBox(const SphereCollider& sphere, const CG2Engine::Vector3& boxCenter, const CG2Engine::Vector3& boxSize)
-    {
-        const CG2Engine::Vector3 halfSize = {
+    bool IsSphereHitBox(const SphereCollider& sphere, const cg2Engine::Vector3& boxCenter, const cg2Engine::Vector3& boxSize) {
+        const cg2Engine::Vector3 halfSize = {
             boxSize.x * 0.5f,
             boxSize.y * 0.5f,
             boxSize.z * 0.5f
@@ -83,8 +82,7 @@ namespace {
 }
 
 // ワープへの接触を調べ、ステージ移動またはチュートリアルの完了を処理する。
-bool GamePlayScene::CheckBossTeleport()
-{
+bool GamePlayScene::CheckBossTeleport() {
     if (!player_) {
         return false;
     }
@@ -120,11 +118,10 @@ bool GamePlayScene::CheckBossTeleport()
 }
 
 // 発電機の操作案内と進捗ゲージに使うスプライトを用意する。
-void GamePlayScene::InitializeGeneratorUi()
-{
+void GamePlayScene::InitializeGeneratorUi() {
     // 白い画像に色を付けて、パネルとメーターの各部品を作る
     auto createSprite = [this](const char* texture) {
-        auto sprite = std::make_unique<CG2Engine::Sprite>();
+        auto sprite = std::make_unique<cg2Engine::Sprite>();
         sprite->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), texture);
         sprite->SetAnchorPoint({ 0.0f, 0.0f });
         return sprite;
@@ -143,14 +140,13 @@ void GamePlayScene::InitializeGeneratorUi()
 }
 
 // 操作できる発電機を探し、起動操作と進捗の表示を更新する。
-void GamePlayScene::UpdateGeneratorInteraction(double deltaSeconds)
-{
+void GamePlayScene::UpdateGeneratorInteraction(double deltaSeconds) {
     // 死亡中は入力と進捗を停止する。デバッグカメラ中は呼び出し元で更新を止める
     if (!player_ || player_->IsDead()) {
         return;
     }
 
-    const CG2Engine::Vector3 playerPosition = player_->GetWorldPosition();
+    const cg2Engine::Vector3 playerPosition = player_->GetWorldPosition();
 
     // Eで開始した発電機は、円の外に出ても進捗を保持する。
     if (interactingGeneratorIndex_ >= 0) {
@@ -161,11 +157,11 @@ void GamePlayScene::UpdateGeneratorInteraction(double deltaSeconds)
         // 円内にいる時間だけを足す。戻ったときは自動で再開する。
         if (isInside && generator.activation.Update(deltaSeconds)) {
             generatorCompleteNoticeSeconds_ = kGeneratorCompleteNoticeSeconds;
-        } else if (generator.activation.GetState() == GeneratorActivation::State::Active) {
+        } else if (generator.activation.GetState() == GeneratorActivation::State::kActive) {
             generatorCompleteNoticeSeconds_ = std::max(0.0, generatorCompleteNoticeSeconds_ - deltaSeconds);
         }
 
-        const bool isStarting = generator.activation.GetState() == GeneratorActivation::State::Starting;
+        const bool isStarting = generator.activation.GetState() == GeneratorActivation::State::kStarting;
         // 進捗に応じた増援は、円の中で起動が進んでいる間に確認する。
         if (isStarting && isInside) {
             UpdateGeneratorReinforcements(generator);
@@ -179,21 +175,21 @@ void GamePlayScene::UpdateGeneratorInteraction(double deltaSeconds)
 
     // 円内にある発電機だけを操作候補にする。重なった場合は中心が近い方を選ぶ。
     float nearestDistanceSq = kGeneratorRangeRadiusSq;
-    int nearestActiveIndex = -1;
+    std::int32_t nearestActiveIndex = -1;
     float nearestActiveDistanceSq = nearestDistanceSq;
     for (size_t index = 0; index < generators_.size(); ++index) {
         const auto& generator = generators_[index];
         const float distanceSq = GetGeneratorDistanceSqXZ(playerPosition, generator.rangeCenter);
 
         // 起動済みの発電機より、操作できる未起動の発電機を優先する
-        if (generator.activation.GetState() == GeneratorActivation::State::Idle) {
+        if (generator.activation.GetState() == GeneratorActivation::State::kIdle) {
             if (distanceSq <= nearestDistanceSq) {
                 nearestDistanceSq = distanceSq;
-                generatorUiIndex_ = static_cast<int>(index);
+                generatorUiIndex_ = static_cast<std::int32_t>(index);
             }
         } else if (distanceSq <= nearestActiveDistanceSq) {
             nearestActiveDistanceSq = distanceSq;
-            nearestActiveIndex = static_cast<int>(index);
+            nearestActiveIndex = static_cast<std::int32_t>(index);
         }
     }
 
@@ -211,8 +207,7 @@ void GamePlayScene::UpdateGeneratorInteraction(double deltaSeconds)
 }
 
 // 発電機の起動進捗に合わせて、出現条件を満たした増援を配置する。
-void GamePlayScene::UpdateGeneratorReinforcements(GeneratorData& generator)
-{
+void GamePlayScene::UpdateGeneratorReinforcements(GeneratorData& generator) {
     const auto entry = generatorReinforcementSpawns_.find(generator.name);
     if (entry == generatorReinforcementSpawns_.end()) { return; }
     const float progress = generator.activation.GetProgress();
@@ -230,14 +225,14 @@ void GamePlayScene::UpdateGeneratorReinforcements(GeneratorData& generator)
 
         auto enemy = std::make_unique<Enemy>();
         ConfigureEnemyForLevel(*enemy);
-        CG2Engine::Vector3 position;
+        cg2Engine::Vector3 position;
         if (!enemy->TryGetReinforcementPosition(spawn.marker, position)) {
             spawn.processed = true;
-            CG2Engine::Logger::Log("[GeneratorReinforcement] Invalid spawn position: " + spawn.name);
+            cg2Engine::logger::Log("[GeneratorReinforcement] Invalid spawn position: " + spawn.name);
             continue;
         }
 
-        CG2Engine::Vector2 screenUv;
+        cg2Engine::Vector2 screenUv;
         if (TryConvertWorldToScreenUV(position, GetContext().camera->GetViewProjectionMatrix(), screenUv)) {
             continue;
         }
@@ -248,9 +243,9 @@ void GamePlayScene::UpdateGeneratorReinforcements(GeneratorData& generator)
         if (occupied || Collision::IsHit(spawnCollider, player_->GetCollider())) { continue; }
 
         // 到着済みの敵や、すでに発電機へ向かう敵とは停止位置をずらす。
-        std::vector<CG2Engine::Vector3> reservedPositions;
+        std::vector<cg2Engine::Vector3> reservedPositions;
         for (const auto& other : enemies_) {
-            CG2Engine::Vector3 destination;
+            cg2Engine::Vector3 destination;
             if (other->GetGeneratorDestination(destination)) { reservedPositions.push_back(destination); }
         }
 
@@ -258,9 +253,9 @@ void GamePlayScene::UpdateGeneratorReinforcements(GeneratorData& generator)
         enemy->SetWaypoints({ position });
         enemy->OnHearGenerator(generator.collider.center, generator.collider.size, reservedPositions);
         spawn.processed = true;
-        CG2Engine::Vector3 destination;
+        cg2Engine::Vector3 destination;
         if (!enemy->GetGeneratorDestination(destination)) {
-            CG2Engine::Logger::Log("[GeneratorReinforcement] No generator approach: " + spawn.name);
+            cg2Engine::logger::Log("[GeneratorReinforcement] No generator approach: " + spawn.name);
             continue;
         }
 
@@ -272,13 +267,12 @@ void GamePlayScene::UpdateGeneratorReinforcements(GeneratorData& generator)
 }
 
 // 発電機の起動状態に合わせてドアを動かし、近くの敵に発電機の位置を知らせる。
-void GamePlayScene::UpdateGeneratorWorld(double deltaSeconds)
-{
+void GamePlayScene::UpdateGeneratorWorld(double deltaSeconds) {
     // 起動済みの発電機を数え、全台起動したときのドア開放へ渡す。
     size_t activeCount = 0;
     for (const auto& generator : generators_) {
         const auto state = generator.activation.GetState();
-        if (state == GeneratorActivation::State::Active) {
+        if (state == GeneratorActivation::State::kActive) {
             ++activeCount;
         }
     }
@@ -297,7 +291,7 @@ void GamePlayScene::UpdateGeneratorWorld(double deltaSeconds)
             openProgress = static_cast<float>(door.tutorialOpenSeconds / GeneratorDoorLink::kOpenSeconds);
             isOpen = door.tutorialOpenSeconds >= GeneratorDoorLink::kOpenSeconds;
         }
-        CG2Engine::Vector3 position = door.closedPosition;
+        cg2Engine::Vector3 position = door.closedPosition;
         position.y += door.liftDistance * openProgress;
         door.object->SetTranslate(position);
         door.object->Update();
@@ -312,23 +306,23 @@ void GamePlayScene::UpdateGeneratorWorld(double deltaSeconds)
     }
 
     // 聞こえる中で最も近い発電機を知らせ、音声出力の有無によらず敵が反応する
-    std::vector<CG2Engine::Vector3> reservedGeneratorPositions;
+    std::vector<cg2Engine::Vector3> reservedGeneratorPositions;
     for (const auto& enemy : enemies_) {
-        CG2Engine::Vector3 destination;
+        cg2Engine::Vector3 destination;
         if (enemy->GetGeneratorDestination(destination)) {
             reservedGeneratorPositions.push_back(destination);
         }
     }
     for (const auto& enemy : enemies_) {
-        CG2Engine::Vector3 destination;
+        cg2Engine::Vector3 destination;
         if (enemy->IsDead() || enemy->GetGeneratorDestination(destination)) {
             continue;
         }
-        const CG2Engine::Vector3 position = enemy->GetWorldPosition();
+        const cg2Engine::Vector3 position = enemy->GetWorldPosition();
         const GeneratorData* nearestGenerator = nullptr;
         float nearestDistanceSq = kGeneratorSoundRadius * kGeneratorSoundRadius;
         for (const auto& generator : generators_) {
-            if (generator.activation.GetState() == GeneratorActivation::State::Idle) {
+            if (generator.activation.GetState() == GeneratorActivation::State::kIdle) {
                 continue;
             }
             const float dx = position.x - generator.collider.center.x;
@@ -350,8 +344,7 @@ void GamePlayScene::UpdateGeneratorWorld(double deltaSeconds)
 }
 
 // ドアの開放状況やチュートリアルの進行からワープの利用条件を調べる。
-bool GamePlayScene::IsBossTeleportUsable() const
-{
+bool GamePlayScene::IsBossTeleportUsable() const {
     // チュートリアルでは、発電機の課題を達成した後から踏める
     if (tutorialMode_) {
         return tutorial_.GetClearedStep() >= TutorialFlow::kStepCount - 1;
@@ -364,8 +357,7 @@ bool GamePlayScene::IsBossTeleportUsable() const
 }
 
 // 利用可能なワープの演出とミニマップの表示を更新する。
-void GamePlayScene::UpdateTeleporterEffects()
-{
+void GamePlayScene::UpdateTeleporterEffects() {
     const bool isUsable = !bossTeleports_.empty() && IsBossTeleportUsable();
     if (minimap_) {
         minimap_->SetTeleportersActive(isUsable);
@@ -375,10 +367,10 @@ void GamePlayScene::UpdateTeleporterEffects()
         return;
     }
 
-    constexpr float kDeltaTime = CG2Engine::FrameTiming::kSecondsPerFrame;
+    constexpr float kDeltaTime = cg2Engine::frameTiming::kSecondsPerFrame;
     constexpr float kTwoPi = 6.28318530f;
     // 螺旋の本数・回転速度・上昇速度
-    constexpr int kSpiralArmCount = 3;
+    constexpr std::int32_t kSpiralArmCount = 3;
     constexpr float kSpinSpeed = 4.0f;
     constexpr float kRiseSpeed = 1.6f;
     constexpr float kLifeTime = 1.1f;
@@ -389,9 +381,9 @@ void GamePlayScene::UpdateTeleporterEffects()
     const float kTeleportRingFloorOffset = 0.1f;
     const float kTeleportTangentSpeed = 1.2f;
     const float kTeleportOuterParticleSize = 0.45f;
-    const CG2Engine::Vector4 kTeleportOuterColor{ 0.2f, 0.6f, 1.0f, 0.85f };
+    const cg2Engine::Vector4 kTeleportOuterColor{ 0.2f, 0.6f, 1.0f, 0.85f };
     const float kTeleportInnerParticleSize = 0.2f;
-    const CG2Engine::Vector4 kTeleportInnerColor{ 0.85f, 0.95f, 1.0f, 1.0f };
+    const cg2Engine::Vector4 kTeleportInnerColor{ 0.85f, 0.95f, 1.0f, 1.0f };
     const float kTeleportInnerLifetimeScale = 0.8f;
 
     for (const BossTeleportData& teleport : bossTeleports_) {
@@ -399,15 +391,15 @@ void GamePlayScene::UpdateTeleporterEffects()
         const float radius = std::max(teleport.size.x, teleport.size.z) * 0.5f + kTeleportRingPadding;
         const float baseY = teleport.center.y - teleport.size.y * 0.5f + kTeleportRingFloorOffset;
 
-        for (int arm = 0; arm < kSpiralArmCount; ++arm) {
+        for (std::int32_t arm = 0; arm < kSpiralArmCount; ++arm) {
             // 発生位置を毎フレーム回転させ、上へ昇るくるくるした螺旋を作る
             const float angle = teleporterEffectTime_ * kSpinSpeed +
                 kTwoPi * static_cast<float>(arm) / static_cast<float>(kSpiralArmCount);
             const float c = std::cos(angle);
             const float s = std::sin(angle);
-            const CG2Engine::Vector3 position{ teleport.center.x + c * radius, baseY, teleport.center.z + s * radius };
+            const cg2Engine::Vector3 position{ teleport.center.x + c * radius, baseY, teleport.center.z + s * radius };
             // 回転方向(接線)へ少し流しながら上昇させる
-            const CG2Engine::Vector3 velocity{ -s * radius * kTeleportTangentSpeed, kRiseSpeed, c * radius * kTeleportTangentSpeed };
+            const cg2Engine::Vector3 velocity{ -s * radius * kTeleportTangentSpeed, kRiseSpeed, c * radius * kTeleportTangentSpeed };
 
             particleSystem_->Emit(position, { kTeleportOuterParticleSize, kTeleportOuterParticleSize, kTeleportOuterParticleSize }, velocity,
                 kTeleportOuterColor, kLifeTime);
@@ -419,16 +411,15 @@ void GamePlayScene::UpdateTeleporterEffects()
 }
 
 // 床用に半透明の円を用意する。照明や影の中でも同じ黄色で表示する。
-void GamePlayScene::InitializeGeneratorRange(GeneratorData& generator)
-{
+void GamePlayScene::InitializeGeneratorRange(GeneratorData& generator) {
     constexpr char kModelPath[] = "generator/activation_range.obj";
-    auto* models = CG2Engine::ModelManager::GetInstance();
+    auto* models = cg2Engine::ModelManager::GetInstance();
     models->LoadModel(kModelPath);
     auto* model = models->FindModel(kModelPath);
-    model->SetLightingType(CG2Engine::LightingType::None);
+    model->SetLightingType(cg2Engine::LightingType::kNone);
 
     auto& rangeObject = generator.rangeObject;
-    rangeObject = std::make_unique<CG2Engine::Object3d>();
+    rangeObject = std::make_unique<cg2Engine::Object3d>();
     rangeObject->Initialize(GetContext().object3dCommon);
     rangeObject->SetModel(model);
     rangeObject->SetCamera(GetContext().camera);
@@ -436,20 +427,19 @@ void GamePlayScene::InitializeGeneratorRange(GeneratorData& generator)
 
     // 半径1の円を起動判定と同じ大きさにし、床と重ならない高さに置く。
     rangeObject->SetScale({ kGeneratorRangeRadius, 1.0f, kGeneratorRangeRadius });
-    CG2Engine::Vector3 center = generator.rangeCenter;
+    cg2Engine::Vector3 center = generator.rangeCenter;
     center.y += 0.05f;
     rangeObject->SetTranslate(center);
 }
 
 // 起動が完了するまで円の内側を塗り、床の模様は透かして見せる。
-void GamePlayScene::DrawGeneratorRanges()
-{
+void GamePlayScene::DrawGeneratorRanges() {
     if (!player_ || player_->IsDead() || IsDemo()) {
         return;
     }
 
     for (const auto& generator : generators_) {
-        if (generator.activation.GetState() == GeneratorActivation::State::Active) {
+        if (generator.activation.GetState() == GeneratorActivation::State::kActive) {
             continue;
         }
         generator.rangeObject->UpdateTransform();
@@ -458,8 +448,7 @@ void GamePlayScene::DrawGeneratorRanges()
 }
 
 // 発電機の操作案内と起動進捗のゲージを描画する。
-void GamePlayScene::DrawGeneratorUi()
-{
+void GamePlayScene::DrawGeneratorUi() {
     if (generatorUiIndex_ < 0 || !player_ || player_->IsDead() ||
         (GetContext().isDebugMode && *GetContext().isDebugMode)) {
         return;
@@ -470,10 +459,10 @@ void GamePlayScene::DrawGeneratorUi()
     const auto state = activation.GetState();
     const auto& style = kGeneratorUiStyles[static_cast<size_t>(state)];
     // 起動途中で円から出た場合は、ゲージの上に再開方法を表示する。
-    const bool isPaused = state == GeneratorActivation::State::Starting &&
+    const bool isPaused = state == GeneratorActivation::State::kStarting &&
         GetGeneratorDistanceSqXZ(player_->GetWorldPosition(), generator.rangeCenter)
             > kGeneratorRangeRadiusSq;
-    const float centerX = static_cast<float>(CG2Engine::WinApp::kClientWidth) * 0.5f;
+    const float centerX = static_cast<float>(cg2Engine::WinApp::kClientWidth) * 0.5f;
     // 発電機の操作パネルと進捗ゲージの表示寸法。
     const float kGeneratorPanelBottomOffset = 150.0f;
     const float kGeneratorPanelWidth = 400.0f;
@@ -485,9 +474,9 @@ void GamePlayScene::DrawGeneratorUi()
     const float kGeneratorGaugeFrameWidth = 324.0f;
     const float kGeneratorGaugeFrameHeight = 18.0f;
 
-    const CG2Engine::Vector2 kGeneratorLabelSize{ 360.0f, 45.0f };
+    const cg2Engine::Vector2 kGeneratorLabelSize{ 360.0f, 45.0f };
 
-    const float topY = static_cast<float>(CG2Engine::WinApp::kClientHeight) - kGeneratorPanelBottomOffset;
+    const float topY = static_cast<float>(cg2Engine::WinApp::kClientHeight) - kGeneratorPanelBottomOffset;
 
     // 画面下中央に操作案内を表示し、起動を始めたらその下へメーターを出す
     GetContext().spriteCommon->CommonDrawSetting();
@@ -504,7 +493,7 @@ void GamePlayScene::DrawGeneratorUi()
     generatorUiLabel_->Update();
     generatorUiLabel_->Draw();
 
-    if (state != GeneratorActivation::State::Idle) {
+    if (state != GeneratorActivation::State::kIdle) {
         // メーターは左から右へ伸び、起動完了時は満タンの緑色にする
         generatorGaugeFrame_->SetPosition({ centerX - kGeneratorGaugeFrameWidth * 0.5f, topY + kGeneratorGaugeFrameTop });
         generatorGaugeFrame_->SetSize({ kGeneratorGaugeFrameWidth, kGeneratorGaugeFrameHeight });

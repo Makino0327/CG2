@@ -3,16 +3,15 @@
 #include "../../../externals/DirectXTex/DirectXTex.h"
 #include <wrl.h>
 #include <d3d12.h>
-#include "../../base/DirectX/DirectXCommon.h"
+#include "../../Base/DirectX/DirectXCommon.h"
 #include <unordered_map>
-#include "../../base/srv/SrvManager.h"
+#include "../../Base/Srv/SrvManager.h"
 #include <memory>
 #include <filesystem>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class TextureManager
-{
+class TextureManager {
 
 public:
 	// 初期化
@@ -43,12 +42,12 @@ public:
 	TextureManager() = default;
 	~TextureManager() = default;
 private:
-	static std::unique_ptr<TextureManager> instance_;
+	static std::unique_ptr<TextureManager> sInstance;
 
 	DirectXCommon* dxCommon_ = nullptr;
 
 	// SRVインデックスの開始番号
-	static uint32_t kSRVIndexTop;
+	static uint32_t sSrvIndexTop;
 
 	TextureManager(TextureManager&) = delete;
 	TextureManager& operator=(const TextureManager&) = delete;
@@ -76,4 +75,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

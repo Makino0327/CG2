@@ -1,5 +1,6 @@
+#include <cstdint>
 #include "GamePlayScene.h"
-#include "../../engine/utils/FrameTiming.h"
+#include "../../Engine/Utils/FrameTiming.h"
 
 #include <algorithm>
 #include <cassert>
@@ -9,26 +10,26 @@
 #include <numbers>
 #include <random>
 
-#include "../engine/base/directX/DirectXCommon.h"
-#include "../engine/base/winapp/WinApp.h"
-#include "../engine/2d/sprite/SpriteCommon.h"
-#include "../engine/2d/sprite/Sprite.h"
+#include "../../Engine/Base/DirectX/DirectXCommon.h"
+#include "../../Engine/Base/WinApp/WinApp.h"
+#include "../../Engine/Graphics2D/Sprite/SpriteCommon.h"
+#include "../../Engine/Graphics2D/Sprite/Sprite.h"
 
-#include "../engine/3d/obj3d/Object3dCommon.h"
-#include "../engine/3d/obj3d/Object3d.h"
-#include "../game/camera/Camera.h"
-#include "../../game/player/ShootingBloom.h"
+#include "../../Engine/Graphics3D/Object3d/Object3dCommon.h"
+#include "../../Engine/Graphics3D/Object3d/Object3d.h"
+#include "../../Game/Camera/Camera.h"
+#include "../../Game/Player/ShootingBloom.h"
 
-#include "../engine/particle/Particle.h"
+#include "../../Engine/Particle/Particle.h"
 
-#include "../engine/3d/skybox/SkyboxCommon.h"
-#include "../engine/3d/skybox/Skybox.h"
+#include "../../Engine/Graphics3D/Skybox/SkyboxCommon.h"
+#include "../../Engine/Graphics3D/Skybox/Skybox.h"
 
-#include "../engine/base/offscreen/OffscreenRenderer.h"
+#include "../../Engine/Base/Offscreen/OffscreenRenderer.h"
 
-#include "../engine/input/Input.h"
+#include "../../Engine/Input/Input.h"
 
-#include "../result/ResultScene.h"
+#include "../Result/ResultScene.h"
 
 #ifdef USE_IMGUI
 #include "../externals/imgui/imgui.h"
@@ -46,7 +47,7 @@ namespace {
     const float kBossImpactLifetime = 0.45f;
     const float kBossWarningLifetime = 0.04f;
     const float kBossLandingShakePower = 0.45f;
-    const int kBossLandingShakeFrames = 18;
+    const std::int32_t kBossLandingShakeFrames = 18;
     const float kAmmoHoverStep = 0.05f;
     const float kAmmoHoverAmplitude = 0.055f;
 
@@ -62,10 +63,9 @@ namespace {
 
 // ワールド座標を画面のUVに変換し、画面内に映っているかを返す。
 bool GamePlayScene::TryConvertWorldToScreenUV(
-    const CG2Engine::Vector3& worldPosition,
-    const CG2Engine::Matrix4x4& viewProjectionMatrix,
-    CG2Engine::Vector2& outUV)
-{
+    const cg2Engine::Vector3& worldPosition,
+    const cg2Engine::Matrix4x4& viewProjectionMatrix,
+    cg2Engine::Vector2& outUV) {
     // ワールド座標をクリップ座標へ変換する
     const float clipX =
         worldPosition.x * viewProjectionMatrix.m[0][0] +
@@ -104,11 +104,11 @@ public:
     virtual ~FlowState() = default;
     virtual void Update(GamePlayScene& owner) const = 0;
     virtual void OnActivated(GamePlayScene& owner) const {
-        owner.ChangeFlow(owner.briefingBeforeMission_ ? Flow::Briefing : Flow::Intro);
+        owner.ChangeFlow(owner.briefingBeforeMission_ ? Flow::kBriefing : Flow::kIntro);
     }
-    virtual void OnDemoResult(GamePlayScene& owner) const { owner.ChangeFlow(Flow::DemoResult); }
+    virtual void OnDemoResult(GamePlayScene& owner) const { owner.ChangeFlow(Flow::kDemoResult); }
     virtual void OnPlayerDied(GamePlayScene& owner, bool updateImmediately) const {
-        owner.ChangeFlow(owner.tutorialMode_ ? Flow::TutorialDeath : Flow::Death);
+        owner.ChangeFlow(owner.tutorialMode_ ? Flow::kTutorialDeath : Flow::kDeath);
         if (updateImmediately) { owner.flowState_->Update(owner); }
     }
     // 外部のダメージ通知でも、次のフレームの最初に死亡状態へ移す。
@@ -127,9 +127,9 @@ public:
     void Update(GamePlayScene& owner) const override {
         if (UpdateDeathIfNeeded(owner)) { return; }
         owner.playerDeadFrames_ = 0;
-        if (!owner.IsDemo() && owner.UpdatePauseMenu(CG2Engine::FrameTiming::kSecondsPerFrame)) {
+        if (!owner.IsDemo() && owner.UpdatePauseMenu(cg2Engine::frameTiming::kSecondsPerFrame)) {
             owner.resumeFlow_ = this;
-            owner.ChangeFlow(Flow::Paused);
+            owner.ChangeFlow(Flow::kPaused);
             FreezeGeneratorClock(owner);
             return;
         }
@@ -149,7 +149,7 @@ public:
         if (owner.UpdateControlsBriefing(true)) {
             owner.briefingBeforeMission_ = false;
             owner.player_->SuppressFireUntilRelease();
-            owner.ChangeFlow(Flow::Intro);
+            owner.ChangeFlow(Flow::kIntro);
         }
         FreezeGeneratorClock(owner);
     }
@@ -162,12 +162,12 @@ public:
         owner.UpdateMissionStart();
         FreezeGeneratorClock(owner);
         if (!owner.missionStartActive_) {
-            owner.ChangeFlow(Flow::Playing);
+            owner.ChangeFlow(Flow::kPlaying);
             // 開始演出が終わったフレームから通常更新へ進む。
             owner.UpdatePlaying();
-            if (owner.flowState_ != &GetFlowState(Flow::Playing)) { return; }
+            if (owner.flowState_ != &GetFlowState(Flow::kPlaying)) { return; }
             if (owner.player_ && owner.player_->IsDead()) { OnPlayerDied(owner, false); }
-            else if (owner.completedRun_) { owner.ChangeFlow(Flow::BossDefeat); }
+            else if (owner.completedRun_) { owner.ChangeFlow(Flow::kBossDefeat); }
         }
     }
 };
@@ -179,14 +179,14 @@ public:
         // 更新中に別の状態へ移った場合は、その遷移を上書きしない。
         if (owner.flowState_ != this) { return; }
         if (owner.player_ && owner.player_->IsDead()) { OnPlayerDied(owner, false); }
-        else if (owner.completedRun_) { owner.ChangeFlow(Flow::BossDefeat); }
+        else if (owner.completedRun_) { owner.ChangeFlow(Flow::kBossDefeat); }
     }
 };
 
 class GamePlayScene::PausedFlow final : public GamePlayScene::FlowState {
 public:
     void Update(GamePlayScene& owner) const override {
-        if (owner.UpdatePauseMenu(CG2Engine::FrameTiming::kSecondsPerFrame)) { FreezeGeneratorClock(owner); return; }
+        if (owner.UpdatePauseMenu(cg2Engine::frameTiming::kSecondsPerFrame)) { FreezeGeneratorClock(owner); return; }
         owner.flowState_ = owner.resumeFlow_;
         owner.resumeFlow_->Continue(owner);
     }
@@ -201,7 +201,7 @@ class GamePlayScene::TutorialDeathFlow final : public GamePlayScene::FlowState {
 public:
     void Update(GamePlayScene& owner) const override {
         owner.UpdateTutorialDeath();
-        if (!owner.player_->IsDead()) { owner.ChangeFlow(Flow::Playing); }
+        if (!owner.player_->IsDead()) { owner.ChangeFlow(Flow::kPlaying); }
     }
 };
 
@@ -212,7 +212,7 @@ public:
         if (std::all_of(owner.bosses_.begin(), owner.bosses_.end(),
             [](const auto& boss) { return boss->IsReadyToRemove(); })) {
             // ボスの破片が消えたら、この状態がクリア演出へ進める。
-            owner.ChangeFlow(Flow::Clear);
+            owner.ChangeFlow(Flow::kClear);
             owner.flowState_->Update(owner);
         }
     }
@@ -233,26 +233,25 @@ public:
 
 const GamePlayScene::FlowState& GamePlayScene::GetFlowState(Flow flow) {
     // 状態の対応表は遷移時にだけ使い、毎フレームの選択分岐には使わない。
-    static const BriefingFlow briefing;
-    static const IntroFlow intro;
-    static const PlayingFlow playing;
-    static const PausedFlow paused;
-    static const DeathFlow death;
-    static const TutorialDeathFlow tutorialDeath;
-    static const BossDefeatFlow bossDefeat;
-    static const ClearFlow clear;
-    static const DemoResultFlow demoResult;
+    static const BriefingFlow sBriefing;
+    static const IntroFlow sIntro;
+    static const PlayingFlow sPlaying;
+    static const PausedFlow sPaused;
+    static const DeathFlow sDeath;
+    static const TutorialDeathFlow sTutorialDeath;
+    static const BossDefeatFlow sBossDefeat;
+    static const ClearFlow sClear;
+    static const DemoResultFlow sDemoResult;
     const std::array<const FlowState*, 9> states{
-        &briefing, &intro, &playing, &paused, &death, &tutorialDeath, &bossDefeat, &clear, &demoResult };
+        &sBriefing, &sIntro, &sPlaying, &sPaused, &sDeath, &sTutorialDeath, &sBossDefeat, &sClear, &sDemoResult };
     return *states.at(static_cast<size_t>(flow));
 }
 
-GamePlayScene::GamePlayScene() : flowState_(&GetFlowState(Flow::Playing)),
-    fragmentPool_(std::make_shared<CG2Engine::ObjectPool<CG2Engine::Object3d>>(kFragmentPoolCapacity)) {}
-void GamePlayScene::ChangeFlow(Flow flow)
-{
+GamePlayScene::GamePlayScene() : flowState_(&GetFlowState(Flow::kPlaying)),
+    fragmentPool_(std::make_shared<cg2Engine::ObjectPool<cg2Engine::Object3d>>(kFragmentPoolCapacity)) {}
+void GamePlayScene::ChangeFlow(Flow flow) {
     // ポーズや死亡演出などに入ったら、手持ちと着地点を片付ける。
-    if (flow != Flow::Playing && player_) {
+    if (flow != Flow::kPlaying && player_) {
         player_->CancelGrenadeAim();
     }
     flowState_ = &GetFlowState(flow);
@@ -266,13 +265,12 @@ void GamePlayScene::Update() {
     flowState_->Update(*this);
 }
 
-void GamePlayScene::UpdatePlaying()
-{
-    const float dt = CG2Engine::FrameTiming::kSecondsPerFrame; // 通常プレイ中の更新間隔。
+void GamePlayScene::UpdatePlaying() {
+    const float dt = cg2Engine::frameTiming::kSecondsPerFrame; // 通常プレイ中の更新間隔。
 #ifdef USE_IMGUI
     // F7で通常の被弾を確認できる。無敵時間中はダメージも演出も再発生しない。
     if (!IsDemo() && GetContext().input && GetContext().input->TriggerKey(DIK_F7) && player_) {
-        CG2Engine::Vector3 attackerPosition = player_->GetWorldPosition();
+        cg2Engine::Vector3 attackerPosition = player_->GetWorldPosition();
         attackerPosition.x += 2.0f;
         ApplyPlayerDamage(attackerPosition);
     }
@@ -373,7 +371,7 @@ void GamePlayScene::UpdatePlaying()
     }
 
     // 説明・開始演出・ポーズ・デバッグカメラを抜けた通常更新で実時間を加算する。
-    if (player_ && !tutorialMode_ && demoMode_ != DemoMode::GameOver && !completedRun_) {
+    if (player_ && !tutorialMode_ && demoMode_ != DemoMode::kGameOver && !completedRun_) {
         runStats_.clearSeconds += generatorDeltaSeconds;
         if (!bosses_.empty()) { runStats_.bossSeconds += generatorDeltaSeconds; }
     }
@@ -396,8 +394,8 @@ void GamePlayScene::UpdatePlaying()
         }
         player_->SetBulletAimTargets(aimBoxes, aimSpheres);
         // 展示中は、モードに合わせた自動操作だけでプレイヤーを動かす。
-        if (demoMode_ == DemoMode::Clear) { UpdateClearDemoPlayer(); }
-        else if (demoMode_ == DemoMode::GameOver) { player_->UpdateDemo(GetContext().camera, UpdateDemoMovement()); }
+        if (demoMode_ == DemoMode::kClear) { UpdateClearDemoPlayer(); }
+        else if (demoMode_ == DemoMode::kGameOver) { player_->UpdateDemo(GetContext().camera, UpdateDemoMovement()); }
         else { player_->Update(GetContext().camera); }
 
         // Player更新中に発生したグレネード爆発を敵へ反映する
@@ -437,7 +435,7 @@ void GamePlayScene::UpdatePlaying()
 
     // 発砲したら銃声をゲーム内の「音」として発生させ、範囲内の敵へ伝える
     if (player_ && player_->HasFiredThisFrame()) {
-        const CG2Engine::Vector3 soundPosition = player_->GetWorldPosition();
+        const cg2Engine::Vector3 soundPosition = player_->GetWorldPosition();
         const float soundRange = player_->GetGunshotSoundRange();
 
         for (const auto& enemy : enemies_) {
@@ -446,7 +444,7 @@ void GamePlayScene::UpdatePlaying()
             }
 
             // XZ平面の距離で音が届くかを判定する
-            const CG2Engine::Vector3 enemyPosition = enemy->GetWorldPosition();
+            const cg2Engine::Vector3 enemyPosition = enemy->GetWorldPosition();
             const float deltaX = enemyPosition.x - soundPosition.x;
             const float deltaZ = enemyPosition.z - soundPosition.z;
             if (deltaX * deltaX + deltaZ * deltaZ <=
@@ -493,11 +491,11 @@ void GamePlayScene::UpdatePlaying()
         if (auto* renderer = GetContext().offscreenRenderer) {
             renderer->ResetDamageFeedback();
             renderer->SetVignetteIntensity(0.0f);
-            renderer->SetPostEffectEnabled(CG2Engine::PostEffectType::Vignette, false);
+            renderer->SetPostEffectEnabled(cg2Engine::PostEffectType::kVignette, false);
             renderer->StopShockwave();
-            renderer->SetPostEffectEnabled(CG2Engine::PostEffectType::RandomNoise, false);
-            if (renderer->GetPostEffectType() == CG2Engine::PostEffectType::RandomNoise) {
-                renderer->SetPostEffectType(CG2Engine::PostEffectType::Copy);
+            renderer->SetPostEffectEnabled(cg2Engine::PostEffectType::kRandomNoise, false);
+            if (renderer->GetPostEffectType() == cg2Engine::PostEffectType::kRandomNoise) {
+                renderer->SetPostEffectType(cg2Engine::PostEffectType::kCopy);
             }
         }
         // 撃破時点で入力を止め、次のフレームからカメラと撃破演出だけを進める。
@@ -520,32 +518,31 @@ void GamePlayScene::UpdatePlaying()
 }
 
 // 全ボスの行動と攻撃演出を更新し、死亡演出が終わったボスを片付ける。
-void GamePlayScene::UpdateBosses()
-{
+void GamePlayScene::UpdateBosses() {
     for (auto& boss : bosses_) {
         // 巨大ゾンビが生存中のプレイヤーを追跡して攻撃する
         boss->SetBloodParticleSystem(bloodParticleSystem_.get());
-        boss->Update(player_ ? player_->GetWorldPosition() : CG2Engine::Vector3{},
+        boss->Update(player_ ? player_->GetWorldPosition() : cg2Engine::Vector3{},
             player_ && !player_->IsDead());
         if (boss->IsDeathBurstFrame()) { EmitBossDeathBurst(*boss); }
 
         // 溜め中は赤い予告円、着地時は外へ広がる土煙色の衝撃を出す
         if (particleSystem_ && (boss->IsWindingUp() || boss->IsImpactFrame())) {
-            constexpr int kCirclePoints = 40;
+            constexpr std::int32_t kCirclePoints = 40;
             constexpr float kTwoPi = 6.2831853f;
             const bool impact = boss->IsImpactFrame();
-            const CG2Engine::Vector3& center = boss->GetAttackCenter();
-            for (int i = 0; i < kCirclePoints; ++i) {
+            const cg2Engine::Vector3& center = boss->GetAttackCenter();
+            for (std::int32_t i = 0; i < kCirclePoints; ++i) {
                 const float angle = kTwoPi * static_cast<float>(i) / static_cast<float>(kCirclePoints);
                 const float x = std::cos(angle);
                 const float z = std::sin(angle);
-                const CG2Engine::Vector3 position{
+                const cg2Engine::Vector3 position{
                     center.x + x * boss->GetAttackRadius(), center.y,
                     center.z + z * boss->GetAttackRadius()
                 };
-                const CG2Engine::Vector3 velocity = impact ? CG2Engine::Vector3{ x * kBossImpactScatterSpeed, kBossImpactRiseSpeed, z * kBossImpactScatterSpeed } : CG2Engine::Vector3{};
-                const CG2Engine::Vector4 color = impact ? CG2Engine::Vector4{ 1.0f, 0.65f, 0.25f, 0.9f }
-                    : CG2Engine::Vector4{ 1.0f, 0.08f, 0.03f, 0.8f };
+                const cg2Engine::Vector3 velocity = impact ? cg2Engine::Vector3{ x * kBossImpactScatterSpeed, kBossImpactRiseSpeed, z * kBossImpactScatterSpeed } : cg2Engine::Vector3{};
+                const cg2Engine::Vector4 color = impact ? cg2Engine::Vector4{ 1.0f, 0.65f, 0.25f, 0.9f }
+                    : cg2Engine::Vector4{ 1.0f, 0.08f, 0.03f, 0.8f };
                 const float size = impact ? kBossImpactParticleSize : kBossWarningParticleSize;
                 particleSystem_->Emit(position, { size, size, size }, velocity, color,
                     impact ? kBossImpactLifetime : kBossWarningLifetime);
@@ -562,8 +559,7 @@ void GamePlayScene::UpdateBosses()
 }
 
 // プレイヤーと生存中の敵の位置、銃声が届く範囲をミニマップに反映する。
-void GamePlayScene::UpdateMinimap()
-{
+void GamePlayScene::UpdateMinimap() {
     // ミニマップへ渡す生存中の敵の位置と視界を集める
     std::vector<MinimapEnemyData> minimapEnemies;
 
@@ -587,8 +583,7 @@ void GamePlayScene::UpdateMinimap()
 }
 
 // プレイヤーのHPや照準状態に合わせて画面の縁と死亡時のぼかしを設定する。
-void GamePlayScene::UpdatePlayerScreenEffects()
-{
+void GamePlayScene::UpdatePlayerScreenEffects() {
     if (player_ && GetContext().offscreenRenderer) {
         // HPが減るほど赤い縁を濃くする。現在の最大HP3では、残り2で半分、残り1で最大。
         const float missingHp = static_cast<float>(player_->GetMaxHp()-player_->GetHp());
@@ -619,25 +614,24 @@ void GamePlayScene::UpdatePlayerScreenEffects()
 
         GetContext().offscreenRenderer->SetVignetteIntensity(aimingVignetteIntensity_);
         GetContext().offscreenRenderer->SetPostEffectEnabled(
-            CG2Engine::PostEffectType::Vignette,
+            cg2Engine::PostEffectType::kVignette,
             aimingVignetteIntensity_ > 0.0f);
 
         if (player_->IsDead()) {
             aimingVignetteIntensity_ = 0.0f;
             GetContext().offscreenRenderer->SetVignetteIntensity(0.0f);
-            GetContext().offscreenRenderer->SetPostEffectEnabled(CG2Engine::PostEffectType::Vignette, false);
+            GetContext().offscreenRenderer->SetPostEffectEnabled(cg2Engine::PostEffectType::kVignette, false);
             // 死亡した瞬間は通常の色を保ち、次の更新から徐々にぼかす。
             GetContext().offscreenRenderer->SetDeathBlur(0.0f);
-            GetContext().offscreenRenderer->SetPostEffectType(CG2Engine::PostEffectType::DeathBlur);
-        } else if (GetContext().offscreenRenderer->GetPostEffectType() != CG2Engine::PostEffectType::Shockwave) {
+            GetContext().offscreenRenderer->SetPostEffectType(cg2Engine::PostEffectType::kDeathBlur);
+        } else if (GetContext().offscreenRenderer->GetPostEffectType() != cg2Engine::PostEffectType::kShockwave) {
             // 衝撃波の再生中はCopyへ戻さず、OffscreenRenderer側の終了処理に任せる
-            GetContext().offscreenRenderer->SetPostEffectType(CG2Engine::PostEffectType::Copy);
+            GetContext().offscreenRenderer->SetPostEffectType(cg2Engine::PostEffectType::kCopy);
         }
     }
 }
 
-void GamePlayScene::DrawShadow()
-{
+void GamePlayScene::DrawShadow() {
     if (demoResult_) { return; }
     // 影の描画では、空・UI・煙・弾の軌跡を含めない。
     if (player_) { player_->Draw(); }
@@ -649,8 +643,7 @@ void GamePlayScene::DrawShadow()
     for (auto& wall : wallObjects_) { wall->Draw(); }
 }
 
-void GamePlayScene::DrawGrenadePreview()
-{
+void GamePlayScene::DrawGrenadePreview() {
     // グレネードを手に持っている間だけ、着地円と予測線を表示する。
     if (IsDemo() || !player_ || player_->IsDead() || !player_->IsGrenadeEquipped() ||
         !grenadeLandingMarker_) { return; }
@@ -658,7 +651,7 @@ void GamePlayScene::DrawGrenadePreview()
     if (!landing) { return; }
 
     // 発電機の範囲と重なる場合も、少し上に着地マーカーを置く。
-    CG2Engine::Vector3 markerPosition = *landing;
+    cg2Engine::Vector3 markerPosition = *landing;
     markerPosition.y += 0.08f;
     grenadeLandingMarker_->SetTranslate(markerPosition);
     grenadeLandingMarker_->UpdateTransform();
@@ -669,19 +662,18 @@ void GamePlayScene::DrawGrenadePreview()
     if (!camera || !line3dCommon_ || trajectory.size() < 2) { return; }
 
     // 空中の予測座標を赤い線でつなぎ、最後に床の円まで線を下ろす。
-    constexpr CG2Engine::Vector4 kTrajectoryColor{ 1.0f, 0.11f, 0.07f, 1.0f };
+    constexpr cg2Engine::Vector4 kTrajectoryColor{ 1.0f, 0.11f, 0.07f, 1.0f };
     grenadeTrajectoryLines_.Reset();
     for (size_t i = 1; i < trajectory.size(); ++i) {
         grenadeTrajectoryLines_.AddLine(trajectory[i - 1], trajectory[i], kTrajectoryColor);
     }
     grenadeTrajectoryLines_.AddLine(trajectory.back(), markerPosition, kTrajectoryColor);
-    grenadeTrajectoryLines_.SetWVP(CG2Engine::MakeIdentity4x4(), camera->GetViewProjectionMatrix());
+    grenadeTrajectoryLines_.SetWVP(cg2Engine::MakeIdentity4x4(), camera->GetViewProjectionMatrix());
     grenadeTrajectoryLines_.Upload();
     grenadeTrajectoryLines_.Draw(true);
 }
 
-void GamePlayScene::Draw()
-{
+void GamePlayScene::Draw() {
     if (demoResult_) { demoResult_->Draw(); return; }
     assert(GetContext().dxCommon);
     assert(GetContext().spriteCommon);
@@ -800,8 +792,7 @@ void GamePlayScene::Draw()
     DrawIntroTransition();
 }
 
-void GamePlayScene::UpdateWorldRenderOnly()
-{
+void GamePlayScene::UpdateWorldRenderOnly() {
     // 演出中にカメラが動いても、停止中のキャラクターと背景の行列は更新する。
     player_->UpdateRenderOnly();
     for (auto& enemy : enemies_) { enemy->UpdateRenderOnly(); }
@@ -813,8 +804,7 @@ void GamePlayScene::UpdateWorldRenderOnly()
     if (skybox_) { skybox_->Update(); }
 }
 
-void GamePlayScene::DrawBloom()
-{
+void GamePlayScene::DrawBloom() {
     if (demoResult_) { return; }
     // 通常の画面が明るくても、発光を指定していない粒子や3Dモデルは対象にしない。
     if (particleSystem_) { particleSystem_->DrawBloom(); }
@@ -822,8 +812,7 @@ void GamePlayScene::DrawBloom()
     if (grenadeSmokeParticleSystem_) { grenadeSmokeParticleSystem_->DrawBloom(); }
 }
 
-void GamePlayScene::Finalize()
-{
+void GamePlayScene::Finalize() {
     // デモ用のリザルトは、共通描画リソースより先に片付ける。
     if (demoResult_) { demoResult_->Finalize(); demoResult_.reset(); }
     demoEnemy_ = nullptr;
@@ -927,10 +916,9 @@ void GamePlayScene::Finalize()
     minimap_.reset();
 }
 
-void GamePlayScene::SpawnAmmoDrop(const CG2Engine::Vector3& groundPosition, size_t styleIndex)
-{
+void GamePlayScene::SpawnAmmoDrop(const cg2Engine::Vector3& groundPosition, size_t styleIndex) {
     if (styleIndex >= kAmmoDropStyles.size()) { return; }
-    auto object = std::make_unique<CG2Engine::Object3d>();
+    auto object = std::make_unique<cg2Engine::Object3d>();
     object->Initialize(GetContext().object3dCommon);
     object->SetModel(kAmmoDropStyles[styleIndex].modelPath);
     object->SetCamera(GetContext().camera);
@@ -939,8 +927,7 @@ void GamePlayScene::SpawnAmmoDrop(const CG2Engine::Vector3& groundPosition, size
     ammoDrops_.push_back({ std::move(object), groundPosition.y, styleIndex });
 }
 
-void GamePlayScene::DamageAmmoCrate(size_t index, int damage)
-{
+void GamePlayScene::DamageAmmoCrate(size_t index, std::int32_t damage) {
     if (index >= ammoCrates_.size() || damage <= 0) { return; }
     auto& crate = ammoCrates_[index];
     if (crate.hp <= 0) { return; }
@@ -949,7 +936,7 @@ void GamePlayScene::DamageAmmoCrate(size_t index, int damage)
 
     // 配列の番号を変えずに壁判定を消し、壊れた木箱の場所を通れるようにする。
     wallColliders_[crate.wallColliderIndex].hasCollider = false;
-    const CG2Engine::Vector3& center = crate.collider.center;
+    const cg2Engine::Vector3& center = crate.collider.center;
     const float groundY = center.y - crate.collider.halfSize.y;
     // 木箱から出る左右の弾薬を重ならない位置へ置く。
     const float kAmmoDropSideOffset = 0.75f;
@@ -959,15 +946,15 @@ void GamePlayScene::DamageAmmoCrate(size_t index, int damage)
     SpawnAmmoDrop({ center.x + kAmmoDropSideOffset, groundY, center.z }, 2);
     if (particleSystem_) {
         // 木箱の破片を360度に等間隔で散らす。
-        const int kCrateFragmentCount = 16;
+        const std::int32_t kCrateFragmentCount = 16;
         constexpr float kFullTurn = 2.0f * std::numbers::pi_v<float>;
-        const CG2Engine::Vector3 kCrateFragmentScale{ 0.25f, 0.25f, 0.25f };
+        const cg2Engine::Vector3 kCrateFragmentScale{ 0.25f, 0.25f, 0.25f };
         const float kCrateFragmentHorizontalSpeed = 3.0f;
         const float kCrateFragmentUpSpeed = 1.5f;
-        const CG2Engine::Vector4 kCrateFragmentColor{ 0.65f, 0.35f, 0.12f, 0.9f };
+        const cg2Engine::Vector4 kCrateFragmentColor{ 0.65f, 0.35f, 0.12f, 0.9f };
         const float kCrateFragmentLifetime = 0.4f;
 
-        for (int piece = 0; piece < kCrateFragmentCount; ++piece) {
+        for (std::int32_t piece = 0; piece < kCrateFragmentCount; ++piece) {
             const float angle = static_cast<float>(piece) * kFullTurn
                 / static_cast<float>(kCrateFragmentCount);
             particleSystem_->Emit(center, kCrateFragmentScale,
@@ -978,19 +965,18 @@ void GamePlayScene::DamageAmmoCrate(size_t index, int damage)
     }
 }
 
-void GamePlayScene::UpdateAmmoDrops()
-{
+void GamePlayScene::UpdateAmmoDrops() {
     constexpr float kPickupRadius = 1.25f;
     constexpr float kPickupHeight = 1.5f;
     constexpr float kPickupOffsetY = 0.35f;
     constexpr float kHoverHeight = 0.36f;
-    const CG2Engine::Vector3 playerPosition = player_->GetWorldPosition();
+    const cg2Engine::Vector3 playerPosition = player_->GetWorldPosition();
 
     // 天面のイラストが逆さにならないよう、水平のまま軽く上下させる。
     for (auto& drop : ammoDrops_) {
         if (drop.pickupDelay > 0) { --drop.pickupDelay; }
         drop.hoverPhase = std::fmod(drop.hoverPhase + kAmmoHoverStep, 2.0f * std::numbers::pi_v<float>);
-        CG2Engine::Vector3 position = drop.object->GetTranslate();
+        cg2Engine::Vector3 position = drop.object->GetTranslate();
         position.y = drop.groundY + kHoverHeight + kAmmoHoverAmplitude * std::sin(drop.hoverPhase);
         drop.object->SetTranslate(position);
         drop.object->UpdateTransform();
@@ -998,7 +984,7 @@ void GamePlayScene::UpdateAmmoDrops()
     if (!player_->IsDead()) {
         // 見た目の上下動に関係なく、床を基準に回収できる距離を判定する。
         std::erase_if(ammoDrops_, [&](const AmmoDrop& drop) {
-            const CG2Engine::Vector3& position = drop.object->GetTranslate();
+            const cg2Engine::Vector3& position = drop.object->GetTranslate();
             const float dx = position.x - playerPosition.x;
             const float dz = position.z - playerPosition.z;
             const float dy = drop.groundY + kPickupOffsetY - playerPosition.y;
@@ -1017,9 +1003,9 @@ void GamePlayScene::UpdateAmmoDrops()
         if (!enemy->ConsumeDeathDrop()) { continue; }
         // 銃・ナイフ・グレネードの撃破を、ドロップと同じタイミングで1回だけ数える。
         ++runStats_.enemiesDefeated;
-        static std::mt19937 randomEngine{ std::random_device{}() };
-        static std::discrete_distribution<size_t> dropStyle(kAmmoDropWeights.begin(), kAmmoDropWeights.end());
-        const size_t styleIndex = dropStyle(randomEngine);
+        static std::mt19937 sRandomEngine{ std::random_device{}() };
+        static std::discrete_distribution<size_t> sDropStyle(kAmmoDropWeights.begin(), kAmmoDropWeights.end());
+        const size_t styleIndex = sDropStyle(sRandomEngine);
         const SphereCollider collider = enemy->GetCollider();
         const float groundY = collider.center.y - collider.radius;
         SpawnAmmoDrop({ collider.center.x, groundY, collider.center.z }, styleIndex);
@@ -1027,10 +1013,10 @@ void GamePlayScene::UpdateAmmoDrops()
 
     if (particleSystem_) {
         // 弾種ごとの色で光らせる。回収と同時に光も消す。
-        constexpr float kGlowLife = CG2Engine::FrameTiming::kSecondsPerFrame;
+        constexpr float kGlowLife = cg2Engine::frameTiming::kSecondsPerFrame;
         constexpr float kGlowStrength = 0.9f;
         for (const auto& drop : ammoDrops_) {
-            CG2Engine::Vector3 position = drop.object->GetTranslate();
+            cg2Engine::Vector3 position = drop.object->GetTranslate();
             position.y = drop.groundY + kAmmoDropGlowHeight;
             if (!particleSystem_->IsSegmentVisible(position, position)) { continue; }
             const auto& style = kAmmoDropStyles[drop.styleIndex];
@@ -1040,24 +1026,23 @@ void GamePlayScene::UpdateAmmoDrops()
     }
 }
 
-void GamePlayScene::DrawAmmoDropLabel()
-{
+void GamePlayScene::DrawAmmoDropLabel() {
     if (!player_ || !ammoDropLabel_ || !GetContext().camera) { return; }
 
     // ラベルが重ならないよう、回収範囲の手前にある一番近い弾薬だけに出す。
     constexpr float kLabelRange = 4.0f;
-    const CG2Engine::Vector3 playerPosition = player_->GetWorldPosition();
-    const CG2Engine::Matrix4x4& viewProjection = GetContext().camera->GetViewProjectionMatrix();
+    const cg2Engine::Vector3 playerPosition = player_->GetWorldPosition();
+    const cg2Engine::Matrix4x4& viewProjection = GetContext().camera->GetViewProjectionMatrix();
     float nearestDistanceSq = kLabelRange * kLabelRange;
     const AmmoDrop* nearestDrop = nullptr;
-    CG2Engine::Vector2 labelUV{};
+    cg2Engine::Vector2 labelUV{};
     for (const auto& drop : ammoDrops_) {
-        const CG2Engine::Vector3& position = drop.object->GetTranslate();
+        const cg2Engine::Vector3& position = drop.object->GetTranslate();
         const float dx = position.x - playerPosition.x;
         const float dy = position.y - playerPosition.y;
         const float dz = position.z - playerPosition.z;
         const float distanceSq = dx * dx + dy * dy + dz * dz;
-        CG2Engine::Vector2 uv{};
+        cg2Engine::Vector2 uv{};
         if (distanceSq < nearestDistanceSq && TryConvertWorldToScreenUV(position, viewProjection, uv)) {
             nearestDistanceSq = distanceSq;
             nearestDrop = &drop;
@@ -1069,14 +1054,13 @@ void GamePlayScene::DrawAmmoDropLabel()
     // アトラスから弾種に合うラベルを選び、モデルの少し下に表示する。
     const auto& style = kAmmoDropStyles[nearestDrop->styleIndex];
     ammoDropLabel_->SetTextureLeftTop({ kAmmoLabelTextureSize.x * static_cast<float>(nearestDrop->styleIndex), 0.0f });
-    ammoDropLabel_->SetPosition({ labelUV.x * CG2Engine::WinApp::kClientWidth,
-        labelUV.y * CG2Engine::WinApp::kClientHeight + style.labelOffsetY });
+    ammoDropLabel_->SetPosition({ labelUV.x * cg2Engine::WinApp::kClientWidth,
+        labelUV.y * cg2Engine::WinApp::kClientHeight + style.labelOffsetY });
     ammoDropLabel_->Update();
     ammoDropLabel_->Draw();
 }
 
-void GamePlayScene::DrawImGui()
-{
+void GamePlayScene::DrawImGui() {
 #ifdef USE_IMGUI
     // ポーズ中にデバッグUIからカメラやゲームの状態を変更しない。
     if (IsPaused()) { return; }
@@ -1085,7 +1069,7 @@ void GamePlayScene::DrawImGui()
     }
 
     // ImGuiではコピーを編集し、変更があった時だけセッターでカメラへ反映する
-    CG2Engine::Transform cameraTransform = GetContext().camera->GetTransform();
+    cg2Engine::Transform cameraTransform = GetContext().camera->GetTransform();
 
     ImGui::Begin("Camera");
     if (ImGui::DragFloat3("Translate", &cameraTransform.translate.x, 0.1f)) {
@@ -1116,12 +1100,12 @@ void GamePlayScene::DrawImGui()
         bool isWhiteWaveEnabled = GetContext().offscreenRenderer->IsShockwaveWhiteWaveEnabled();
 
         ImGui::Begin("Bullet Shockwave");
-        if (ImGui::DragFloat("Duration", &shockwaveDuration, CG2Engine::OffscreenRenderer::kShockwaveEditorStep,
-            CG2Engine::OffscreenRenderer::kShockwaveEditorMinDuration, CG2Engine::OffscreenRenderer::kShockwaveEditorMaxDuration)) {
+        if (ImGui::DragFloat("Duration", &shockwaveDuration, cg2Engine::OffscreenRenderer::kShockwaveEditorStep,
+            cg2Engine::OffscreenRenderer::kShockwaveEditorMinDuration, cg2Engine::OffscreenRenderer::kShockwaveEditorMaxDuration)) {
             GetContext().offscreenRenderer->SetShockwaveDuration(shockwaveDuration);
         }
-        if (ImGui::DragFloat("Size", &shockwaveSize, CG2Engine::OffscreenRenderer::kShockwaveEditorStep,
-            CG2Engine::OffscreenRenderer::kShockwaveEditorMinRadius, CG2Engine::OffscreenRenderer::kShockwaveEditorMaxRadius)) {
+        if (ImGui::DragFloat("Size", &shockwaveSize, cg2Engine::OffscreenRenderer::kShockwaveEditorStep,
+            cg2Engine::OffscreenRenderer::kShockwaveEditorMinRadius, cg2Engine::OffscreenRenderer::kShockwaveEditorMaxRadius)) {
             GetContext().offscreenRenderer->SetShockwaveMaxRadius(shockwaveSize);
         }
         if (ImGui::Checkbox("White Wave", &isWhiteWaveEnabled)) {

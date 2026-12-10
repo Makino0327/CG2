@@ -6,11 +6,11 @@
 #include <wrl.h>
 #include <d3d12.h>
 
-#include "../math/Math.h"
-#include "../3d/model/ModelStructs.h"
+#include "../Math/Math.h"
+#include "../Graphics3D/Model/ModelStructs.h"
 #include "Skeleton.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 class DirectXCommon;
 class SrvManager;
@@ -94,4 +94,4 @@ SkinCluster CreateSkinCluster(
 // Skeleton の現在姿勢から MatrixPalette を更新する
 void UpdateSkinCluster(SkinCluster& skinCluster, const Skeleton& skeleton);
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

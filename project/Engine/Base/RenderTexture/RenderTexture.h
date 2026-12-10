@@ -1,9 +1,9 @@
 #pragma once
 #include "../DirectX/DirectXCommon.h"
-#include "../srv/SrvManager.h"
-#include "../../math/Math.h"
+#include "../Srv/SrvManager.h"
+#include "../../Math/Math.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 class RenderTexture {
 public:
@@ -40,4 +40,4 @@ private:
     Vector4 clearColor_{};
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

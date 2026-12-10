@@ -2,21 +2,19 @@
 #include <d3d12.h>
 #include <wrl.h>
 #include <vector>
-#include "../../math/Math.h"
-#include "../../2d/sprite/Sprite.h"
-#include "../../2d/texture/TextureManager.h"
-#include "../../../game/camera/Camera.h"
+#include "../../Math/Math.h"
+#include "../../Graphics2D/Sprite/Sprite.h"
+#include "../../Graphics2D/Texture/TextureManager.h"
+#include "../../../Game/Camera/Camera.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 class SkyboxCommon;
 
-class Skybox
-{
+class Skybox {
 public:
 	// 頂点データ構造体
-    struct SkyboxVertexData
-    {
+    struct SkyboxVertexData {
         Vector4 position;
     };
 	// 初期化
@@ -75,4 +73,4 @@ private:
     };
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

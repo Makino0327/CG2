@@ -5,19 +5,18 @@
 #include <array>
 #include <string>
 #include <vector>
-#include "../winapp/WinApp.h"
+#include "../WinApp/WinApp.h"
 #include <dxcapi.h>
 #include <chrono>
 
-#include "../../math/Math.h"
+#include "../../Math/Math.h"
 
 #include "../../../externals/DirectXTex/DirectXTex.h"
 #include "../../../externals/DirectXTex/d3dx12.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class DirectXCommon
-{
+class DirectXCommon {
 public:
     /// CPU ディスクリプタハンドルを取得
     static D3D12_CPU_DESCRIPTOR_HANDLE GetCPUDescriptorHandle(
@@ -58,7 +57,7 @@ public:
     void PreDraw();
     void PostDraw();
 
-    ID3D12Device* GetDevice() const { return device.Get(); }
+    ID3D12Device* GetDevice() const { return device_.Get(); }
     ID3D12GraphicsCommandList* GetCommandList() const { return commandList_.Get(); }
     // ImGui の DirectX12 backend がテクスチャアップロードに使うコマンドキューを渡す
     ID3D12CommandQueue* GetCommandQueue() const { return commandQueue_.Get(); }
@@ -136,8 +135,8 @@ private:
     void InitializeFixFPS();
     void UpdateFixFPS();
 
-    Microsoft::WRL::ComPtr<ID3D12Device> device;
-    Microsoft::WRL::ComPtr<IDXGIFactory7> dxgiFactory;
+    Microsoft::WRL::ComPtr<ID3D12Device> device_;
+    Microsoft::WRL::ComPtr<IDXGIFactory7> dxgiFactory_;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> commandQueue_;
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> commandAllocator_;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> commandList_;
@@ -158,7 +157,7 @@ private:
     Microsoft::WRL::ComPtr<IDxcCompiler3> dxcCompiler_;
     Microsoft::WRL::ComPtr<IDxcIncludeHandler> dxcIncludeHandler_;
 
-    WinApp* winApp = nullptr;
+    WinApp* winApp_ = nullptr;
 
     UINT descriptorSizeRTV_ = 0;
     UINT descriptorSizeSRV_ = 0;
@@ -168,4 +167,4 @@ private:
     std::chrono::steady_clock::time_point reference_;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

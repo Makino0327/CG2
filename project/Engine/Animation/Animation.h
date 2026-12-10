@@ -4,9 +4,9 @@
 #include <string>
 #include <vector>
 
-#include "../math/Math.h"
+#include "../Math/Math.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 template <typename TValue>
 struct Keyframe {
@@ -38,4 +38,4 @@ std::vector<std::string> GetAnimationNames(const std::string& directoryPath, con
 Vector3 CalculateValue(const std::vector<KeyframeVector3>& keyframes, float time);
 Quaternion CalculateValue(const std::vector<KeyframeQuaternion>& keyframes, float time);
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

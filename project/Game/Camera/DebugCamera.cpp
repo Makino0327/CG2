@@ -1,17 +1,16 @@
 #include "DebugCamera.h"
 #include "Camera.h"
-#include "../../engine/input/Input.h"
-#include "../../engine/base/offscreen/OffscreenRenderer.h"
+#include "../../Engine/Input/Input.h"
+#include "../../Engine/Base/Offscreen/OffscreenRenderer.h"
 #include <cmath>
 
-void DebugCamera::Update(CG2Engine::Camera* camera, CG2Engine::Input* input, CG2Engine::OffscreenRenderer* offscreenRenderer, bool isDebugMode)
-{
+void DebugCamera::Update(cg2Engine::Camera* camera, cg2Engine::Input* input, cg2Engine::OffscreenRenderer* offscreenRenderer, bool isDebugMode) {
     if (!camera || !input || !offscreenRenderer) {
         return;
     }
 
     // カメラの中身を直接書き換えず、コピーを編集してからセッターで反映する
-    CG2Engine::Transform transform = camera->GetTransform();
+    cg2Engine::Transform transform = camera->GetTransform();
 
     // デバッグ開始時のカメラ姿勢を保存する
     if (isDebugMode && !wasDebugMode_) {
@@ -46,7 +45,7 @@ void DebugCamera::Update(CG2Engine::Camera* camera, CG2Engine::Input* input, CG2
     // 右ドラッグ中だけマウス移動量で回転する
     if (canRotateCamera) {
         // Input 側で更新したこのフレームのマウス移動量を使う
-        CG2Engine::Vector2 mouseDelta = input->GetMouseDelta();
+        cg2Engine::Vector2 mouseDelta = input->GetMouseDelta();
 
         // 左右移動で Yaw を回す
         transform.rotate.y += mouseDelta.x * rotateSpeed_;
@@ -66,20 +65,20 @@ void DebugCamera::Update(CG2Engine::Camera* camera, CG2Engine::Input* input, CG2
     float yaw = transform.rotate.y;
 
     // 視線方向ベースの前方ベクトルを作る
-    CG2Engine::Vector3 forward = {
+    cg2Engine::Vector3 forward = {
         std::sin(yaw) * std::cos(pitch),
         -std::sin(pitch),
         std::cos(yaw) * std::cos(pitch)
     };
-    forward = CG2Engine::Normalize(forward);
+    forward = cg2Engine::Normalize(forward);
 
     // 左右移動は水平面上だけにする
-    CG2Engine::Vector3 right = {
+    cg2Engine::Vector3 right = {
         std::cos(yaw),
         0.0f,
         -std::sin(yaw)
     };
-    right = CG2Engine::Normalize(right);
+    right = cg2Engine::Normalize(right);
 
     // Game View 上にマウスがある時だけ移動入力を受け付ける
     if (canMoveCamera) {

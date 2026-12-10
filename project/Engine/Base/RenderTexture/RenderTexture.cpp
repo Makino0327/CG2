@@ -1,6 +1,6 @@
 #include "RenderTexture.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 void RenderTexture::Initialize(
     DirectXCommon* dxCommon,
@@ -8,8 +8,7 @@ void RenderTexture::Initialize(
     uint32_t width,
     uint32_t height,
     DXGI_FORMAT format,
-    const Vector4& clearColor)
-{
+    const Vector4& clearColor) {
     dxCommon_ = dxCommon;
     srvManager_ = srvManager;
     format_ = format;
@@ -45,21 +44,18 @@ void RenderTexture::Initialize(
         format_);
 }
 
-D3D12_CPU_DESCRIPTOR_HANDLE RenderTexture::GetSRVCPUHandle() const
-{
+D3D12_CPU_DESCRIPTOR_HANDLE RenderTexture::GetSRVCPUHandle() const {
     return srvManager_->GetCPUDescriptorHandle(srvIndex_);
 }
 
-D3D12_GPU_DESCRIPTOR_HANDLE RenderTexture::GetSRVGPUHandle() const
-{
+D3D12_GPU_DESCRIPTOR_HANDLE RenderTexture::GetSRVGPUHandle() const {
     return srvManager_->GetGPUDescriptorHandle(srvIndex_);
 }
 
 void RenderTexture::PreDraw(
     ID3D12GraphicsCommandList* commandList,
     D3D12_CPU_DESCRIPTOR_HANDLE dsvHandle,
-    ID3D12DescriptorHeap* srvDescriptorHeap) const
-{
+    ID3D12DescriptorHeap* srvDescriptorHeap) const {
     assert(commandList);
 
     D3D12_VIEWPORT viewport{};
@@ -99,4 +95,4 @@ void RenderTexture::PreDraw(
     commandList->RSSetScissorRects(1, &scissorRect);
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

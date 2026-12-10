@@ -1,24 +1,25 @@
-#include "../../project/engine/utils/ObjectPool.h"
+#include <cstdint>
+#include "../../project/Engine/Utils/ObjectPool.h"
 #include <iostream>
 #include <stdexcept>
 #include <type_traits>
 
 // 描画を使わず、実際に生成・破棄された個数から再利用の有無を確認する。
 struct TrackedObject {
-    inline static int created = 0;
-    inline static int destroyed = 0;
-    int value = 0;
-    TrackedObject() { ++created; }
-    ~TrackedObject() { ++destroyed; }
+    inline static std::int32_t sCreated = 0;
+    inline static std::int32_t sDestroyed = 0;
+    std::int32_t value = 0;
+    TrackedObject() { ++sCreated; }
+    ~TrackedObject() { ++sDestroyed; }
 };
 
-static_assert(!std::is_copy_constructible_v<CG2Engine::ObjectPool<TrackedObject>>);
-static_assert(std::is_nothrow_move_constructible_v<CG2Engine::ObjectPool<TrackedObject>>);
-static_assert(!std::is_copy_constructible_v<CG2Engine::ObjectPool<TrackedObject>::Handle>);
+static_assert(!std::is_copy_constructible_v<cg2Engine::ObjectPool<TrackedObject>>);
+static_assert(std::is_nothrow_move_constructible_v<cg2Engine::ObjectPool<TrackedObject>>);
+static_assert(!std::is_copy_constructible_v<cg2Engine::ObjectPool<TrackedObject>::Handle>);
 
 static void CheckReuseAndCapacity() {
-    CG2Engine::ObjectPool<TrackedObject> pool(2);
-    int preparations = 0;
+    cg2Engine::ObjectPool<TrackedObject> pool(2);
+    std::int32_t preparations = 0;
     pool.Prewarm(1, [&](TrackedObject& object) { object.value = 7; ++preparations; });
     auto first = pool.Acquire();
     auto second = pool.Acquire([&](TrackedObject& object) { object.value = 9; ++preparations; });
@@ -26,26 +27,26 @@ static void CheckReuseAndCapacity() {
     assert(pool.GetCreatedCount() == 2 && pool.GetActiveCount() == 2 && pool.GetAvailableCount() == 0);
     assert(!pool.Acquire() && !pool.Reset());
     TrackedObject* address = first.get();
-    const int destroyed = TrackedObject::destroyed;
+    const std::int32_t destroyed = TrackedObject::sDestroyed;
     first.reset();
-    assert(TrackedObject::destroyed == destroyed && pool.GetIdleCount() == 1);
+    assert(TrackedObject::sDestroyed == destroyed && pool.GetIdleCount() == 1);
     auto reused = pool.Acquire([&](TrackedObject&) { ++preparations; });
     assert(reused.get() == address && preparations == 2);
     assert(second->value == 9); // 使用中の別オブジェクトを上書きしていない。
     reused.reset();
     second.reset();
     assert(pool.Reset() && pool.GetCreatedCount() == 0 && pool.GetActiveCount() == 0);
-    assert(TrackedObject::destroyed == destroyed + 2);
+    assert(TrackedObject::sDestroyed == destroyed + 2);
 }
 
 static void CheckRepeatedBursts() {
-    CG2Engine::ObjectPool<TrackedObject> pool(32);
+    cg2Engine::ObjectPool<TrackedObject> pool(32);
     pool.Prewarm(32);
-    const int created = TrackedObject::created;
-    std::vector<CG2Engine::ObjectPool<TrackedObject>::Handle> active;
+    const std::int32_t created = TrackedObject::sCreated;
+    std::vector<cg2Engine::ObjectPool<TrackedObject>::Handle> active;
     active.reserve(32);
-    for (int frame = 0; frame < 1000; ++frame) {
-        for (int index = 0; index < 32; ++index) {
+    for (std::int32_t frame = 0; frame < 1000; ++frame) {
+        for (std::int32_t index = 0; index < 32; ++index) {
             auto object = pool.Acquire();
             assert(object);
             object->value = frame;
@@ -58,29 +59,29 @@ static void CheckRepeatedBursts() {
         active.clear();
         assert(pool.GetActiveCount() == 0 && pool.GetIdleCount() == 32);
     }
-    assert(TrackedObject::created == created);
+    assert(TrackedObject::sCreated == created);
 }
 
 static void CheckOwnershipLifetime() {
-    const int created = TrackedObject::created;
-    const int destroyed = TrackedObject::destroyed;
+    const std::int32_t created = TrackedObject::sCreated;
+    const std::int32_t destroyed = TrackedObject::sDestroyed;
     {
-        CG2Engine::ObjectPool<TrackedObject>::Handle survivor;
+        cg2Engine::ObjectPool<TrackedObject>::Handle survivor;
         {
-            CG2Engine::ObjectPool<TrackedObject> original(1);
+            cg2Engine::ObjectPool<TrackedObject> original(1);
             survivor = original.Acquire();
-            CG2Engine::ObjectPool<TrackedObject> moved(std::move(original));
+            cg2Engine::ObjectPool<TrackedObject> moved(std::move(original));
             assert(moved.GetActiveCount() == 1 && !moved.Acquire());
         }
         // 所有元が先に消えても、使用中のハンドルはオブジェクトを保持する。
-        assert(TrackedObject::created == created + 1 && TrackedObject::destroyed == destroyed);
+        assert(TrackedObject::sCreated == created + 1 && TrackedObject::sDestroyed == destroyed);
         survivor->value = 42;
     }
-    assert(TrackedObject::destroyed == destroyed + 1);
+    assert(TrackedObject::sDestroyed == destroyed + 1);
 }
 
 static void CheckFailedPreparation() {
-    CG2Engine::ObjectPool<TrackedObject> pool(2);
+    cg2Engine::ObjectPool<TrackedObject> pool(2);
     auto active = pool.Acquire();
     bool threw = false;
     try {
@@ -91,7 +92,7 @@ static void CheckFailedPreparation() {
     assert(pool.Acquire());
     active.reset();
     assert(pool.Reset());
-    CG2Engine::ObjectPool<TrackedObject> empty(0);
+    cg2Engine::ObjectPool<TrackedObject> empty(0);
     empty.Prewarm(100);
     assert(!empty.Acquire() && empty.GetCreatedCount() == 0 && empty.Reset());
 }
@@ -101,6 +102,6 @@ int main() {
     CheckRepeatedBursts();
     CheckOwnershipLifetime();
     CheckFailedPreparation();
-    assert(TrackedObject::created == TrackedObject::destroyed);
+    assert(TrackedObject::sCreated == TrackedObject::sDestroyed);
     std::cout << "PASS: pool reuse, 32000 acquisitions without creation, capacity, erase/clear return, ownership and exception safety\n";
 }

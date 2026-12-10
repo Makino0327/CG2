@@ -1,54 +1,47 @@
 #include "ModelManager.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-std::unique_ptr<ModelManager> ModelManager::instance = nullptr;
+std::unique_ptr<ModelManager> ModelManager::sInstance = nullptr;
 
-void ModelManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
-{
-    modelCommon = std::make_unique<ModelCommon>();
-    modelCommon->Initialize(dxCommon, srvManager);
+void ModelManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
+    modelCommon_ = std::make_unique<ModelCommon>();
+    modelCommon_->Initialize(dxCommon, srvManager);
 
 }
 
-ModelManager* ModelManager::GetInstance()
-{
-    if (!instance) {
-        instance = std::make_unique<ModelManager>();
+ModelManager* ModelManager::GetInstance() {
+    if (!sInstance) {
+        sInstance = std::make_unique<ModelManager>();
     }
-    return instance.get();
+    return sInstance.get();
 }
 
-void ModelManager::Finalize()
-{
-    instance.reset();
+void ModelManager::Finalize() {
+    sInstance.reset();
 }
 
-void ModelManager::LoadModel(const std::string& filePath)
-{
+void ModelManager::LoadModel(const std::string& filePath) {
     // 読み込み済みモデルを検索
-    if (models.contains(filePath))
-    {
+    if (models_.contains(filePath)) {
         return;
     }
 
     // モデルの生成とファイル読み込み、初期化
     std::unique_ptr<Model> model = std::make_unique<Model>();
-    model->Initialize(modelCommon.get(), "Resources", filePath);
+    model->Initialize(modelCommon_.get(), "Resources", filePath);
 
     // モデルをmapコンテナに格納する
-    models.insert(std::make_pair(filePath, std::move(model)));
+    models_.insert(std::make_pair(filePath, std::move(model)));
 
 }
 
-Model* ModelManager::FindModel(const std::string& filePath)
-{
+Model* ModelManager::FindModel(const std::string& filePath) {
     //読み込み済みモデルを検索
-    if (models.contains(filePath))
-    {
-        return models.at(filePath).get();
+    if (models_.contains(filePath)) {
+        return models_.at(filePath).get();
     }
     return nullptr;
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

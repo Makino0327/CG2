@@ -1,11 +1,11 @@
 #pragma once
 #include <cmath>
 #include "Object3dBindings.h"
-#include "../../base/DirectX/DirectXCommon.h"
-#include "../../base/srv/SrvManager.h"
-#include "../../math/Math.h"
+#include "../../Base/DirectX/DirectXCommon.h"
+#include "../../Base/Srv/SrvManager.h"
+#include "../../Math/Math.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 // 平行光源から見た深度を保存し、人や壁が光を遮る位置を調べる。
 class ShadowMap {
@@ -79,11 +79,11 @@ public:
         const Vector3 up = Cross(forward, right);
 
         // カメラが少し動いた時に影がちらつかないよう、影の画素幅へ中心をそろえる。
-        constexpr float texelWorldSize = 2.0f * kHalfExtent / kResolution;
+        constexpr float kTexelWorldSize = 2.0f * kHalfExtent / kResolution;
         const float rightDistance = Dot(focus, right);
         const float upDistance = Dot(focus, up);
-        const float rightOffset = std::round(rightDistance / texelWorldSize) * texelWorldSize - rightDistance;
-        const float upOffset = std::round(upDistance / texelWorldSize) * texelWorldSize - upDistance;
+        const float rightOffset = std::round(rightDistance / kTexelWorldSize) * kTexelWorldSize - rightDistance;
+        const float upOffset = std::round(upDistance / kTexelWorldSize) * kTexelWorldSize - upDistance;
         const Vector3 center{
             focus.x + right.x * rightOffset + up.x * upOffset,
             focus.y + right.y * rightOffset + up.y * upOffset,
@@ -129,7 +129,7 @@ public:
     void Bind(ID3D12GraphicsCommandList* list, bool depthPass) const {
         // 影描画中は同じ画像を読み書きしない。通常描画時だけt3へ渡す。
         list->SetGraphicsRootConstantBufferView(8, parameterResource_->GetGPUVirtualAddress());
-        if (!depthPass) { srvManager_->SetGraphicsRootDescriptorTable(Object3dBinding::kShadowMap, srvIndex_); }
+        if (!depthPass) { srvManager_->SetGraphicsRootDescriptorTable(object3dBinding::kShadowMap, srvIndex_); }
     }
 
     Vector3 GetLightDirection() const { return Normalize(lightDirection_); }
@@ -165,4 +165,4 @@ private:
     uint32_t srvIndex_ = 0;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

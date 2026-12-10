@@ -1,34 +1,32 @@
 #include "Input.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void Input::Initialize(WinApp* winApp)
-{
+void Input::Initialize(WinApp* winApp) {
 	// WindowsAPIをセット
 	winApp_ = winApp;
 
 	// DirectInputのインスタンス生成
-	result_ = DirectInput8Create(winApp_->GetHInstance(), DIRECTINPUT_VERSION, IID_IDirectInput8, (void**)&directInput, nullptr);
+	result_ = DirectInput8Create(winApp_->GetHInstance(), DIRECTINPUT_VERSION, IID_IDirectInput8, (void**)&directInput_, nullptr);
 	assert(SUCCEEDED(result_));
 	// キーボードデバイスの生成
-	result_ = directInput->CreateDevice(GUID_SysKeyboard, &keyboard, nullptr);
+	result_ = directInput_->CreateDevice(GUID_SysKeyboard, &keyboard_, nullptr);
 	assert(SUCCEEDED(result_));
 	// 入力データ形式のセット
-	result_ = keyboard->SetDataFormat(&c_dfDIKeyboard);
+	result_ = keyboard_->SetDataFormat(&c_dfDIKeyboard);
 	assert(SUCCEEDED(result_));
 	// 排他制御レベルのセット
-	result_ = keyboard->SetCooperativeLevel(winApp_->GetHwnd(), DISCL_FOREGROUND | DISCL_NONEXCLUSIVE | DISCL_NOWINKEY);
+	result_ = keyboard_->SetCooperativeLevel(winApp_->GetHwnd(), DISCL_FOREGROUND | DISCL_NONEXCLUSIVE | DISCL_NOWINKEY);
 	assert(SUCCEEDED(result_));
 }
 
-void Input::Update()
-{
+void Input::Update() {
 	// 前回のキー入力を保存
-	memcpy(prevKey, key, sizeof(key));
+	memcpy(prevKey_, key_, sizeof(key_));
 	// キーボード情報の取得開始
-	keyboard->Acquire();
+	keyboard_->Acquire();
 	// 全キーの入力情報を取得する
-	keyboard->GetDeviceState(sizeof(key), key);
+	keyboard_->GetDeviceState(sizeof(key_), key_);
 
 	// マウス座標を取得する
 	POINT cursorPos{};
@@ -53,22 +51,20 @@ void Input::Update()
 
 }
 
-bool Input::PushKey(BYTE keyNumber)
-{
+bool Input::PushKey(BYTE keyNumber) {
 	// 指定したキーを押していればtrueを返す
-	if (key[keyNumber]) {
+	if (key_[keyNumber]) {
 		return true;
 	}
 	return false;
 }
 
-bool Input::TriggerKey(BYTE keyNumber)
-{
+bool Input::TriggerKey(BYTE keyNumber) {
 	// 前フレームで押されておらず、今フレームで押されているなら true
-	if (key[keyNumber] && !prevKey[keyNumber]) {
+	if (key_[keyNumber] && !prevKey_[keyNumber]) {
 		return true;
 	}
 	return false;
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

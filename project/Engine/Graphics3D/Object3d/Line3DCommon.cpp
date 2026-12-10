@@ -1,10 +1,9 @@
 #include "Line3DCommon.h"
 #include <cassert>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void Line3DCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
-{
+void Line3DCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
     assert(dxCommon);
     assert(srvManager);
 
@@ -19,8 +18,7 @@ void Line3DCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
     CreateGraphicsPipelineState();
 }
 
-void Line3DCommon::CommonDrawSetting(bool depthTest)
-{
+void Line3DCommon::CommonDrawSetting(bool depthTest) {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     // ルートシグネチャを設定する
@@ -33,8 +31,7 @@ void Line3DCommon::CommonDrawSetting(bool depthTest)
     commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_LINELIST);
 }
 
-void Line3DCommon::CreateRootSignature()
-{
+void Line3DCommon::CreateRootSignature() {
     HRESULT hr;
 
     D3D12_ROOT_PARAMETER rootParameters[1] = {};
@@ -71,8 +68,7 @@ void Line3DCommon::CreateRootSignature()
     assert(SUCCEEDED(hr));
 }
 
-void Line3DCommon::CreateGraphicsPipelineState()
-{
+void Line3DCommon::CreateGraphicsPipelineState() {
     HRESULT hr;
 
     Microsoft::WRL::ComPtr<IDxcBlob> vertexShaderBlob;
@@ -156,4 +152,4 @@ void Line3DCommon::CreateGraphicsPipelineState()
     assert(SUCCEEDED(hr));
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

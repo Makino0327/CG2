@@ -1,9 +1,8 @@
 #include "SpriteCommon.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void SpriteCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
-{
+void SpriteCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
 	// 引数を受け取る
 	dxCommon_ = dxCommon;
     srvManager_ = srvManager;
@@ -12,8 +11,7 @@ void SpriteCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
 	CreateGraphicsPipelineState();
 }
 
-void SpriteCommon::CommonDrawSetting()
-{
+void SpriteCommon::CommonDrawSetting() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     commandList->SetGraphicsRootSignature(rootSignature_.Get());
@@ -198,4 +196,4 @@ void SpriteCommon::CreateGraphicsPipelineState() {
     assert(SUCCEEDED(hr));
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

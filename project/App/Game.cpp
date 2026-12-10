@@ -1,92 +1,92 @@
 #include "Game.h"
-#include "../engine/utils/FrameTiming.h"
-#include "../scene/gameplay/GamePlayScene.h"
-#include "../scene/title/TitleScene.h"
-#include "../scene/gameover/GameOverScene.h"
+#include "../Engine/Utils/FrameTiming.h"
+#include "../Scene/GamePlay/GamePlayScene.h"
+#include "../Scene/Title/TitleScene.h"
+#include "../Scene/GameOver/GameOverScene.h"
 #include <string_view>
 
 #include <memory> // make_unique
 
 namespace {
     // 画面に配置するスプライトやモデルの大きさ・色・姿勢。
-    const CG2Engine::Vector2 kDemoStatusLabelSize{ 256.0f, 48.0f };
+    const cg2Engine::Vector2 kDemoStatusLabelSize{ 256.0f, 48.0f };
 
 }
 
 void Game::Initialize() {
-    CG2Engine::Framework::Initialize();
+    cg2Engine::Framework::Initialize();
 
     // WindowsAPI初期化
-    winApp_ = std::make_unique<CG2Engine::WinApp>();
+    winApp_ = std::make_unique<cg2Engine::WinApp>();
     winApp_->Initialize();
 
     // DirectX初期化
-    dxCommon_ = std::make_unique<CG2Engine::DirectXCommon>();
+    dxCommon_ = std::make_unique<cg2Engine::DirectXCommon>();
     dxCommon_->Initialize(winApp_.get());
 
     // SrvManager 初期化
-    srvManager_ = std::make_unique<CG2Engine::SrvManager>();
+    srvManager_ = std::make_unique<cg2Engine::SrvManager>();
     srvManager_->Initialize(dxCommon_.get());
 
     // ★ ここで先に TextureManager を初期化
-    CG2Engine::TextureManager::GetInstance()->Initialize(dxCommon_.get(), srvManager_.get());
+    cg2Engine::TextureManager::GetInstance()->Initialize(dxCommon_.get(), srvManager_.get());
 
     // SpriteCommon の初期化
-    spriteCommon_ = std::make_unique<CG2Engine::SpriteCommon>();
+    spriteCommon_ = std::make_unique<cg2Engine::SpriteCommon>();
     spriteCommon_->Initialize(dxCommon_.get(), srvManager_.get());
 
     // 日本語を画像で表示し、実行環境のフォントや文字コードに依存させない。
-    demoStatusLight_ = dxCommon_->CreateBufferResource(sizeof(CG2Engine::DirectionalLight));
-    CG2Engine::DirectionalLight* demoLight = nullptr;
+    demoStatusLight_ = dxCommon_->CreateBufferResource(sizeof(cg2Engine::DirectionalLight));
+    cg2Engine::DirectionalLight* demoLight = nullptr;
     demoStatusLight_->Map(0, nullptr, reinterpret_cast<void**>(&demoLight));
     *demoLight = {};
     demoLight->color = { 1, 1, 1, 1 };
     demoLight->direction = { 0, -1, 0 };
     demoLight->intensity = 1.0f;
-    demoStatusLabel_ = std::make_unique<CG2Engine::Sprite>();
+    demoStatusLabel_ = std::make_unique<cg2Engine::Sprite>();
     demoStatusLabel_->Initialize(spriteCommon_.get(), demoStatusLight_.Get(), "Resources/hud/demo_status.png");
-    demoStatusLabel_->SetPosition({ static_cast<float>(CG2Engine::WinApp::kClientWidth) - 276.0f, 20.0f });
+    demoStatusLabel_->SetPosition({ static_cast<float>(cg2Engine::WinApp::kClientWidth) - 276.0f, 20.0f });
     demoStatusLabel_->SetSize(kDemoStatusLabelSize);
     demoStatusLabel_->Update();
 
     // 3d オブジェクト共通を初期化する
-    object3dCommon_ = std::make_unique<CG2Engine::Object3dCommon>();
+    object3dCommon_ = std::make_unique<cg2Engine::Object3dCommon>();
     object3dCommon_->Initialize(dxCommon_.get(), srvManager_.get());
 
     // 骨のデバッグ表示で使う線描画の共通設定を初期化する
-    line3dCommon_ = std::make_unique<CG2Engine::Line3DCommon>();
+    line3dCommon_ = std::make_unique<cg2Engine::Line3DCommon>();
     line3dCommon_->Initialize(dxCommon_.get(), srvManager_.get());
 
 
     // ★ カメラ生成 & デフォルトカメラに設定
-    camera_ = std::make_unique<CG2Engine::Camera>();
+    camera_ = std::make_unique<cg2Engine::Camera>();
 
     object3dCommon_->SetDefaultCamera(camera_.get());
 
     // ImGui用の初期回転も合わせる
-    CG2Engine::Vector3 camRotate = { 1.2f, 0.0f, 0.0f };
+    cg2Engine::Vector3 camRotate = { 1.2f, 0.0f, 0.0f };
 
     // ImGui用の初期位置も合わせる
-    CG2Engine::Vector3 camTranslate = { 0.0f, 20.0f, -6.0f };
+    cg2Engine::Vector3 camTranslate = { 0.0f, 20.0f, -6.0f };
 
     camera_->SetRotate(camRotate);
     camera_->SetTranslate(camTranslate);
 
     // 3D オブジェクト（元コードにあったので移植）
-    object3d_ = std::make_unique<CG2Engine::Object3d>();
+    object3d_ = std::make_unique<cg2Engine::Object3d>();
     object3d_->Initialize(object3dCommon_.get());
 
     // モデル共通処理
-    modelCommon_ = std::make_unique<CG2Engine::ModelCommon>();
+    modelCommon_ = std::make_unique<cg2Engine::ModelCommon>();
     modelCommon_->Initialize(dxCommon_.get(), srvManager_.get());
 
 
     // ★ ParticleCommon 初期化
-    particleCommon_ = std::make_unique<CG2Engine::ParticleCommon>();
+    particleCommon_ = std::make_unique<cg2Engine::ParticleCommon>();
     particleCommon_->Initialize(dxCommon_.get(), srvManager_.get());
 
 #ifdef USE_IMGUI
-    imguiManager_ = std::make_unique<CG2Engine::ImGuiManager>();
+    imguiManager_ = std::make_unique<cg2Engine::ImGuiManager>();
     imguiManager_->Initialize(
         winApp_.get(),
         dxCommon_.get(),
@@ -96,19 +96,19 @@ void Game::Initialize() {
 #endif
 
     // 3Dモデルマネージャー（Initializeは共通なのでGameに残す）
-    CG2Engine::ModelManager::GetInstance()->Initialize(dxCommon_.get(), srvManager_.get());
+    cg2Engine::ModelManager::GetInstance()->Initialize(dxCommon_.get(), srvManager_.get());
 
     // 入力の初期化（共通なのでGameに残す）
-    input_ = std::make_unique<CG2Engine::Input>();
+    input_ = std::make_unique<cg2Engine::Input>();
     input_->Initialize(winApp_.get());
 
     // Game::Initialize() の後半
-    offscreenRenderer_ = std::make_unique<CG2Engine::OffscreenRenderer>();
+    offscreenRenderer_ = std::make_unique<cg2Engine::OffscreenRenderer>();
     offscreenRenderer_->Initialize(dxCommon_.get(), srvManager_.get());
      // ========== 改善後 ==========
 
      // 1. 各種ポインタを SceneContext にまとめる
-    CG2Engine::SceneContext context;
+    cg2Engine::SceneContext context;
     context.dxCommon = dxCommon_.get();
     context.srvManager = srvManager_.get();
     context.spriteCommon = spriteCommon_.get();
@@ -126,7 +126,7 @@ void Game::Initialize() {
 #endif
 
     // 2. SceneManager を作り、Context を「1回だけ」預ける
-    sceneManager_ = std::make_unique<CG2Engine::SceneManager>();
+    sceneManager_ = std::make_unique<cg2Engine::SceneManager>();
     sceneManager_->SetContext(context);
 
     // 起動指定に合わせて、通常プレイ・展示・演出確認の入口を選ぶ。
@@ -164,7 +164,7 @@ void Game::Initialize() {
 }
 
 void Game::Update() {
-    CG2Engine::Framework::Update();
+    cg2Engine::Framework::Update();
 
     // 前のフレームで破棄したスキニング付きモデルのバッファを、GPUの完了後に解放する。
     if (object3dCommon_) { object3dCommon_->ReleaseRetiredSkinClusters(); }
@@ -187,7 +187,7 @@ void Game::Update() {
     if (offscreenRenderer_ && input_) {
         offscreenRenderer_->Update(
             // ポーズ中は衝撃波などの画面エフェクトも同じ状態で止める。
-            sceneManager_ && sceneManager_->IsPaused() ? 0.0f : CG2Engine::FrameTiming::kSecondsPerFrame,
+            sceneManager_ && sceneManager_->IsPaused() ? 0.0f : cg2Engine::frameTiming::kSecondsPerFrame,
             input_->GetMousePosition(),
             // デモ中は右クリックによる画面側の操作も受け付けない。
             !demoActive && input_->PushMouseRight());
@@ -252,7 +252,7 @@ void Game::Draw() {
 
     // 通常画面を描く前に、光の視点から人や壁の深度を保存する。
     if (object3dCommon_ && camera_) {
-        const CG2Engine::Vector3 cameraPosition = camera_->GetTranslate();
+        const cg2Engine::Vector3 cameraPosition = camera_->GetTranslate();
         object3dCommon_->BeginShadowPass({ cameraPosition.x, 0.0f, cameraPosition.z });
         if (sceneManager_) { sceneManager_->DrawShadow(); }
         object3dCommon_->EndShadowPass();
@@ -328,8 +328,8 @@ void Game::Finalize() {
     demoStatusLabel_.reset();
     demoStatusLight_.Reset();
 
-    CG2Engine::ModelManager::GetInstance()->Finalize();
-    CG2Engine::TextureManager::GetInstance()->Finalize();
+    cg2Engine::ModelManager::GetInstance()->Finalize();
+    cg2Engine::TextureManager::GetInstance()->Finalize();
 
 #ifdef USE_IMGUI
     if (imguiManager_) {
@@ -357,5 +357,5 @@ void Game::Finalize() {
     }
     winApp_.reset();
 
-    CG2Engine::Framework::Finalize();
+    cg2Engine::Framework::Finalize();
 }

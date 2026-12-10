@@ -4,10 +4,9 @@
 #include <cassert>
 #include <vector>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class SrvManager
-{
+class SrvManager {
 public:
 	// 初期化
 	void Initialize(DirectXCommon* dxCommon);
@@ -38,7 +37,7 @@ public:
 	void PreDraw();
 
 	void SetGraphicsRootDescriptorTable(
-		UINT RootParameterIndex, uint32_t srvIndex);
+		UINT rootParameterIndex, uint32_t srvIndex);
 
 	ID3D12DescriptorHeap* GetDescriptorHeap() const { return descriptorHeap_.Get(); }
 
@@ -62,7 +61,7 @@ private:
 	DirectXCommon* directXCommon_ = nullptr;	
 
 	// 最大SRV数 (最大テクスチャ枚数)
-	static const uint32_t kMaxSRVCount_;
+	static const uint32_t kMaxSrvCount;
 	// SRV用のでスクリプタサイズ
 	uint32_t descriptorSize_;
 	// デスクリプタヒープ
@@ -76,4 +75,4 @@ private:
 	
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

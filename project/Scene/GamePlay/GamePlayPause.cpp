@@ -1,9 +1,10 @@
+#include <cstdint>
 #include "GamePlayScene.h"
-#include "../title/TitleScene.h"
+#include "../Title/TitleScene.h"
 #include "../SceneManager.h"
-#include "../../engine/base/offscreen/OffscreenRenderer.h"
-#include "../../engine/2d/sprite/Sprite.h"
-#include "../../engine/2d/sprite/SpriteCommon.h"
+#include "../../Engine/Base/Offscreen/OffscreenRenderer.h"
+#include "../../Engine/Graphics2D/Sprite/Sprite.h"
+#include "../../Engine/Graphics2D/Sprite/SpriteCommon.h"
 #include <algorithm>
 
 namespace {
@@ -26,59 +27,57 @@ namespace {
     const float kBriefingIdleButtonBrightness = 0.88f;
 
     // パネル、選択行、選択マーカーを配置する座標とサイズ。
-    const CG2Engine::Vector2 kPausePanelPosition{ 374.0f, 140.0f };
-    const CG2Engine::Vector2 kPausePanelSize{ 532.0f, 374.0f };
+    const cg2Engine::Vector2 kPausePanelPosition{ 374.0f, 140.0f };
+    const cg2Engine::Vector2 kPausePanelSize{ 532.0f, 374.0f };
 
-    const CG2Engine::Vector2 kPauseRowSize{ 475.0f, 64.0f };
-    const CG2Engine::Vector2 kPauseMarkerSize{ 3.0f, 20.0f };
-    const CG2Engine::Vector2 kPauseMarkerOffset{ 415.0f, 22.0f };
-    const CG2Engine::Vector3 kPauseDimRgb{ 0.01f, 0.012f, 0.018f };
-    const CG2Engine::Vector3 kPausePanelRgb{ 0.008f, 0.012f, 0.010f };
-    const CG2Engine::Vector3 kPauseHeadingRgb{ 0.91f, 0.91f, 0.89f };
-    const CG2Engine::Vector3 kPauseRowRgb{ 0.035f, 0.26f, 0.10f };
-    const CG2Engine::Vector3 kPauseMarkerRgb{ 0.16f, 0.72f, 0.34f };
-    const CG2Engine::Vector3 kBriefingLineRgb{ 0.88f, 0.97f, 1.0f };
+    const cg2Engine::Vector2 kPauseRowSize{ 475.0f, 64.0f };
+    const cg2Engine::Vector2 kPauseMarkerSize{ 3.0f, 20.0f };
+    const cg2Engine::Vector2 kPauseMarkerOffset{ 415.0f, 22.0f };
+    const cg2Engine::Vector3 kPauseDimRgb{ 0.01f, 0.012f, 0.018f };
+    const cg2Engine::Vector3 kPausePanelRgb{ 0.008f, 0.012f, 0.010f };
+    const cg2Engine::Vector3 kPauseHeadingRgb{ 0.91f, 0.91f, 0.89f };
+    const cg2Engine::Vector3 kPauseRowRgb{ 0.035f, 0.26f, 0.10f };
+    const cg2Engine::Vector3 kPauseMarkerRgb{ 0.16f, 0.72f, 0.34f };
+    const cg2Engine::Vector3 kBriefingLineRgb{ 0.88f, 0.97f, 1.0f };
 
     // 黒い背景と白い文字に、ゲームの雰囲気に合わせた緑の選択表示を重ねる。
     constexpr float kMenuX = 405.0f;
     constexpr float kRowY[] = { 260.0f, 334.0f, 408.0f };
-    enum class PauseOption { Resume, Controls, Title };
+    enum class PauseOption { kResume, kControls, kTitle };
     // カードとボタンを同じ比率で縮め、周囲に遷移演出が見える余白を取る。
     constexpr float kBriefingScale = 0.85f;
-    constexpr CG2Engine::Vector2 kBriefingSize{ 960.0f * kBriefingScale, 540.0f * kBriefingScale };
-    constexpr CG2Engine::Vector2 kBriefingButtonTextureSize{ 336.0f, 44.0f };
+    constexpr cg2Engine::Vector2 kBriefingSize{ 960.0f * kBriefingScale, 540.0f * kBriefingScale };
+    constexpr cg2Engine::Vector2 kBriefingButtonTextureSize{ 336.0f, 44.0f };
     // ラベル画像の1行分のサイズと、ゲーム内の表示倍率。
-    constexpr CG2Engine::Vector2 kPauseLabelTextureSize{ 1200.0f, 128.0f };
+    constexpr cg2Engine::Vector2 kPauseLabelTextureSize{ 1200.0f, 128.0f };
     const float kPauseLabelScale = 0.5f;
-    const CG2Engine::Vector2 kPauseLabelSize{
+    const cg2Engine::Vector2 kPauseLabelSize{
         kPauseLabelTextureSize.x * kPauseLabelScale,
         kPauseLabelTextureSize.y * kPauseLabelScale
     };
     // ブリーフィング画面を開いたときの背景色。
-    const CG2Engine::Vector4 kBriefingDimColor{ 0.01f, 0.025f, 0.019f, 0.45f };
+    const cg2Engine::Vector4 kBriefingDimColor{ 0.01f, 0.025f, 0.019f, 0.45f };
 
     // 横線の伸縮とカードの開閉に使うフレーム数。
-    constexpr int kBriefingLineFrames = 4;
-    constexpr int kBriefingOpenFrames = 13;
-    constexpr int kBriefingCloseFrames = 10;
+    constexpr std::int32_t kBriefingLineFrames = 4;
+    constexpr std::int32_t kBriefingOpenFrames = 13;
+    constexpr std::int32_t kBriefingCloseFrames = 10;
     float EasePause(float value) { return value*value*(3.0f-2.0f*value); }
 
-    bool ContainsPoint(const CG2Engine::Sprite& sprite, const CG2Engine::Vector2& point)
-    {
-        const CG2Engine::Vector2& position = sprite.GetPosition();
-        const CG2Engine::Vector2& size = sprite.GetSize();
+    bool ContainsPoint(const cg2Engine::Sprite& sprite, const cg2Engine::Vector2& point) {
+        const cg2Engine::Vector2& position = sprite.GetPosition();
+        const cg2Engine::Vector2& size = sprite.GetSize();
         return point.x >= position.x && point.x <= position.x + size.x &&
             point.y >= position.y && point.y <= position.y + size.y;
     }
 }
 
-void GamePlayScene::InitializePauseUi()
-{
+void GamePlayScene::InitializePauseUi() {
     pause_.Reset();
     pauseSelection_ = 0;
     pauseSelectionAmounts_ = { 1.0f };
     auto create = [this](const char* texture) {
-        auto sprite = std::make_unique<CG2Engine::Sprite>();
+        auto sprite = std::make_unique<cg2Engine::Sprite>();
         sprite->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), texture);
         sprite->SetAnchorPoint({ 0, 0 });
         return sprite;
@@ -89,11 +88,11 @@ void GamePlayScene::InitializePauseUi()
     pauseBlackout_ = create("Resources/white2x2.png");
     // ブリーフィングは共通のカードと、場面別の決定ボタンで構成する。
     briefingDim_ = create("Resources/white2x2.png");
-    briefingDim_->SetSize({ static_cast<float>(CG2Engine::WinApp::kClientWidth), static_cast<float>(CG2Engine::WinApp::kClientHeight) });
+    briefingDim_->SetSize({ static_cast<float>(cg2Engine::WinApp::kClientWidth), static_cast<float>(cg2Engine::WinApp::kClientHeight) });
     briefingDim_->SetColor(kBriefingDimColor);
     briefingDim_->Update();
-    const CG2Engine::Vector2 briefingCenter{ CG2Engine::WinApp::kClientWidth * 0.5f, CG2Engine::WinApp::kClientHeight * 0.5f };
-    const CG2Engine::Vector2 briefingPosition{ briefingCenter.x - kBriefingSize.x * 0.5f,
+    const cg2Engine::Vector2 briefingCenter{ cg2Engine::WinApp::kClientWidth * 0.5f, cg2Engine::WinApp::kClientHeight * 0.5f };
+    const cg2Engine::Vector2 briefingPosition{ briefingCenter.x - kBriefingSize.x * 0.5f,
         briefingCenter.y - kBriefingSize.y * 0.5f };
     briefingPanel_ = create("Resources/hud/controls_briefing.png");
     briefingPanel_->SetAnchorPoint({ 0.5f, 0.5f });
@@ -123,9 +122,8 @@ void GamePlayScene::InitializePauseUi()
     UpdatePauseVisuals();
 }
 
-bool GamePlayScene::UpdatePauseMenu(float seconds)
-{
-    CG2Engine::Input* input = GetContext().input;
+bool GamePlayScene::UpdatePauseMenu(float seconds) {
+    cg2Engine::Input* input = GetContext().input;
     if (!input) { return pause_.IsPaused(); }
     if (pause_.IsBriefingOpen()) {
         // EscやTabは説明だけを閉じ、同じ入力でゲームを再開しない。
@@ -146,27 +144,27 @@ bool GamePlayScene::UpdatePauseMenu(float seconds)
         pause_.Resume();
     }
     const PauseState::Event event = pause_.Update(seconds);
-    if (event == PauseState::Event::Resumed && player_) {
+    if (event == PauseState::Event::kResumed && player_) {
         // メニューの決定クリックを、復帰直後のAR連射へ持ち越さない。
         player_->SuppressFireUntilRelease();
     }
-    if (event == PauseState::Event::ReturnToTitle) {
+    if (event == PauseState::Event::kReturnToTitle) {
         // 黒画面を描くフレームを確保し、次の更新でタイトルを初期化する。
         if (GetContext().isDebugMode) { *GetContext().isDebugMode = false; }
         GetSceneManager()->SetNextScene(std::make_unique<TitleScene>());
     }
     UpdatePauseVisuals();
     if (!opened && pause_.CanSelect()) {
-        const CG2Engine::Vector2 mouse = input->GetMousePosition();
-        const CG2Engine::Vector2 delta = input->GetMouseDelta();
-        int hovered = -1;
+        const cg2Engine::Vector2 mouse = input->GetMousePosition();
+        const cg2Engine::Vector2 delta = input->GetMouseDelta();
+        std::int32_t hovered = -1;
         for (size_t i = 0; i < pauseRows_.size(); ++i) {
-            if (ContainsPoint(*pauseRows_[i], mouse)) { hovered = static_cast<int>(i); }
+            if (ContainsPoint(*pauseRows_[i], mouse)) { hovered = static_cast<std::int32_t>(i); }
         }
         // マウスを動かした場合だけホバーを使い、キーボードの選択を上書きしない。
         if (hovered >= 0 && (delta.x != 0.0f || delta.y != 0.0f)) { pauseSelection_ = hovered; }
         // 上下キーとW/Sで3項目を順に選ぶ。端まで来たら反対側へ回る。
-        const int rowCount = static_cast<int>(pauseRows_.size());
+        const std::int32_t rowCount = static_cast<std::int32_t>(pauseRows_.size());
         if (input->TriggerKey(DIK_UP) || input->TriggerKey(DIK_W)) {
             pauseSelection_ = (pauseSelection_ + rowCount - 1) % rowCount;
         } else if (input->TriggerKey(DIK_DOWN) || input->TriggerKey(DIK_S)) {
@@ -176,14 +174,14 @@ bool GamePlayScene::UpdatePauseMenu(float seconds)
         if (clicked) { pauseSelection_ = hovered; }
         if (clicked || input->TriggerKey(DIK_RETURN) || input->TriggerKey(DIK_SPACE)) {
             switch (static_cast<PauseOption>(pauseSelection_)) {
-            case PauseOption::Resume:
+            case PauseOption::kResume:
                 pause_.Resume();
                 break;
-            case PauseOption::Controls:
+            case PauseOption::kControls:
                 pause_.OpenBriefing();
                 BeginControlsBriefing();
                 break;
-            case PauseOption::Title:
+            case PauseOption::kTitle:
                 pause_.ReturnToTitle();
                 break;
             }
@@ -194,32 +192,31 @@ bool GamePlayScene::UpdatePauseMenu(float seconds)
     return wasPaused || pause_.IsPaused();
 }
 
-void GamePlayScene::UpdatePauseVisuals()
-{
+void GamePlayScene::UpdatePauseVisuals() {
     if (!pauseDim_) { return; }
     const float amount = EasePause(pause_.GetAmount());
     const float blackout = EasePause(pause_.GetReturnAmount());
     const float alpha = amount*(1.0f-blackout);
     const float slide = (1.0f-amount)*kPauseSlideDistance;
     // スプライトに設定する色を読み取り専用で受け取る。
-    auto place = [](CG2Engine::Sprite* sprite, CG2Engine::Vector2 position, CG2Engine::Vector2 size, const CG2Engine::Vector4& color) {
+    auto place = [](cg2Engine::Sprite* sprite, cg2Engine::Vector2 position, cg2Engine::Vector2 size, const cg2Engine::Vector4& color) {
         sprite->SetPosition(position);
         sprite->SetSize(size);
         sprite->SetColor(color);
         sprite->Update();
     };
-    const CG2Engine::Vector2 screen{ static_cast<float>(CG2Engine::WinApp::kClientWidth), static_cast<float>(CG2Engine::WinApp::kClientHeight) };
+    const cg2Engine::Vector2 screen{ static_cast<float>(cg2Engine::WinApp::kClientWidth), static_cast<float>(cg2Engine::WinApp::kClientHeight) };
     place(pauseDim_.get(), { 0, 0 }, screen, { kPauseDimRgb.x, kPauseDimRgb.y, kPauseDimRgb.z, amount*kPauseDimOpacity });
     place(pauseShade_.get(), { 0, 0 }, screen, { 1, 1, 1, amount*kPauseShadeOpacity });
     place(pausePanel_.get(), { kPausePanelPosition.x, kPausePanelPosition.y + slide }, kPausePanelSize, { kPausePanelRgb.x, kPausePanelRgb.y, kPausePanelRgb.z, alpha*kPausePanelOpacity });
     // 見出しと3つの選択肢を表示する。
     for (size_t i = 0; i < pauseLabels_.size(); ++i) {
-        CG2Engine::Vector4 color{ kPauseHeadingRgb.x, kPauseHeadingRgb.y, kPauseHeadingRgb.z, alpha };
-        CG2Engine::Vector2 position{ kMenuX, kPauseHeadingY };
+        cg2Engine::Vector4 color{ kPauseHeadingRgb.x, kPauseHeadingRgb.y, kPauseHeadingRgb.z, alpha };
+        cg2Engine::Vector2 position{ kMenuX, kPauseHeadingY };
         if (i > 0) {
             const size_t row = i-1;
             position = { kPauseLabelX, kRowY[row] };
-            const float target = static_cast<int>(row) == pauseSelection_ ? 1.0f : 0.0f;
+            const float target = static_cast<std::int32_t>(row) == pauseSelection_ ? 1.0f : 0.0f;
             pauseSelectionAmounts_[row] += (target-pauseSelectionAmounts_[row])*kPauseSelectionResponse;
             const float selection = pauseSelectionAmounts_[row];
             const float brightness = kPauseIdleBrightness+selection*kPauseSelectedBrightnessGain;
@@ -236,10 +233,9 @@ void GamePlayScene::UpdatePauseVisuals()
     place(pauseBlackout_.get(), { 0, 0 }, screen, { 0, 0, 0, blackout });
 }
 
-void GamePlayScene::BeginControlsBriefing()
-{
+void GamePlayScene::BeginControlsBriefing() {
     // 作戦前とポーズのどちらから開いても、細い横線から始める。
-    ChangeBriefingState(BriefingTransition::Opening);
+    ChangeBriefingState(BriefingTransition::kOpening);
     briefingTransitionFrame_ = 0;
     briefingInputReady_ = false;
 }
@@ -255,11 +251,11 @@ public:
 
 class GamePlayScene::BriefingOpeningState final : public GamePlayScene::BriefingState {
 public:
-    BriefingTransition GetTransition() const override { return BriefingTransition::Opening; }
+    BriefingTransition GetTransition() const override { return BriefingTransition::kOpening; }
     void Enter(GamePlayScene& owner) const override { owner.briefingTransitionFrame_ = 0; }
     bool Update(GamePlayScene& owner, bool beforeMission) const override {
         if (++owner.briefingTransitionFrame_ >= kBriefingOpenFrames) {
-            owner.ChangeBriefingState(BriefingTransition::Open);
+            owner.ChangeBriefingState(BriefingTransition::kOpen);
             return owner.briefingState_->Update(owner, beforeMission);
         }
         // 登場中にも前の画面の決定ボタンが離されたかだけを記録する。
@@ -270,16 +266,16 @@ public:
 
 class GamePlayScene::BriefingOpenState final : public GamePlayScene::BriefingState {
 public:
-    BriefingTransition GetTransition() const override { return BriefingTransition::Open; }
+    BriefingTransition GetTransition() const override { return BriefingTransition::kOpen; }
     bool Update(GamePlayScene& owner, bool beforeMission) const override {
-        if (owner.UpdateBriefingConfirm(beforeMission)) { owner.ChangeBriefingState(BriefingTransition::Closing); }
+        if (owner.UpdateBriefingConfirm(beforeMission)) { owner.ChangeBriefingState(BriefingTransition::kClosing); }
         return false;
     }
 };
 
 class GamePlayScene::BriefingClosingState final : public GamePlayScene::BriefingState {
 public:
-    BriefingTransition GetTransition() const override { return BriefingTransition::Closing; }
+    BriefingTransition GetTransition() const override { return BriefingTransition::kClosing; }
     void Enter(GamePlayScene& owner) const override { owner.briefingTransitionFrame_ = 0; }
     bool Update(GamePlayScene& owner, bool) const override {
         return ++owner.briefingTransitionFrame_ >= kBriefingCloseFrames;
@@ -287,10 +283,10 @@ public:
 };
 
 const GamePlayScene::BriefingState& GamePlayScene::GetBriefingState(BriefingTransition transition) {
-    static const BriefingOpeningState opening;
-    static const BriefingOpenState open;
-    static const BriefingClosingState closing;
-    const std::array<const BriefingState*, 3> states{ &opening, &open, &closing };
+    static const BriefingOpeningState sOpening;
+    static const BriefingOpenState sOpen;
+    static const BriefingClosingState sClosing;
+    const std::array<const BriefingState*, 3> states{ &sOpening, &sOpen, &sClosing };
     return *states.at(static_cast<size_t>(transition));
 }
 
@@ -308,33 +304,32 @@ bool GamePlayScene::UpdateControlsBriefing(bool beforeMission) {
 }
 
 bool GamePlayScene::UpdateBriefingConfirm(bool beforeMission) {
-    CG2Engine::Input* input = GetContext().input;
+    cg2Engine::Input* input = GetContext().input;
     if (!input) { return false; }
     if (!briefingInputReady_) {
         // 開く操作が離れるまで、同じ入力をガイドの決定に使わない。
         briefingInputReady_ = !input->PushKey(DIK_RETURN) && !input->PushKey(DIK_SPACE) && !input->PushMouseLeft();
         return false;
     }
-    if (GetBriefingTransition() != BriefingTransition::Open) { return false; }
+    if (GetBriefingTransition() != BriefingTransition::kOpen) { return false; }
     const bool clicked = input->TriggerMouseLeft() && ContainsPoint(*briefingButton_, input->GetMousePosition());
     return clicked || input->TriggerKey(DIK_RETURN) || input->TriggerKey(DIK_SPACE) ||
         (!beforeMission && (input->TriggerKey(DIK_ESCAPE) || input->TriggerKey(DIK_TAB)));
 }
-void GamePlayScene::DrawControlsBriefing(bool beforeMission)
-{
+void GamePlayScene::DrawControlsBriefing(bool beforeMission) {
     float cardAmount = 1.0f;
     float lineWidth = 0.0f;
     float lineAlpha = 0.0f;
     const float frame = static_cast<float>(briefingTransitionFrame_);
-    if (GetBriefingTransition() == BriefingTransition::Opening) {
+    if (GetBriefingTransition() == BriefingTransition::kOpening) {
         // 点灯時は横線を伸ばし、そこから上下へカードを広げる。
         cardAmount = EasePause(std::clamp((frame - kBriefingLineFrames) /
             (kBriefingOpenFrames - kBriefingLineFrames), 0.0f, 1.0f));
         lineWidth = EasePause(std::min(1.0f, frame / kBriefingLineFrames));
         lineAlpha = (1.0f - cardAmount) * kBriefingLineOpacity;
-    } else if (GetBriefingTransition() == BriefingTransition::Closing) {
+    } else if (GetBriefingTransition() == BriefingTransition::kClosing) {
         // 消灯時はカードを中央にたたみ、最後に横線を縮めて消す。
-        constexpr int kCollapseFrames = kBriefingCloseFrames - kBriefingLineFrames;
+        constexpr std::int32_t kCollapseFrames = kBriefingCloseFrames - kBriefingLineFrames;
         cardAmount = 1.0f - EasePause(std::min(1.0f, frame / kCollapseFrames));
         lineWidth = 1.0f - EasePause(std::clamp((frame - kCollapseFrames) / kBriefingLineFrames, 0.0f, 1.0f));
         lineAlpha = (1.0f - cardAmount) * lineWidth * kBriefingLineOpacity;
@@ -342,7 +337,7 @@ void GamePlayScene::DrawControlsBriefing(bool beforeMission)
     // 作戦前は、カードの外側に読み込み後の走査線をそのまま見せる。
     if (!beforeMission && cardAmount > 0.0f) {
         // カードの開き具合に応じて、背景の不透明度だけを変える。
-        CG2Engine::Vector4 dimColor = kBriefingDimColor;
+        cg2Engine::Vector4 dimColor = kBriefingDimColor;
         dimColor.w *= cardAmount;
         briefingDim_->SetColor(dimColor);
         briefingDim_->Draw();
@@ -358,18 +353,17 @@ void GamePlayScene::DrawControlsBriefing(bool beforeMission)
         briefingLine_->Update();
         briefingLine_->Draw();
     }
-    if (GetBriefingTransition() != BriefingTransition::Open) { return; }
+    if (GetBriefingTransition() != BriefingTransition::kOpen) { return; }
     // 上段は作戦開始、下段はポーズに戻るボタンを収録している。
     briefingButton_->SetTextureLeftTop({ 0.0f, beforeMission ? 0.0f : kBriefingButtonTextureSize.y });
-    CG2Engine::Input* input = GetContext().input;
+    cg2Engine::Input* input = GetContext().input;
     const float brightness = input && ContainsPoint(*briefingButton_, input->GetMousePosition()) ? 1.0f : kBriefingIdleButtonBrightness;
     briefingButton_->SetColor({ brightness, brightness, brightness, 1.0f });
     briefingButton_->Update();
     briefingButton_->Draw();
 }
 
-void GamePlayScene::DrawOverlay()
-{
+void GamePlayScene::DrawOverlay() {
     // 倒れている最中は、開始の文字やポーズ画面を重ねない。
     if (demoResult_ || (player_ && player_->IsDead())) { return; }
     const bool showBriefing = briefingBeforeMission_ || pause_.IsBriefingOpen();

@@ -1,18 +1,19 @@
 #pragma once
+#include <cstdint>
 #include <random>
 #include <string>
 #include <memory>
 #include <d3d12.h>
 #include <wrl.h>
 
-#include "../math/Math.h"
-#include "../base/srv/SrvManager.h"
+#include "../Math/Math.h"
+#include "../Base/Srv/SrvManager.h"
 #include "Ring.h"
 #include "Cylinder.h"
 #include "IParticleMesh.h"
 #include "ParticleCommon.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 class DirectXCommon;
 class ParticleCommon;
@@ -23,18 +24,18 @@ class Model;
 // パーティクルの種類
 // =============================
 enum class ParticleType {
-    CircleBurst = 0,
-    Explosion = 1,
-    Smoke = 2,
+    kCircleBurst = 0,
+    kExplosion = 1,
+    kSmoke = 2,
 };
 
 // =============================
 // 描画に使う形状の種類
 // =============================
 enum class EffectMeshType {
-    Plane = 0,
-    Ring = 1,
-    Cylinder = 2,
+    kPlane = 0,
+    kRing = 1,
+    kCylinder = 2,
 };
 
 // =============================
@@ -80,8 +81,7 @@ struct PerFrame {
 // =============================
 // エミッターの設定値
 // =============================
-struct ParticleEmitterParam
-{
+struct ParticleEmitterParam {
     float   positionRange;   // 発生位置のばらつき範囲。今は CircleBurst では未使用
     float   velocityRange;   // 速度のランダム範囲
     float   lifeTimeMin;     // 生存時間の最小値
@@ -94,8 +94,8 @@ struct ParticleEmitterParam
 // パーティクル1個分のGPU側データ
 // =============================
 struct ParticleForGPU {
-    Matrix4x4 WVP;
-    Matrix4x4 World;
+    Matrix4x4 wvp;
+    Matrix4x4 world;
     Vector4   color;
 };
 
@@ -120,8 +120,7 @@ struct ParticlePreset {
 // =============================
 // パーティクルシステム
 // =============================
-class ParticleSystem
-{
+class ParticleSystem {
 public:
     // プリセットを指定してパーティクルシステムを初期化する
     void Initialize(DirectXCommon* dxCommon,
@@ -250,10 +249,10 @@ private:
     // CPU 側で管理するパーティクル配列
     ParticleData          particles_[kNumInstance];
     ParticleEmitterParam  emitterParam_{};
-    ParticleType          currentType_ = ParticleType::CircleBurst;
+    ParticleType          currentType_ = ParticleType::kCircleBurst;
 
     // 初期状態は発光エフェクト向けの加算合成を使用する
-    ParticleBlendMode blendMode_ = ParticleBlendMode::Additive;
+    ParticleBlendMode blendMode_ = ParticleBlendMode::kAdditive;
 
     // エミッターのワールド座標
     Vector3 emitterPosition_{ 0.0f, 0.0f, 0.0f };
@@ -262,7 +261,7 @@ private:
     bool  isEmitting_ = false;         // パーティクルを発生させるか
     float emitInterval_ = 1.0f;       // 発生間隔（秒）
     float emitTimer_ = 0.0f;          // 次の発生までの経過時間
-    int   emitCount_ = 3;             // 1回の発生で出す個数
+    std::int32_t   emitCount_ = 3;             // 1回の発生で出す個数
     uint32_t emitCursor_ = 0;         // 次に上書きするパーティクル番号
 
     // 乱数生成器
@@ -272,7 +271,7 @@ private:
     uint32_t instancingSrvIndex_ = 0;
 
     // 描画に使う形状
-    EffectMeshType meshType_ = EffectMeshType::Plane; // 現在使う形状
+    EffectMeshType meshType_ = EffectMeshType::kPlane; // 現在使う形状
     // 形状の所有権を一本化し、描画時は基底型の仮想関数だけを呼ぶ。
     std::unique_ptr<IParticleMesh> mesh_;
     void RebuildMesh();
@@ -346,4 +345,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

@@ -11,10 +11,9 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class WinApp
-{
+class WinApp {
 public:
 	static LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
 public:
@@ -35,14 +34,14 @@ public:
     }
 
 	// ゲッター
-	HWND GetHwnd() const{ return hwnd; }
-	HINSTANCE GetHInstance() const { return wc.hInstance; }
+	HWND GetHwnd() const{ return hwnd_; }
+	HINSTANCE GetHInstance() const { return wc_.hInstance; }
 private:
     bool demoToggleRequested_ = false;
 	// ウィンドウハンドル
-	HWND hwnd = nullptr;
+	HWND hwnd_ = nullptr;
 	// ウィンドウクラス
-	WNDCLASS wc{};
+	WNDCLASS wc_{};
 
 public:
 	// 画面サイズ
@@ -50,4 +49,4 @@ public:
 	static constexpr int32_t kClientHeight = CG2_RENDER_HEIGHT;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

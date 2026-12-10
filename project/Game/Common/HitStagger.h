@@ -1,21 +1,20 @@
 #pragma once
+#include <cstdint>
 
-#include "../../engine/math/Math.h"
+#include "../../Engine/Math/Math.h"
 
 #include <cmath>
 
 // 攻撃元の位置を覚え、ひるみ中だけ移動と攻撃の更新を止める。
 class HitStagger {
 public:
-    void Start(const CG2Engine::Vector3& attackOrigin, int frames)
-    {
+    void Start(const cg2Engine::Vector3& attackOrigin, std::int32_t frames) {
         attackOrigin_ = attackOrigin;
         framesRemaining_ = frames;
         active_ = frames > 0;
     }
 
-    bool Update()
-    {
+    bool Update() {
         // 最後に停止したフレームでも、後から行う接触ダメージの判定を止める。
         active_ = framesRemaining_ > 0;
         if (active_) { --framesRemaining_; }
@@ -24,8 +23,7 @@ public:
 
     bool IsActive() const { return active_; }
 
-    float GetFacingYaw(const CG2Engine::Vector3& position, float currentYaw) const
-    {
+    float GetFacingYaw(const cg2Engine::Vector3& position, float currentYaw) const {
         const float dx = attackOrigin_.x - position.x;
         const float dz = attackOrigin_.z - position.z;
         // 真上や真下など、水平方向を決められない攻撃では今の向きを保つ。
@@ -33,7 +31,7 @@ public:
     }
 
 private:
-    CG2Engine::Vector3 attackOrigin_{};
-    int framesRemaining_ = 0;
+    cg2Engine::Vector3 attackOrigin_{};
+    std::int32_t framesRemaining_ = 0;
     bool active_ = false;
 };

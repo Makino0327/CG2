@@ -5,16 +5,15 @@
 #include <wrl.h>
 #include <cassert>
 
-#include "../base/winapp/WinApp.h"
-#include "../math/Math.h"
+#include "../Base/WinApp/WinApp.h"
+#include "../Math/Math.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 #pragma comment(lib, "dinput8.lib")
 #pragma comment(lib, "dxguid.lib")
 
-class Input
-{
+class Input {
 public:
 	// 初期化
 	void Initialize(WinApp* winApp);
@@ -61,11 +60,11 @@ public:
 	template <class T> using ComPtr = Microsoft::WRL::ComPtr<T>;
 
 private:
-	ComPtr<IDirectInput8> directInput = nullptr;
+	ComPtr<IDirectInput8> directInput_ = nullptr;
 	HRESULT result_;
-	ComPtr<IDirectInputDevice8> keyboard;
-	BYTE key[256] = {};
-	BYTE prevKey[256] = {};
+	ComPtr<IDirectInputDevice8> keyboard_;
+	BYTE key_[256] = {};
+	BYTE prevKey_[256] = {};
 
 	// WindowsAPI
 	WinApp* winApp_ = nullptr;
@@ -90,4 +89,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

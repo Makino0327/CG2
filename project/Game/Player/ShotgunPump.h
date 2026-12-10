@@ -1,13 +1,14 @@
 #pragma once
+#include <cstdint>
 
 #include <algorithm>
-#include "../../engine/utils/FrameTiming.h"
+#include "../../Engine/Utils/FrameTiming.h"
 #include <array>
 
 // ショットガンの発砲後に行うポンプ操作の時刻と移動量。
 // tools/blender/build_shotgun_animations.py の PUMP_KEYS などと同じ値を使う。
-namespace ShotgunPump {
-    inline constexpr float kFramesPerSecond = CG2Engine::FrameTiming::kFramesPerSecond;
+namespace shotgunPump {
+    inline constexpr float kFramesPerSecond = cg2Engine::frameTiming::kFramesPerSecond;
     // 発砲アニメーション（Shotgun_Shoot）の長さ。
     inline constexpr float kDuration = 0.62f;
     // ポンプを引き切ったときの移動量（OBJ座標）。
@@ -22,8 +23,7 @@ namespace ShotgunPump {
     }};
 
     // 区間ごとに滑らかにつなぐ。Blender側の curve() と同じ計算。
-    inline float GetPumpAmount(float time)
-    {
+    inline float GetPumpAmount(float time) {
         for (size_t i = 1; i < kPumpKeys.size(); ++i) {
             const Key& a = kPumpKeys[i - 1];
             const Key& b = kPumpKeys[i];
@@ -44,10 +44,9 @@ namespace ShotgunPump {
         bool IsActive() const { return frame_ < kFrameCount; }
         float GetTime() const { return frame_ / kFramesPerSecond; }
         // 再生していないときはポンプを前に置く。
-        float GetPumpAmount() const { return IsActive() ? ShotgunPump::GetPumpAmount(GetTime()) : 0.0f; }
+        float GetPumpAmount() const { return IsActive() ? shotgunPump::GetPumpAmount(GetTime()) : 0.0f; }
 
-        bool Advance()
-        {
+        bool Advance() {
             if (!IsActive()) { return false; }
             const float previousTime = GetTime();
             ++frame_;
@@ -55,7 +54,7 @@ namespace ShotgunPump {
         }
 
     private:
-        static constexpr int kFrameCount = static_cast<int>(kDuration * kFramesPerSecond + 0.5f);
-        int frame_ = kFrameCount;
+        static constexpr std::int32_t kFrameCount = static_cast<std::int32_t>(kDuration * kFramesPerSecond + 0.5f);
+        std::int32_t frame_ = kFrameCount;
     };
 }

@@ -1,10 +1,9 @@
 #include "Camera.h"
-#include "../../engine/base/winapp/WinApp.h"
+#include "../../Engine/Base/WinApp/WinApp.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void Camera::Update()
-{
+void Camera::Update() {
     // ① transform から world（SRT、左手座標系）
     worldMatrix_ = MakeAffineMatrix(
         transform_.scale,
@@ -39,8 +38,7 @@ Camera::Camera()
     , worldMatrix_(MakeAffineMatrix(transform_.scale, transform_.rotate, transform_.translate))
     , viewMatrix_(Inverse(worldMatrix_))
     , projectionMatrix_(MakePerspectiveFovMatrix(fovY_, aspectRatio_, nearClip_, farClip_))
-    , viewProjectionMatrix_(Multiply(viewMatrix_, projectionMatrix_))
-{
+    , viewProjectionMatrix_(Multiply(viewMatrix_, projectionMatrix_)) {
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

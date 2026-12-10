@@ -12,16 +12,16 @@ void LevelNavMeshData::BuildLinks() {
     // 再読み込みや空の地図への切り替えで、前の接続情報が残らないようにする。
     neighbors.clear();
     neighbors.resize(triangles.size());
-    std::unordered_map<uint64_t, int> edgeOwners;
+    std::unordered_map<uint64_t, std::int32_t> edgeOwners;
     edgeOwners.reserve(triangles.size()*3);
 
-    for (int triangleIndex = 0; triangleIndex < static_cast<int>(triangles.size()); ++triangleIndex) {
+    for (std::int32_t triangleIndex = 0; triangleIndex < static_cast<std::int32_t>(triangles.size()); ++triangleIndex) {
         const LevelNavMeshTriangle& triangle = triangles[triangleIndex];
-        const int indices[] = { triangle.index0, triangle.index1, triangle.index2 };
-        for (int edge = 0; edge < 3; ++edge) {
-            const int a = indices[edge], b = indices[(edge+1)%3];
+        const std::int32_t indices[] = { triangle.index0, triangle.index1, triangle.index2 };
+        for (std::int32_t edge = 0; edge < 3; ++edge) {
+            const std::int32_t a = indices[edge], b = indices[(edge+1)%3];
             // 不正な頂点を参照する辺は接続しない。
-            if (a < 0 || b < 0 || a >= static_cast<int>(vertices.size()) || b >= static_cast<int>(vertices.size())) {
+            if (a < 0 || b < 0 || a >= static_cast<std::int32_t>(vertices.size()) || b >= static_cast<std::int32_t>(vertices.size())) {
                 continue;
             }
             // 辺の向きに依存しないキーを作り、同じ辺を持つ三角形を結ぶ。
@@ -43,11 +43,11 @@ static float ToRadian(float degree) {
 }
 
 // JSON 配列から Vector3 を作る
-static CG2Engine::Vector3 ReadVector3(const json& array) {
+static cg2Engine::Vector3 ReadVector3(const json& array) {
     assert(array.is_array()); // 配列であることを確認
     assert(array.size() == 3); // xyz の 3 要素であることを確認
 
-    return CG2Engine::Vector3{
+    return cg2Engine::Vector3{
         static_cast<float>(array[0]),
         static_cast<float>(array[1]),
         static_cast<float>(array[2])
@@ -69,7 +69,7 @@ static LevelNavMeshData ParseNavMesh(const json& navMeshJson) {
 
             // Blender: X右, Y奥, Z上
             // Game   : X右, Y上, Z奥
-            CG2Engine::Vector3 vertex{};
+            cg2Engine::Vector3 vertex{};
             vertex.x = static_cast<float>(vertexJson[0]);
             vertex.y = static_cast<float>(vertexJson[2]);
             vertex.z = static_cast<float>(vertexJson[1]);
@@ -83,9 +83,9 @@ static LevelNavMeshData ParseNavMesh(const json& navMeshJson) {
             assert(triangleJson.size() == 3);
 
             LevelNavMeshTriangle triangle{};
-            triangle.index0 = triangleJson[0].get<int>();
-            triangle.index1 = triangleJson[1].get<int>();
-            triangle.index2 = triangleJson[2].get<int>();
+            triangle.index0 = triangleJson[0].get<std::int32_t>();
+            triangle.index1 = triangleJson[1].get<std::int32_t>();
+            triangle.index2 = triangleJson[2].get<std::int32_t>();
             navMeshData.triangles.push_back(triangle);
         }
     }

@@ -4,15 +4,14 @@
 #include <cmath>
 #include <fstream>
 
-#include "../../engine/2d/sprite/Sprite.h"
-#include "../../engine/2d/sprite/SpriteCommon.h"
-#include "../../engine/base/winapp/WinApp.h"
+#include "../../Engine/Graphics2D/Sprite/Sprite.h"
+#include "../../Engine/Graphics2D/Sprite/SpriteCommon.h"
+#include "../../Engine/Base/WinApp/WinApp.h"
 #include "../../externals/nlohmann/json.hpp"
 
 using json = nlohmann::json;
 
-namespace
-{
+namespace {
     // ミニマップを配置する最大サイズ
     constexpr float kMinimapAreaSize = 200.0f;
     // Mキーで拡大したときのミニマップサイズ
@@ -28,9 +27,9 @@ namespace
     constexpr float kGunshotFlashFrames = 40.0f;
 
     // 設置物の表示色と最小サイズをコード側で統一する
-    constexpr CG2Engine::Vector4 kGeneratorMarkerColor = { 1.0f, 0.9f, 0.0f, 1.0f };
-    constexpr CG2Engine::Vector4 kDoorMarkerColor = { 1.0f, 0.1f, 0.1f, 1.0f };
-    constexpr CG2Engine::Vector4 kTeleporterMarkerColor = { 0.15f, 0.55f, 1.0f, 1.0f };
+    constexpr cg2Engine::Vector4 kGeneratorMarkerColor = { 1.0f, 0.9f, 0.0f, 1.0f };
+    constexpr cg2Engine::Vector4 kDoorMarkerColor = { 1.0f, 0.1f, 0.1f, 1.0f };
+    constexpr cg2Engine::Vector4 kTeleporterMarkerColor = { 0.15f, 0.55f, 1.0f, 1.0f };
     constexpr float kTeleporterMarkerDiameter = 14.0f;
     constexpr float kGeneratorMarkerDiameter = 12.0f;
     constexpr float kDoorMarkerMinWidth = 8.0f;
@@ -41,10 +40,9 @@ namespace
 Minimap::~Minimap() = default;
 
 void Minimap::Initialize(
-    CG2Engine::SpriteCommon* spriteCommon,
+    cg2Engine::SpriteCommon* spriteCommon,
     ID3D12Resource* directionalLightResource,
-    const std::string& filePath)
-{
+    const std::string& filePath) {
     spriteCommon_ = spriteCommon;
     directionalLightResource_ = directionalLightResource;
 
@@ -100,7 +98,7 @@ void Minimap::Initialize(
 
     // ミニマップを画面右上へ配置する
     minimapOrigin_.x =
-        static_cast<float>(CG2Engine::WinApp::kClientWidth) -
+        static_cast<float>(cg2Engine::WinApp::kClientWidth) -
         kMinimapMargin -
         minimapWidth;
 
@@ -109,7 +107,7 @@ void Minimap::Initialize(
         (kMinimapAreaSize - minimapHeight) * 0.5f;
 
     // ミニマップ外周の灰色枠を作成する
-    borderSprite_ = std::make_unique<CG2Engine::Sprite>();
+    borderSprite_ = std::make_unique<cg2Engine::Sprite>();
     borderSprite_->Initialize(
         spriteCommon_,
         directionalLightResource_,
@@ -124,7 +122,7 @@ void Minimap::Initialize(
         });
 
     // 灰色枠の内側に黒背景を作成する
-    backgroundSprite_ = std::make_unique<CG2Engine::Sprite>();
+    backgroundSprite_ = std::make_unique<cg2Engine::Sprite>();
     backgroundSprite_->Initialize(
         spriteCommon_,
         directionalLightResource_,
@@ -179,7 +177,7 @@ void Minimap::Initialize(
     }
 
     // 銃声の届く範囲を示す円を作成する
-    soundRangeSprite_ = std::make_unique<CG2Engine::Sprite>();
+    soundRangeSprite_ = std::make_unique<cg2Engine::Sprite>();
     soundRangeSprite_->Initialize(
         spriteCommon_,
         directionalLightResource_,
@@ -190,7 +188,7 @@ void Minimap::Initialize(
     soundRangeSprite_->Update();
 
     // プレイヤーマーカーを作成する
-    playerMarker_ = std::make_unique<CG2Engine::Sprite>();
+    playerMarker_ = std::make_unique<cg2Engine::Sprite>();
     playerMarker_->Initialize(
         spriteCommon_,
         directionalLightResource_,
@@ -209,10 +207,9 @@ void Minimap::Initialize(
     initialized_ = true;
 }
 
-CG2Engine::Vector2 Minimap::ConvertWorldToScreen(
+cg2Engine::Vector2 Minimap::ConvertWorldToScreen(
     float worldX,
-    float worldZ) const
-{
+    float worldZ) const {
     // X座標をミニマップの横方向へ変換する
     const float screenX =
         minimapOrigin_.x +
@@ -227,10 +224,9 @@ CG2Engine::Vector2 Minimap::ConvertWorldToScreen(
     return { screenX, screenY };
 }
 
-void Minimap::EnsureEnemyMarkerCount(size_t requiredCount)
-{
+void Minimap::EnsureEnemyMarkerCount(size_t requiredCount) {
     while (enemyMarkers_.size() < requiredCount) {
-        auto marker = std::make_unique<CG2Engine::Sprite>();
+        auto marker = std::make_unique<cg2Engine::Sprite>();
         marker->Initialize(
             spriteCommon_,
             directionalLightResource_,
@@ -251,7 +247,7 @@ void Minimap::EnsureEnemyMarkerCount(size_t requiredCount)
 
     // 視界の扇形は、頂点（画像の下辺の中央）を敵の位置に合わせて回す
     while (visionCones_.size() < requiredCount) {
-        auto cone = std::make_unique<CG2Engine::Sprite>();
+        auto cone = std::make_unique<cg2Engine::Sprite>();
         cone->Initialize(
             spriteCommon_,
             directionalLightResource_,
@@ -263,9 +259,8 @@ void Minimap::EnsureEnemyMarkerCount(size_t requiredCount)
 }
 
 void Minimap::Update(
-    const CG2Engine::Vector3& playerPosition,
-    const std::vector<MinimapEnemyData>& enemies)
-{
+    const cg2Engine::Vector3& playerPosition,
+    const std::vector<MinimapEnemyData>& enemies) {
     if (!initialized_) {
         return;
     }
@@ -313,7 +308,7 @@ void Minimap::Update(
         index < enemies.size();
         ++index) {
         const MinimapEnemyData& enemy = enemies[index];
-        const CG2Engine::Vector2 screenPosition = ConvertWorldToScreen(enemy.position.x, enemy.position.z);
+        const cg2Engine::Vector2 screenPosition = ConvertWorldToScreen(enemy.position.x, enemy.position.z);
         enemyMarkers_[index]->SetPosition(screenPosition);
         enemyMarkers_[index]->Update();
 
@@ -321,17 +316,16 @@ void Minimap::Update(
         // 敵の角度をそのまま使うと、画面上の前方は (sin(yaw), -cos(yaw)) になる。
         const float coneLength = enemy.sightRange * minimapScale_;
         visionConeVisible_[index] = coneLength > 0.0f;
-        CG2Engine::Sprite& cone = *visionCones_[index];
+        cg2Engine::Sprite& cone = *visionCones_[index];
         cone.SetPosition(screenPosition);
         cone.SetSize({ coneLength * kConeAspect, coneLength });
         cone.SetRotation(enemy.yaw);
-        cone.SetColor(enemy.isAlerted ? CG2Engine::Vector4{ 1.0f, 0.25f, 0.2f, 0.55f } : CG2Engine::Vector4{ 1.0f, 0.85f, 0.35f, 0.35f });
+        cone.SetColor(enemy.isAlerted ? cg2Engine::Vector4{ 1.0f, 0.25f, 0.2f, 0.55f } : cg2Engine::Vector4{ 1.0f, 0.85f, 0.35f, 0.35f });
         cone.Update();
     }
 }
 
-void Minimap::Draw()
-{
+void Minimap::Draw() {
     if (!initialized_) {
         return;
     }
@@ -365,7 +359,7 @@ void Minimap::Draw()
     // 設置物を壁や音の範囲円より手前へ描画し、位置を強調する
     for (const auto& marker : objectMarkers_) {
         // テレポーターは踏めるようになるまで表示しない
-        if (marker.data.kind == MinimapObjectData::Kind::Teleporter && !teleportersActive_) {
+        if (marker.data.kind == MinimapObjectData::Kind::kTeleporter && !teleportersActive_) {
             continue;
         }
         marker.outline->Draw();
@@ -388,10 +382,9 @@ void Minimap::CreateWallOutline(
     float worldZ,
     float worldWidth,
     float worldHeight,
-    float rotationDegree)
-{
+    float rotationDegree) {
     // 壁の中心を画面座標へ変換する
-    const CG2Engine::Vector2 center =
+    const cg2Engine::Vector2 center =
         ConvertWorldToScreen(worldX, worldZ);
 
     // ワールド上の壁サイズをピクセルへ変換する
@@ -402,7 +395,7 @@ void Minimap::CreateWallOutline(
         worldHeight * minimapScale_;
 
     // 壁の輪郭線の太さ
-    constexpr float lineThickness = 1.0f;
+    constexpr float kLineThickness = 1.0f;
 
     // 画面のY方向が反転しているため回転方向も反転する
     const float rotation =
@@ -415,8 +408,7 @@ void Minimap::CreateWallOutline(
     auto rotateOffset =
         [cosRotation, sinRotation](
             float offsetX,
-            float offsetY) -> CG2Engine::Vector2
-        {
+            float offsetY) -> cg2Engine::Vector2 {
             return {
                 offsetX * cosRotation -
                 offsetY * sinRotation,
@@ -432,13 +424,12 @@ void Minimap::CreateWallOutline(
             float offsetX,
             float offsetY,
             float lineWidth,
-            float lineHeight)
-        {
-            const CG2Engine::Vector2 rotatedOffset =
+            float lineHeight) {
+            const cg2Engine::Vector2 rotatedOffset =
                 rotateOffset(offsetX, offsetY);
 
             auto lineSprite =
-                std::make_unique<CG2Engine::Sprite>();
+                std::make_unique<cg2Engine::Sprite>();
 
             lineSprite->Initialize(
                 spriteCommon_,
@@ -480,32 +471,31 @@ void Minimap::CreateWallOutline(
         0.0f,
         -height * 0.5f,
         width,
-        lineThickness);
+        kLineThickness);
 
     // 下側の線を作成する
     createLine(
         0.0f,
         height * 0.5f,
         width,
-        lineThickness);
+        kLineThickness);
 
     // 左側の線を作成する
     createLine(
         -width * 0.5f,
         0.0f,
-        lineThickness,
+        kLineThickness,
         height);
 
     // 右側の線を作成する
     createLine(
         width * 0.5f,
         0.0f,
-        lineThickness,
+        kLineThickness,
         height);
 }
 
-void Minimap::SetObjectMarkers(const std::vector<MinimapObjectData>& objects)
-{
+void Minimap::SetObjectMarkers(const std::vector<MinimapObjectData>& objects) {
     // 再読み込みやステージ移動時に以前のマーカーを残さない
     objectMarkers_.clear();
     doorsOpen_ = false;
@@ -517,17 +507,17 @@ void Minimap::SetObjectMarkers(const std::vector<MinimapObjectData>& objects)
     for (const auto& object : objects) {
         ObjectMarker marker;
         marker.data = object;
-        const bool isGenerator = object.kind == MinimapObjectData::Kind::Generator;
-        const bool isTeleporter = object.kind == MinimapObjectData::Kind::Teleporter;
+        const bool isGenerator = object.kind == MinimapObjectData::Kind::kGenerator;
+        const bool isTeleporter = object.kind == MinimapObjectData::Kind::kTeleporter;
         const char* texture = (isGenerator || isTeleporter) ? "Resources/circle2.png" : "Resources/white2x2.png";
 
         // 発電機は黄色の丸、ドアは赤い四角にし、黒い縁取りで背景と区別する
-        marker.outline = std::make_unique<CG2Engine::Sprite>();
+        marker.outline = std::make_unique<cg2Engine::Sprite>();
         marker.outline->Initialize(spriteCommon_, directionalLightResource_, texture);
         marker.outline->SetAnchorPoint({ 0.5f, 0.5f });
         marker.outline->SetColor({ 0.0f, 0.0f, 0.0f, 1.0f });
 
-        marker.sprite = std::make_unique<CG2Engine::Sprite>();
+        marker.sprite = std::make_unique<cg2Engine::Sprite>();
         marker.sprite->Initialize(spriteCommon_, directionalLightResource_, texture);
         marker.sprite->SetAnchorPoint({ 0.5f, 0.5f });
         // テレポーターは青い丸で表示する
@@ -538,18 +528,17 @@ void Minimap::SetObjectMarkers(const std::vector<MinimapObjectData>& objects)
     UpdateObjectMarkers();
 }
 
-void Minimap::SetDoorsOpen(bool open)
-{
+void Minimap::SetDoorsOpen(bool open) {
     if (doorsOpen_ == open) {
         return;
     }
     doorsOpen_ = open;
     for (auto& marker : objectMarkers_) {
-        if (marker.data.kind != MinimapObjectData::Kind::Door) {
+        if (marker.data.kind != MinimapObjectData::Kind::kDoor) {
             continue;
         }
         // 赤色は維持し、開き切ったドアだけ透明度を下げる
-        CG2Engine::Vector4 color = kDoorMarkerColor;
+        cg2Engine::Vector4 color = kDoorMarkerColor;
         color.w = open ? 0.25f : 1.0f;
         marker.sprite->SetColor(color);
         marker.outline->SetColor({ 0.0f, 0.0f, 0.0f, color.w });
@@ -558,19 +547,18 @@ void Minimap::SetDoorsOpen(bool open)
     }
 }
 
-void Minimap::UpdateObjectMarkers()
-{
+void Minimap::UpdateObjectMarkers() {
     for (auto& marker : objectMarkers_) {
-        const bool isGenerator = marker.data.kind == MinimapObjectData::Kind::Generator;
-        const bool isTeleporter = marker.data.kind == MinimapObjectData::Kind::Teleporter;
-        const CG2Engine::Vector2 position = ConvertWorldToScreen(marker.data.position.x, marker.data.position.z);
+        const bool isGenerator = marker.data.kind == MinimapObjectData::Kind::kGenerator;
+        const bool isTeleporter = marker.data.kind == MinimapObjectData::Kind::kTeleporter;
+        const cg2Engine::Vector2 position = ConvertWorldToScreen(marker.data.position.x, marker.data.position.z);
 
         // 発電機とテレポーターは見やすい一定径にし、ドアは実際の幅と厚さを最小サイズ付きで表示する
-        const CG2Engine::Vector2 size = isTeleporter
-            ? CG2Engine::Vector2{ kTeleporterMarkerDiameter, kTeleporterMarkerDiameter }
+        const cg2Engine::Vector2 size = isTeleporter
+            ? cg2Engine::Vector2{ kTeleporterMarkerDiameter, kTeleporterMarkerDiameter }
             : isGenerator
-            ? CG2Engine::Vector2{ kGeneratorMarkerDiameter, kGeneratorMarkerDiameter }
-            : CG2Engine::Vector2{
+            ? cg2Engine::Vector2{ kGeneratorMarkerDiameter, kGeneratorMarkerDiameter }
+            : cg2Engine::Vector2{
                 std::max(marker.data.size.x * minimapScale_, kDoorMarkerMinWidth),
                 std::max(marker.data.size.y * minimapScale_, kDoorMarkerMinThickness)
             };
@@ -588,22 +576,19 @@ void Minimap::UpdateObjectMarkers()
     }
 }
 
-void Minimap::SetSoundRange(float worldRadius)
-{
+void Minimap::SetSoundRange(float worldRadius) {
     // 銃声が届く範囲の半径を保存する
     soundRangeWorldRadius_ = worldRadius;
 }
 
-void Minimap::NotifyGunshot()
-{
+void Minimap::NotifyGunshot() {
     // 発砲した瞬間から光らせ始める
     gunshotFlashTimer_ = kGunshotFlashFrames;
 }
 
-void Minimap::UpdateFrameSprites(float width, float height)
-{
+void Minimap::UpdateFrameSprites(float width, float height) {
     // 外枠と背景の中心をそろえ、外枠だけ縦横に8ピクセル広げる。
-    const CG2Engine::Vector2 center{
+    const cg2Engine::Vector2 center{
         minimapOrigin_.x + width * 0.5f,
         minimapOrigin_.y + height * 0.5f
     };
@@ -617,14 +602,13 @@ void Minimap::UpdateFrameSprites(float width, float height)
     backgroundSprite_->Update();
 }
 
-void Minimap::ToggleExpanded()
-{
+void Minimap::ToggleExpanded() {
     if (!initialized_) {
         return;
     }
 
     // 変更前の配置情報を保存する
-    const CG2Engine::Vector2 oldOrigin = minimapOrigin_;
+    const cg2Engine::Vector2 oldOrigin = minimapOrigin_;
     const float oldScale = minimapScale_;
 
     // 通常表示と拡大表示を切り替える
@@ -654,18 +638,18 @@ void Minimap::ToggleExpanded()
     if (isExpanded_) {
         // 拡大時はミニマップを画面中央へ配置する
         minimapOrigin_.x =
-            (static_cast<float>(CG2Engine::WinApp::kClientWidth) -
+            (static_cast<float>(cg2Engine::WinApp::kClientWidth) -
                 minimapWidth) *
             0.5f;
 
         minimapOrigin_.y =
-            (static_cast<float>(CG2Engine::WinApp::kClientHeight) -
+            (static_cast<float>(cg2Engine::WinApp::kClientHeight) -
                 minimapHeight) *
             0.5f;
     } else {
         // 通常時はミニマップを画面右上へ戻す
         minimapOrigin_.x =
-            static_cast<float>(CG2Engine::WinApp::kClientWidth) -
+            static_cast<float>(cg2Engine::WinApp::kClientWidth) -
             kMinimapMargin -
             minimapWidth;
 
@@ -683,13 +667,13 @@ void Minimap::ToggleExpanded()
 
     // 壁の位置と大きさを新しい倍率へ更新する
     for (auto& sprite : mapSprites_) {
-        const CG2Engine::Vector2 oldPosition =
+        const cg2Engine::Vector2 oldPosition =
             sprite->GetPosition();
 
-        const CG2Engine::Vector2 oldSize =
+        const cg2Engine::Vector2 oldSize =
             sprite->GetSize();
 
-        const CG2Engine::Vector2 newPosition = {
+        const cg2Engine::Vector2 newPosition = {
             minimapOrigin_.x +
             (oldPosition.x - oldOrigin.x) *
             scaleRatio,

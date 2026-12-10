@@ -4,7 +4,7 @@
 #include <algorithm> // ★追加：リストからの削除用
 #include <atomic>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 // ------------------------------
 // 再生終了を検知するコールバック
@@ -279,4 +279,4 @@ void SoundManager::SoundPlayWave(const SoundData& soundData) {
     activeVoices_.push_back(std::move(callback));
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

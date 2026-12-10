@@ -1,11 +1,11 @@
 #pragma once
 #include <vector>
-#include "../../math/Math.h"
-#include "../../base/DirectX/DirectXCommon.h"
+#include "../../Math/Math.h"
+#include "../../Base/DirectX/DirectXCommon.h"
 #include "Line3DCommon.h"
-#include "../../2d/sprite/Sprite.h"
+#include "../../Graphics2D/Sprite/Sprite.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 struct DebugLineVertex {
     // 線分頂点の座標
@@ -59,4 +59,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

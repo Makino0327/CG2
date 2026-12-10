@@ -1,16 +1,17 @@
 #pragma once
+#include <cstdint>
 
-#include "../../engine/animation/Animation.h"
-#include "../../engine/utils/FrameTiming.h"
+#include "../../Engine/Animation/Animation.h"
+#include "../../Engine/Utils/FrameTiming.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
-namespace KnifeSwing {
+namespace knifeSwing {
     // 再生時間に合わせて、振り抜きと構えに戻る時刻を同じ割合で縮める。
-    inline constexpr int kFrameCount = 39;
-    inline constexpr float kFramesPerSecond = CG2Engine::FrameTiming::kFramesPerSecond;
+    inline constexpr std::int32_t kFrameCount = 39;
+    inline constexpr float kFramesPerSecond = cg2Engine::frameTiming::kFramesPerSecond;
     inline constexpr float kDuration = kFrameCount / kFramesPerSecond;
     inline constexpr float kTimingScale = kDuration / 0.90f;
     // 斬撃が正面を横切る時刻。画面と命中判定で同じ値を使う。
@@ -18,14 +19,12 @@ namespace KnifeSwing {
     // 歩行の接地中に足が後ろへ動く距離に合わせた、1フレームあたりの移動量。
     inline constexpr float kWalkSpeed = 0.054f;
 
-    inline bool CrossedImpact(float previousTime, float currentTime)
-    {
+    inline bool CrossedImpact(float previousTime, float currentTime) {
         return previousTime < kImpactTime && currentTime >= kImpactTime;
     }
 
     // 歩きの姿勢から振り始め、振り終わったら歩きの姿勢へ戻す。
-    inline float GetPoseWeight(float time)
-    {
+    inline float GetPoseWeight(float time) {
         const auto smooth = [](float value) {
             value = std::clamp(value, 0.0f, 1.0f);
             return value * value * (3.0f - 2.0f * value);
@@ -41,8 +40,7 @@ namespace KnifeSwing {
         bool IsActive() const { return frame_ < kFrameCount; }
         float GetTime() const { return frame_ / kFramesPerSecond; }
 
-        bool Advance()
-        {
+        bool Advance() {
             if (!IsActive()) { return false; }
             const float previousTime = GetTime();
             ++frame_;
@@ -50,11 +48,10 @@ namespace KnifeSwing {
         }
 
     private:
-        int frame_ = kFrameCount;
+        std::int32_t frame_ = kFrameCount;
     };
 
-    inline void Retime(CG2Engine::Animation& animation)
-    {
+    inline void Retime(cg2Engine::Animation& animation) {
         struct TimingKey { float source; float target; };
         // 元の斬撃を、構え・ため・振り抜き・戻しの区間ごとに調整する。
         const std::array<TimingKey, 6> timings{{

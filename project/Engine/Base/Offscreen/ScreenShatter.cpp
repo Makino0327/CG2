@@ -1,3 +1,4 @@
+#include <cstdint>
 #include "ScreenShatter.h"
 #include "../../../Resources/shaders/ScreenShatterKinds.h"
 #include <algorithm>
@@ -7,7 +8,7 @@
 #include <iterator>
 #include <random>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 namespace {
     // 着弾位置と割れ方を決める固定シード・境界条件。
@@ -24,8 +25,8 @@ namespace {
     const float kFragmentDelayJitter = 0.025f;
 
     // 着弾と破砕の二段階で出す粒子と画面の揺れ。
-    const int kImpactParticlesPerBurst = 48;
-    const int kSparksPerBurst = 32;
+    const std::int32_t kImpactParticlesPerBurst = 48;
+    const std::int32_t kSparksPerBurst = 32;
     const float kImpactKickSeconds = 0.025f;
     const float kImpactReboundDelay = 0.085f;
     const float kImpactReboundSeconds = 0.024f;
@@ -168,8 +169,8 @@ void ScreenShatter::CreateShards() {
     // 放射状の線に四隅へ向かう線も加え、画面全体を隙間なく分割する。
     // 四隅の線は外周まで必ず残し、破片が画面の角を覆えるようにする。
     std::vector<std::pair<float, bool>> angles;
-    constexpr int kRayCount = 32;
-    for (int i = 0; i < kRayCount; ++i) {
+    constexpr std::int32_t kRayCount = 32;
+    for (std::int32_t i = 0; i < kRayCount; ++i) {
         angles.push_back({ -kPi + (static_cast<float>(i) + unit(random) * 0.5f) * 2.0f * kPi / kRayCount, false });
     }
     for (Vector2 corner : { Vector2{0,0}, Vector2{1,0}, Vector2{1,1}, Vector2{0,1} }) {
@@ -177,8 +178,8 @@ void ScreenShatter::CreateShards() {
     }
     std::sort(angles.begin(), angles.end());
     // 着弾点の近くほどリングを詰め、中心は細かく砕け、外側は大きな破片になるようにする。
-    constexpr float radii[] = { 0.02f, 0.05f, 0.10f, 0.18f, 0.30f, 0.48f, 0.72f, 1.0f };
-    constexpr size_t kRings = std::size(radii);
+    constexpr float kRadii[] = { 0.02f, 0.05f, 0.10f, 0.18f, 0.30f, 0.48f, 0.72f, 1.0f };
+    constexpr size_t kRings = std::size(kRadii);
     const size_t count = angles.size();
     std::vector<std::array<Vector2, kRings>> rings(count);
     // 各リングの分割線を残し、隣り合う破片の境界を一致させる。
@@ -191,13 +192,13 @@ void ScreenShatter::CreateShards() {
             (ray.y > 0 ? 1.0f - impactUV_.y : -impactUV_.y) / ray.y;
         const float boundary = std::min(tx, ty);
         for (size_t ring = 0; ring < kRings; ++ring) {
-            const float radius = radii[ring] * (ring == kRings-1 ? 1.0f : kFractureRadiusBaseScale + unit(random) * kFractureRadiusVariation);
+            const float radius = kRadii[ring] * (ring == kRings-1 ? 1.0f : kFractureRadiusBaseScale + unit(random) * kFractureRadiusVariation);
             rings[i][ring] = { impactUV_.x + ray.x * boundary * radius, impactUV_.y + ray.y * boundary * radius };
             // 放射状の亀裂を外周まで残し、破片を重ならない三角形・四角形にする。
             active[i][ring] = true;
         }
     }
-    auto AddShard = [&](std::vector<Vector2> points) {
+    auto addShard = [&](std::vector<Vector2> points) {
         Shard shard{};
         // 分割の向きをランダムにし、同じ向きの対角線が並んで格子に見えるのを防ぐ。
         if (points.size() > 3 && unit(random) < 0.5f) {
@@ -233,7 +234,7 @@ void ScreenShatter::CreateShards() {
     };
     size_t triangles = 0;
     for (size_t i = 0; i < count; ++i) {
-        AddShard({ impactUV_, rings[i][0], rings[(i+1)%count][0] });
+        addShard({ impactUV_, rings[i][0], rings[(i+1)%count][0] });
         ++triangles;
     }
     for (size_t ring = 1; ring < kRings; ++ring) {
@@ -249,12 +250,12 @@ void ScreenShatter::CreateShards() {
             }
             points.push_back(rings[b][ring]);
             triangles += points.size()-2;
-            AddShard(std::move(points));
+            addShard(std::move(points));
         }
     }
     // 着弾と画面が砕ける瞬間に、それぞれ48個の火花と小片を出す。
     impactParticles_.clear();
-    for (int i = 0; i < 2 * kImpactParticlesPerBurst; ++i) {
+    for (std::int32_t i = 0; i < 2 * kImpactParticlesPerBurst; ++i) {
         const bool spark = i%kImpactParticlesPerBurst < kSparksPerBurst;
         const float angle = unit(random)*2.0f*kPi;
         const float speed = spark ? 3.0f+unit(random)*5.0f : 1.0f+unit(random)*2.0f;
@@ -286,12 +287,12 @@ void ScreenShatter::UpdateVertices() {
     // 速度は時間とともに減り、破片は空中で静止していく。経過時間を「進んだ量」に変換する。
     // 減速をゆるめにして、演出の最後まで少しずつ動き続けるスローモーションに見せる。
     constexpr float kDrag = 1.2f;
-    auto Travel = [&](const Shard& shard) {
+    auto travel = [&](const Shard& shard) {
         const float t = std::max(0.0f, time_-shard.delay);
         return (1.0f-std::exp(-kDrag*t))/kDrag;
     };
     std::sort(shards_.begin(), shards_.end(), [&](const Shard& a, const Shard& b) {
-        return a.velocity.z*Travel(a) > b.velocity.z*Travel(b);
+        return a.velocity.z*travel(a) > b.velocity.z*travel(b);
     });
     // 撃った反動でカメラが跳ね上がるため、画面は一瞬下へ沈んで小さく戻る。
     const float kickAge = time_/kImpactKickSeconds;
@@ -306,9 +307,9 @@ void ScreenShatter::UpdateVertices() {
     // 着弾直後の拡大で揺れの隙間を隠し、溜めの間はじわじわ寄って緊張感を出す。
     // 割れる瞬間には画面を前へ打ち出すように一度だけ大きく拡大する。
     // 弾が当たった瞬間にも小さく打ち込む。
-    auto Punch = [](float age) { return age > 0.0f ? age*std::exp(1.0f-age) : 0.0f; };
-    const float punch = Punch((impactTime-kBreakDelay)/kBreakPunchSeconds);
-    const float hitPunch = Punch(impactTime/kImpactPunchSeconds);
+    auto calcPunch = [](float age) { return age > 0.0f ? age*std::exp(1.0f-age) : 0.0f; };
+    const float punch = calcPunch((impactTime-kBreakDelay)/kBreakPunchSeconds);
+    const float hitPunch = calcPunch(impactTime/kImpactPunchSeconds);
     const float zoom = 1.0f+0.10f*std::exp(-time_*13.0f)+0.05f*hitPunch
         +0.04f*std::clamp(impactTime/kBreakDelay,0.0f,1.0f)+0.16f*punch;
     // 演出の終わりに残った破片を消し、本編の読み込み前の黒画面へつなぐ。
@@ -316,7 +317,7 @@ void ScreenShatter::UpdateVertices() {
     size_t index = 0;
     for (const Shard& shard : shards_) {
         // 移動も回転も同じ減速で止まり、飛び散った形のまま宙に浮いて見える。
-        const float t = Travel(shard);
+        const float t = travel(shard);
         const float cx = std::cos(shard.spin.x*t), sx = std::sin(shard.spin.x*t);
         const float cy = std::cos(shard.spin.y*t), sy = std::sin(shard.spin.y*t);
         const float cz = std::cos(shard.spin.z*t), sz = std::sin(shard.spin.z*t);
@@ -324,7 +325,7 @@ void ScreenShatter::UpdateVertices() {
         const float distance = 1.0f+shard.velocity.z*t;
         const float alpha = fadeOut*std::clamp(4.0f-distance,0.0f,1.0f);
         const float appearance = 0.58f+0.42f*std::abs(cx*cy);
-        auto Project = [&](const Vector2& uv) {
+        auto project = [&](const Vector2& uv) {
             const float x = (uv.x-shard.center.x)*2.0f*aspect;
             const float y = (shard.center.y-uv.y)*2.0f;
             const float rx = x*cy+y*sx*sy;
@@ -349,7 +350,7 @@ void ScreenShatter::UpdateVertices() {
             };
             for (size_t v = 0; v < 3; ++v) {
                 Vertex& vertex = vertexData_[index++];
-                vertex.position = Project(shard.uv[corners[v]]);
+                vertex.position = project(shard.uv[corners[v]]);
                 vertex.uv = shard.uv[corners[v]];
                 vertex.barycentric = barycentric[v];
                 vertex.appearance = { appearance, alpha };
@@ -393,14 +394,14 @@ void ScreenShatter::UpdateVertices() {
         const Vector2 impactWorld{ (impactUV_.x-0.5f)*2.0f*aspect, (0.5f-impactUV_.y)*2.0f };
         constexpr float kStartDepth = 0.3f;
         // 奥行きごと補間して透視投影し、遠ざかるほど小さく速度も落ちて見えるようにする。
-        auto BulletScreen = [&](float progress, float& depth) {
+        auto bulletScreen = [&](float progress, float& depth) {
             depth = kStartDepth+(1.0f-kStartDepth)*progress;
             return Vector2{ (startWorld.x+(impactWorld.x-startWorld.x)*progress)/depth*zoom,
                 (startWorld.y+(impactWorld.y-startWorld.y)*progress)/depth*zoom };
         };
         float headDepth = 0.0f, tailDepth = 0.0f;
-        const Vector2 head = BulletScreen(headProgress, headDepth);
-        const Vector2 tail = BulletScreen(tailProgress, tailDepth);
+        const Vector2 head = bulletScreen(headProgress, headDepth);
+        const Vector2 tail = bulletScreen(tailProgress, tailDepth);
         const float length = std::max(std::hypot(head.x-tail.x, head.y-tail.y), 0.0001f);
         const Vector2 direction{ (head.x-tail.x)/length, (head.y-tail.y)/length };
         const Vector2 normal{ -direction.y, direction.x };
@@ -461,4 +462,4 @@ void ScreenShatter::Draw() {
     Transition(list, snapshot_->GetResource(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

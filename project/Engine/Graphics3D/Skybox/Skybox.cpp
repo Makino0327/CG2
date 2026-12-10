@@ -1,13 +1,12 @@
 #include "Skybox.h"
 #include "SkyboxCommon.h"
-#include "../../base/DirectX/DirectXCommon.h"
+#include "../../Base/DirectX/DirectXCommon.h"
 #include <cassert>
 #include <cstring>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void Skybox::Initialize(SkyboxCommon* skyboxCommon)
-{
+void Skybox::Initialize(SkyboxCommon* skyboxCommon) {
     assert(skyboxCommon);
     skyboxCommon_ = skyboxCommon;
 
@@ -25,8 +24,7 @@ void Skybox::Initialize(SkyboxCommon* skyboxCommon)
     textureIndex_ = textureManager->GetSrvIndex(textureFilePath_);
 }
 
-void Skybox::Update()
-{
+void Skybox::Update() {
     assert(camera_);
     assert(transformationMatrixData_);
 
@@ -40,12 +38,11 @@ void Skybox::Update()
     Matrix4x4 viewProjectionMatrix = camera_->GetViewProjectionMatrix();
     Matrix4x4 worldViewProjectionMatrix = Multiply(worldMatrix, viewProjectionMatrix);
 
-    transformationMatrixData_->World = worldMatrix;
-    transformationMatrixData_->WVP = worldViewProjectionMatrix;
+    transformationMatrixData_->world = worldMatrix;
+    transformationMatrixData_->wvp = worldViewProjectionMatrix;
 }
 
-void Skybox::Draw()
-{
+void Skybox::Draw() {
     assert(skyboxCommon_);
 
     DirectXCommon* dxCommon = skyboxCommon_->GetDxCommon();
@@ -69,8 +66,7 @@ void Skybox::Draw()
     commandList->DrawIndexedInstanced(UINT(indices_.size()), 1, 0, 0, 0);
 }
 
-void Skybox::CreateVertexData()
-{
+void Skybox::CreateVertexData() {
     DirectXCommon* dxCommon = skyboxCommon_->GetDxCommon();
 
     vertices_ = {
@@ -93,8 +89,7 @@ void Skybox::CreateVertexData()
     vertexBufferView_.StrideInBytes = sizeof(SkyboxVertexData);
 }
 
-void Skybox::CreateIndexData()
-{
+void Skybox::CreateIndexData() {
     DirectXCommon* dxCommon = skyboxCommon_->GetDxCommon();
 
     indices_ = {
@@ -117,19 +112,17 @@ void Skybox::CreateIndexData()
     indexBufferView_.Format = DXGI_FORMAT_R32_UINT;
 }
 
-void Skybox::CreateTransformationMatrix()
-{
+void Skybox::CreateTransformationMatrix() {
     DirectXCommon* dxCommon = skyboxCommon_->GetDxCommon();
 
     transformationMatrixResource_ = dxCommon->CreateBufferResource(sizeof(TransformationMatrix));
     transformationMatrixResource_->Map(0, nullptr, reinterpret_cast<void**>(&transformationMatrixData_));
 
-    transformationMatrixData_->WVP = MakeIdentity4x4();
-    transformationMatrixData_->World = MakeIdentity4x4();
+    transformationMatrixData_->wvp = MakeIdentity4x4();
+    transformationMatrixData_->world = MakeIdentity4x4();
 }
 
-void Skybox::CreateMaterial()
-{
+void Skybox::CreateMaterial() {
     DirectXCommon* dxCommon = skyboxCommon_->GetDxCommon();
 
     materialResource_ = dxCommon->CreateBufferResource(sizeof(Material));
@@ -147,4 +140,4 @@ void Skybox::CreateMaterial()
     materialData_->uvTransform = MakeIdentity4x4();
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

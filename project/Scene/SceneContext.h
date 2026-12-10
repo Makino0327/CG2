@@ -1,7 +1,7 @@
 // SceneContext.h
 #pragma once
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 // 前方宣言（インクルードを減らしてコンパイルを早くするため）
 class DirectXCommon;
@@ -33,4 +33,4 @@ struct SceneContext {
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

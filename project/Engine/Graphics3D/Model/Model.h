@@ -1,15 +1,14 @@
 #pragma once
-#include "../../base/DirectX/DirectXCommon.h"
+#include "../../Base/DirectX/DirectXCommon.h"
 #include "ModelStructs.h"
 #include "ModelCommon.h"
 #include <string_view>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 enum class LightingType;
 
-class Model
-{
+class Model {
 public:
 	//初期化
 	void Initialize(ModelCommon* modelCommon,const std::string& directorypath,const std::string& filename);
@@ -110,4 +109,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

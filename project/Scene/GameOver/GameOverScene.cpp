@@ -1,13 +1,14 @@
+#include <cstdint>
 #include "GameOverScene.h"
 #include <numbers>
-#include "../../engine/base/winapp/WinApp.h"
-#include "../../engine/utils/FrameTiming.h"
+#include "../../Engine/Base/WinApp/WinApp.h"
+#include "../../Engine/Utils/FrameTiming.h"
 #include <algorithm>
 #include <cmath>
-#include "../../engine/2d/sprite/Sprite.h"
-#include "../../engine/2d/sprite/SpriteCommon.h"
-#include "../../engine/base/offscreen/OffscreenRenderer.h"
-#include "../../engine/utils/Logger.h"
+#include "../../Engine/Graphics2D/Sprite/Sprite.h"
+#include "../../Engine/Graphics2D/Sprite/SpriteCommon.h"
+#include "../../Engine/Base/Offscreen/OffscreenRenderer.h"
+#include "../../Engine/Utils/Logger.h"
 #include "GameOverEffect.h"
 
 namespace {
@@ -20,25 +21,25 @@ namespace {
     const float kGameOverSelectionResponse = 0.16f;
     const float kGameOverConfirmFlashDecayFrames = 11.0f;
     const float kGameOverBlackFadeFrames = 40.0f;
-    const int kGameOverMenuReadyFrame = 74;
+    const std::int32_t kGameOverMenuReadyFrame = 74;
     const float kGameOverEffectRevealFrames = 72.0f;
 
     // 見出しとボタン文字の画像領域および画面上の配置。
-    const CG2Engine::Vector2 kHeadlineTextureSize{ 1280.0f, 160.0f };
-    const CG2Engine::Vector2 kHeadlinePosition{ 128.0f, 250.0f };
-    const CG2Engine::Vector2 kHeadlineSize{ 1024.0f, 128.0f };
-    const CG2Engine::Vector2 kGameOverButtonLabelSize{ 240.0f, 36.0f };
+    const cg2Engine::Vector2 kHeadlineTextureSize{ 1280.0f, 160.0f };
+    const cg2Engine::Vector2 kHeadlinePosition{ 128.0f, 250.0f };
+    const cg2Engine::Vector2 kHeadlineSize{ 1024.0f, 128.0f };
+    const cg2Engine::Vector2 kGameOverButtonLabelSize{ 240.0f, 36.0f };
     const float kGameOverButtonLabelX = 520.0f;
     const float kGameOverButtonLabelYOffset = 2.0f;
     const float kGameOverUnderlineYOffset = 40.0f;
-    const CG2Engine::Vector3 kGameOverGlowRgb{ 1.0f, 0.015f, 0.025f };
+    const cg2Engine::Vector3 kGameOverGlowRgb{ 1.0f, 0.015f, 0.025f };
 
     // ゲームオーバー画面の配置・色・表示時刻は、変更前の値を維持する。
-    constexpr int kFadeDuration = 30;
-    constexpr int kDemoRestartFrames = 3 * CG2Engine::FrameTiming::kFramesPerSecond;
-    constexpr CG2Engine::Vector2 kButtonTextureSize{ 512.0f, 64.0f };
-    constexpr CG2Engine::Vector2 kTitleButtonLeftTop{ 0.0f, 256.0f };
-    constexpr CG2Engine::Vector2 kRestartButtonLeftTop{ 512.0f, 256.0f };
+    constexpr std::int32_t kFadeDuration = 30;
+    constexpr std::int32_t kDemoRestartFrames = 3 * cg2Engine::frameTiming::kFramesPerSecond;
+    constexpr cg2Engine::Vector2 kButtonTextureSize{ 512.0f, 64.0f };
+    constexpr cg2Engine::Vector2 kTitleButtonLeftTop{ 0.0f, 256.0f };
+    constexpr cg2Engine::Vector2 kRestartButtonLeftTop{ 512.0f, 256.0f };
     constexpr const char* kLabelTexture = "Resources/result/result_labels.png";
     constexpr float kGameOverButtonX = 500.0f;
     constexpr float kGameOverButtonY = 470.0f;
@@ -59,7 +60,7 @@ GameOverScene::~GameOverScene() = default;
 void GameOverScene::CreateContent() {
     // 死亡背景の利用可否は、この画面の内部だけで判断する。
     usesDeathBackground_ = GetContext().offscreenRenderer && GetContext().offscreenRenderer->HasDeathSceneCapture();
-    if (usesDeathBackground_) { CG2Engine::Logger::Log("[DeathSequence] Game over background ready."); }
+    if (usesDeathBackground_) { cg2Engine::logger::Log("[DeathSequence] Game over background ready."); }
     // 黒い下地の上に、毎フレーム動く筋と煙のパーティクルを描く。
     gameOverBackground_ = CreateBackground({0,0,0,1});
     gameOverEffect_ = std::make_unique<GameOverEffect>();
@@ -69,7 +70,7 @@ void GameOverScene::CreateContent() {
     // 見出しは背景と分け、明るい文字を中央へゆっくり浮かび上がらせる。
     gameOverHeadline_ = CreateLabel({0,0}, kHeadlineTextureSize, kHeadlinePosition, kHeadlineSize,kGameOverLabels);
     ConfigureMenu({kGameOverButtonX,kGameOverButtonY,kGameOverButtonWidth,kGameOverButtonHeight,kGameOverButtonSpacing},
-        {Action::Restart,Action::Title}, kDemoRestartFrames-kFadeDuration+1);
+        {Action::kRestart,Action::kTitle}, kDemoRestartFrames-kFadeDuration+1);
     buttonLabels_.clear();
     gameOverUnderlines_.clear();
     gameOverIndicators_.clear();
@@ -78,10 +79,10 @@ void GameOverScene::CreateContent() {
     for (size_t i = 0; i < GetButtonCount(); ++i) {
         const float y = kGameOverButtonY + kGameOverButtonSpacing * static_cast<float>(i);
         // 日本語の「リスタート」「タイトルへ戻る」を、タイトルと同じ文字サイズで出す。
-        const CG2Engine::Vector2 texturePosition = GetButtonAction(i) == Action::Restart
+        const cg2Engine::Vector2 texturePosition = GetButtonAction(i) == Action::kRestart
             ? kRestartButtonLeftTop : kTitleButtonLeftTop;
         // 文字より先に薄い輪郭を描き、中央の文字を読めるまま赤い光をにじませる。
-        std::array<CG2Engine::Sprite*, kGlowsPerRing * kGlowRingCount> glows{};
+        std::array<cg2Engine::Sprite*, kGlowsPerRing * kGlowRingCount> glows{};
         for (auto& glow : glows) {
             glow = CreateLabel(texturePosition,kButtonTextureSize,{ kGameOverButtonLabelX, y + kGameOverButtonLabelYOffset }, kGameOverButtonLabelSize,kLabelTexture);
             glow->SetColor({kGameOverGlowRgb.x, kGameOverGlowRgb.y, kGameOverGlowRgb.z,0.0f});
@@ -92,7 +93,7 @@ void GameOverScene::CreateContent() {
         gameOverUnderlines_.push_back(CreateUiRect({602,y + kGameOverUnderlineYOffset},{76,1},{0.70f,0.63f,0.61f,0}));
     }
     // 入場時と決定後の暗転は、必ず文字より手前に描く。
-    fadeSprite_ = CreateUiRect({ 0,0 }, { CG2Engine::WinApp::kClientWidth, CG2Engine::WinApp::kClientHeight }, { 0,0,0,1 });
+    fadeSprite_ = CreateUiRect({ 0,0 }, { cg2Engine::WinApp::kClientWidth, cg2Engine::WinApp::kClientHeight }, { 0,0,0,1 });
 }
 
 void GameOverScene::UpdateGameOverVisuals() {
@@ -104,7 +105,7 @@ void GameOverScene::UpdateGameOverVisuals() {
     gameOverHeadline_->SetColor({ 1.0f,0.97f,0.94f,headingAlpha });
     for (size_t i = 0; i < buttonLabels_.size(); ++i) {
         // タイトルと同じ速さで文字を明るくし、細い下線を中央から伸ばす。
-        const float target = static_cast<int>(i) == GetSelectedButton() ? 1.0f : 0.0f;
+        const float target = static_cast<std::int32_t>(i) == GetSelectedButton() ? 1.0f : 0.0f;
         gameOverSelection_[i] += (target-gameOverSelection_[i])*kGameOverSelectionResponse;
         const float selected = gameOverSelection_[i];
         // 決定した瞬間が最も明るくなり、約0.2秒で赤い発光を弱める。
@@ -121,11 +122,11 @@ void GameOverScene::UpdateGameOverVisuals() {
             const float angle = static_cast<float>(j % kGlowsPerRing) * (2.0f * std::numbers::pi_v<float> / kGlowsPerRing);
             const bool inner = j < kGlowsPerRing;
             const float radius = (inner ? 1.5f : 4.0f)+(1.0f-flash)*1.5f;
-            CG2Engine::Sprite* glow = gameOverButtonGlows_[i][j];
+            cg2Engine::Sprite* glow = gameOverButtonGlows_[i][j];
             glow->SetPosition({kGameOverButtonLabelX + std::cos(angle)*radius,y + kGameOverButtonLabelYOffset + std::sin(angle)*radius});
             glow->SetColor({kGameOverGlowRgb.x, kGameOverGlowRgb.y, kGameOverGlowRgb.z,menuAlpha*flash*(inner ? 0.13f : 0.055f)});
         }
-        gameOverUnderlines_[i]->SetPosition({CG2Engine::WinApp::kClientWidth * 0.5f - width * 0.5f, y + kGameOverUnderlineYOffset});
+        gameOverUnderlines_[i]->SetPosition({cg2Engine::WinApp::kClientWidth * 0.5f - width * 0.5f, y + kGameOverUnderlineYOffset});
         gameOverUnderlines_[i]->SetSize({width,1.0f+1.5f*flash});
         gameOverUnderlines_[i]->SetColor({0.70f+0.30f*flash,0.63f-0.60f*flash,
             0.61f-0.57f*flash,menuAlpha*selected*(0.65f+0.35f*flash)});
@@ -138,12 +139,12 @@ void GameOverScene::UpdateGameOverVisuals() {
 
 void GameOverScene::UpdateContent() {
     // 初期表示では時刻を進めず、通常更新から背景の動作を開始する。
-    if (GetFrame() > 0) { gameOverEffect_->Update(CG2Engine::FrameTiming::kSecondsPerFrame); }
+    if (GetFrame() > 0) { gameOverEffect_->Update(cg2Engine::frameTiming::kSecondsPerFrame); }
 }
 
 bool GameOverScene::IsMenuReady() const { return GetFrame() >= kGameOverMenuReadyFrame; }
 
-void GameOverScene::UpdateMenuVisuals(bool, int) {
+void GameOverScene::UpdateMenuVisuals(bool, std::int32_t) {
     UpdateGameOverVisuals();
     UpdateSprites();
 }

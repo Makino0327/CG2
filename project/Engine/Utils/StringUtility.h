@@ -1,10 +1,9 @@
 #pragma once
 #include <string>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-namespace StringUtility
-{
+namespace stringUtility {
 	// stringをwstirngに変換する
 	std::wstring ConvertString(const std::string& str);
 
@@ -12,4 +11,4 @@ namespace StringUtility
 	std::string ConvertString(const std::wstring& str);
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

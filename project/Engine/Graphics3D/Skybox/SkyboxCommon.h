@@ -1,14 +1,13 @@
 #pragma once
 #include <d3d12.h>
 #include <wrl.h>
-#include "../../base/DirectX/DirectXCommon.h"
-#include "../../../game/camera/Camera.h"
-#include "../../base/srv/SrvManager.h"
+#include "../../Base/DirectX/DirectXCommon.h"
+#include "../../../Game/Camera/Camera.h"
+#include "../../Base/Srv/SrvManager.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class SkyboxCommon
-{
+class SkyboxCommon {
 public:
     void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager);
 
@@ -35,4 +34,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

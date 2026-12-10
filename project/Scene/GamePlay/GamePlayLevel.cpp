@@ -1,4 +1,5 @@
-﻿#include "GamePlayScene.h"
+﻿#include <cstdint>
+#include "GamePlayScene.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,17 +11,16 @@
 #include <utility>
 #include <vector>
 
-#include "../../engine/3d/model/ModelManager.h"
-#include "../../engine/3d/obj3d/Object3d.h"
+#include "../../Engine/Graphics3D/Model/ModelManager.h"
+#include "../../Engine/Graphics3D/Object3d/Object3d.h"
 
 namespace {
 
     // レベルオブジェクトの階層をワールド座標の一覧に変換する
     void FlattenLevelObjectsRecursive(
         const LevelObjectData& objectData,
-        const CG2Engine::Vector3& parentTranslation,
-        std::vector<LevelObjectData>& outObjects)
-    {
+        const cg2Engine::Vector3& parentTranslation,
+        std::vector<LevelObjectData>& outObjects) {
         // 元の階層データを壊さないようにコピーして扱う
         LevelObjectData worldObject = objectData;
 
@@ -42,12 +42,11 @@ namespace {
     }
 
     // レベル内の全オブジェクトをワールド座標の一覧として返す
-    std::vector<LevelObjectData> FlattenAllLevelObjects(const LevelData& levelData)
-    {
+    std::vector<LevelObjectData> FlattenAllLevelObjects(const LevelData& levelData) {
         std::vector<LevelObjectData> allObjects;
 
         for (const LevelObjectData& objectData : levelData.objects) {
-            FlattenLevelObjectsRecursive(objectData, CG2Engine::Vector3{ 0.0f, 0.0f, 0.0f }, allObjects);
+            FlattenLevelObjectsRecursive(objectData, cg2Engine::Vector3{ 0.0f, 0.0f, 0.0f }, allObjects);
         }
 
         return allObjects;
@@ -55,8 +54,7 @@ namespace {
 }
 
 // レベルの配置データからプレイヤーの開始位置を設定する。
-void GamePlayScene::ApplyPlayerSpawnFromLevelData(const std::vector<LevelObjectData>& allObjects)
-{
+void GamePlayScene::ApplyPlayerSpawnFromLevelData(const std::vector<LevelObjectData>& allObjects) {
     // 読み込み時に一度だけ平坦化した一覧から、プレイヤーの開始位置を探す。
     for (const LevelObjectData& objectData : allObjects) {
         // Use the Player object as the spawn position source.
@@ -70,8 +68,7 @@ void GamePlayScene::ApplyPlayerSpawnFromLevelData(const std::vector<LevelObjectD
 }
 
 // 現在のレベルを読み直し、地形や敵、プレイヤーの開始位置を更新する。
-void GamePlayScene::ReloadLevel(bool isManualReload)
-{
+void GamePlayScene::ReloadLevel(bool isManualReload) {
     // 初回・F5・自動更新・ステージ移動のいずれも、最新のJSONを一度だけ読む。
     LevelData levelData = LevelLoader::LoadFile(levelFilePath_);
     const std::vector<LevelObjectData> allObjects = FlattenAllLevelObjects(levelData);
@@ -116,8 +113,7 @@ void GamePlayScene::ReloadLevel(bool isManualReload)
 }
 
 // 初回ロード用にJSONを読み、配置の一覧と経路探索の接続情報を準備する。
-GamePlayScene::PreparedLevel GamePlayScene::ReadInitialLevel(const std::string& path)
-{
+GamePlayScene::PreparedLevel GamePlayScene::ReadInitialLevel(const std::string& path) {
     // この処理はCPU側のJSON解析だけを行い、DirectXや共有カメラには触れない。
     PreparedLevel result;
     result.level = LevelLoader::LoadFile(path);
@@ -127,8 +123,7 @@ GamePlayScene::PreparedLevel GamePlayScene::ReadInitialLevel(const std::string& 
 }
 
 // 地形や設置物、当たり判定を消去して、配置をやり直せる状態にする。
-void GamePlayScene::ResetMapObjects()
-{
+void GamePlayScene::ResetMapObjects() {
     // 床を作り直すときは、前の配置に残っていた血だまりも片付ける。
     enemyBloodPools_.clear();
     ammoCrates_.clear();
@@ -153,8 +148,7 @@ void GamePlayScene::ResetMapObjects()
 
 // 配置データ1件からオブジェクトを作り、必要な当たり判定やミニマップ表示を登録する。
 void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
-    std::vector<MinimapObjectData>& minimapObjects)
-{
+    std::vector<MinimapObjectData>& minimapObjects) {
     // 初回の分割読み込みと、F5での再読み込みで同じ1個分の生成処理を使う。
 
     // 発電機より先に並んでいるEmptyも、名前で紐づけて保持する。
@@ -182,9 +176,9 @@ void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
         return;
     }
 
-    CG2Engine::ModelManager::GetInstance()->LoadModel(objectData.fileName);
+    cg2Engine::ModelManager::GetInstance()->LoadModel(objectData.fileName);
 
-    auto mapObject = std::make_unique<CG2Engine::Object3d>();
+    auto mapObject = std::make_unique<cg2Engine::Object3d>();
     mapObject->Initialize(GetContext().object3dCommon);
     mapObject->SetModel(objectData.fileName);
     mapObject->SetScale(objectData.scaling);
@@ -194,7 +188,7 @@ void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
 
     if (objectData.objectKind == "ammo_crate") {
         // 木箱は床ではなく、銃弾が当たって壊れる独立した障害物として管理する。
-        const CG2Engine::Vector3 halfSize{ std::abs(objectData.scaling.x), std::abs(objectData.scaling.y),
+        const cg2Engine::Vector3 halfSize{ std::abs(objectData.scaling.x), std::abs(objectData.scaling.y),
             std::abs(objectData.scaling.z) };
         const size_t wallIndex = wallColliders_.size();
         wallColliders_.push_back({ "BOX", objectData.translation,
@@ -235,7 +229,7 @@ void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
 
         // ミニマップにも登録する。表示は踏めるようになってから青い丸で行う
         MinimapObjectData marker;
-        marker.kind = MinimapObjectData::Kind::Teleporter;
+        marker.kind = MinimapObjectData::Kind::kTeleporter;
         marker.position = teleport.center;
         marker.size = { teleport.size.x, teleport.size.z };
         minimapObjects.push_back(marker);
@@ -264,17 +258,17 @@ void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
             objectData.objectKind == "generator" || objectData.objectKind == "door";
         if (isPlacedObstacle) {
             // 回転・拡縮した設置物を囲むBOXを作り、Blenderでの配置に合わせる
-            const CG2Engine::Matrix4x4 world = CG2Engine::MakeAffineMatrix(
+            const cg2Engine::Matrix4x4 world = cg2Engine::MakeAffineMatrix(
                 objectData.scaling, objectData.rotation, objectData.translation);
-            const CG2Engine::Vector3& center = objectData.collider.center;
-            const CG2Engine::Vector3& size = objectData.collider.size;
+            const cg2Engine::Vector3& center = objectData.collider.center;
+            const cg2Engine::Vector3& size = objectData.collider.size;
             const float localCenter[] = { center.x, center.y, center.z };
             const float localSize[] = { size.x, size.y, size.z };
             float worldCenter[3]{};
             float worldSize[3]{};
-            for (int axis = 0; axis < 3; ++axis) {
+            for (std::int32_t axis = 0; axis < 3; ++axis) {
                 worldCenter[axis] = world.m[3][axis];
-                for (int localAxis = 0; localAxis < 3; ++localAxis) {
+                for (std::int32_t localAxis = 0; localAxis < 3; ++localAxis) {
                     worldCenter[axis] += localCenter[localAxis] * world.m[localAxis][axis];
                     worldSize[axis] += std::fabs(localSize[localAxis] * world.m[localAxis][axis]);
                 }
@@ -298,7 +292,7 @@ void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
             // モデルの横軸を上から見た方向へ投影し、ドアの向きも合わせる
             MinimapObjectData marker;
             marker.kind = objectData.objectKind == "generator"
-                ? MinimapObjectData::Kind::Generator : MinimapObjectData::Kind::Door;
+                ? MinimapObjectData::Kind::kGenerator : MinimapObjectData::Kind::kDoor;
             marker.position = worldCollider.center;
             marker.size = {
                 std::fabs(size.x) * std::hypot(world.m[0][0], world.m[0][2]),
@@ -339,8 +333,7 @@ void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
 }
 
 // 地形と設置物をまとめて作り直し、ミニマップに配置を反映する。
-void GamePlayScene::CreateMapObjects(const std::vector<LevelObjectData>& allObjects)
-{
+void GamePlayScene::CreateMapObjects(const std::vector<LevelObjectData>& allObjects) {
     ResetMapObjects();
     std::vector<MinimapObjectData> markers;
     for (const auto& object : allObjects) { CreateMapObject(object, markers); }
@@ -348,8 +341,7 @@ void GamePlayScene::CreateMapObjects(const std::vector<LevelObjectData>& allObje
 }
 
 // 敵にこのステージの当たり判定、経路探索データ、血の演出を設定する。
-void GamePlayScene::ConfigureEnemyForLevel(Enemy& enemy)
-{
+void GamePlayScene::ConfigureEnemyForLevel(Enemy& enemy) {
     // 初期配置と増援で、敵の当たり判定と経路探索に同じデータを渡す。
     enemy.SetBloodParticleSystem(bloodParticleSystem_.get());
     enemy.SetFragmentPool(fragmentPool_);
@@ -360,17 +352,16 @@ void GamePlayScene::ConfigureEnemyForLevel(Enemy& enemy)
 }
 
 // レベルに設定された出現位置と巡回地点を使って通常の敵を配置する。
-void GamePlayScene::SpawnEnemies(const std::vector<LevelObjectData>& allObjects)
-{
+void GamePlayScene::SpawnEnemies(const std::vector<LevelObjectData>& allObjects) {
     // レベルデータから敵を作り直す
     enemies_.clear();
     ammoDrops_.clear(); // 別のレベルや再読み込みに回収前の弾薬を持ち越さない。
 
     // 敵オブジェクト名ごとに出現位置を保存する
-    std::unordered_map<std::string, CG2Engine::Vector3> enemySpawnMap;
+    std::unordered_map<std::string, cg2Engine::Vector3> enemySpawnMap;
 
     // 敵オブジェクト名と番号ごとにウェイポイント位置を保存する
-    std::unordered_map<std::string, std::vector<std::pair<int, CG2Engine::Vector3>>> enemyWaypointMap;
+    std::unordered_map<std::string, std::vector<std::pair<std::int32_t, cg2Engine::Vector3>>> enemyWaypointMap;
 
     // マップと同じ読み込み結果から敵と巡回地点を取得する。
 
@@ -382,7 +373,7 @@ void GamePlayScene::SpawnEnemies(const std::vector<LevelObjectData>& allObjects)
         if (waypointPos != std::string::npos) {
             std::string enemyName = name.substr(0, waypointPos);
             std::string indexText = name.substr(waypointPos + std::string("_Waypoint_").size());
-            int waypointIndex = std::stoi(indexText);
+            std::int32_t waypointIndex = std::stoi(indexText);
 
             // 対応する敵の名前に、このウェイポイントを登録する
             enemyWaypointMap[enemyName].push_back({ waypointIndex, objectData.translation });
@@ -405,10 +396,10 @@ void GamePlayScene::SpawnEnemies(const std::vector<LevelObjectData>& allObjects)
     tutorialEnemyTotals_.clear();
     for (const auto& enemyEntry : enemySpawnMap) {
         const std::string& enemyName = enemyEntry.first;
-        const CG2Engine::Vector3& spawnPosition = enemyEntry.second;
+        const cg2Engine::Vector3& spawnPosition = enemyEntry.second;
 
         // 敵に渡す前にウェイポイントを番号順に並べる
-        std::vector<CG2Engine::Vector3> waypoints;
+        std::vector<cg2Engine::Vector3> waypoints;
         auto found = enemyWaypointMap.find(enemyName);
         if (found != enemyWaypointMap.end()) {
             auto& waypointPairs = found->second;
@@ -416,7 +407,7 @@ void GamePlayScene::SpawnEnemies(const std::vector<LevelObjectData>& allObjects)
             std::sort(
                 waypointPairs.begin(),
                 waypointPairs.end(),
-                [](const std::pair<int, CG2Engine::Vector3>& a, const std::pair<int, CG2Engine::Vector3>& b) {
+                [](const std::pair<std::int32_t, cg2Engine::Vector3>& a, const std::pair<std::int32_t, cg2Engine::Vector3>& b) {
                     return a.first < b.first;
                 });
 
@@ -434,8 +425,7 @@ void GamePlayScene::SpawnEnemies(const std::vector<LevelObjectData>& allObjects)
 }
 
 // レベルの配置データからボスを生成し、地形の当たり判定を設定する。
-void GamePlayScene::SpawnBosses(const std::vector<LevelObjectData>& allObjects)
-{
+void GamePlayScene::SpawnBosses(const std::vector<LevelObjectData>& allObjects) {
     // レベルデータからボスを作り直す
     bosses_.clear();
 

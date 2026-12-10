@@ -1,17 +1,18 @@
+#include <cstdint>
 #include "Player.h"
 #include <numbers>
-#include "../../engine/utils/FrameTiming.h"
+#include "../../Engine/Utils/FrameTiming.h"
 #include "PlayerMuzzle.h"
 #include "ShootingBloom.h"
 #include "BulletAim.h"
-#include "../collision/BodyContact.h"
-#include "../common/BloodSplatter.h"
-#include "../../engine/3d/model/ModelManager.h" // 薬莢のモデルを読み込む。
+#include "../Collision/BodyContact.h"
+#include "../Common/BloodSplatter.h"
+#include "../../Engine/Graphics3D/Model/ModelManager.h" // 薬莢のモデルを読み込む。
 #include <cfloat>   // FLT_MAX
 #include <algorithm>
 #include <cmath>
 #include <random>
-#include "../../engine/particle/Particle.h"
+#include "../../Engine/Particle/Particle.h"
 namespace {
     // 移動・被弾・照準の方向を決めるしきい値と追従量。
     const float kMovementEpsilonSquared = 0.000001f;
@@ -28,22 +29,20 @@ namespace {
     const float kKnockbackStopSpeedSquared = 0.0001f;
 
     // 薬莢を明るい真ちゅう色で表示し、消えるときはアルファだけを変える。
-    const CG2Engine::Vector4 kCasingColor{ 0.90f, 0.65f, 0.23f, 1.0f };
+    const cg2Engine::Vector4 kCasingColor{ 0.90f, 0.65f, 0.23f, 1.0f };
 }
 
 
-void Player::Initialize(CG2Engine::Object3dCommon* common, CG2Engine::Input* input, CG2Engine::ParticleSystem* particles)
-{
+void Player::Initialize(cg2Engine::Object3dCommon* common, cg2Engine::Input* input, cg2Engine::ParticleSystem* particles) {
     // 一度で初期化する呼び出しにも、分割読み込みと同じ処理を使う。
     BeginInitialize(common, input, particles);
     while (!ContinueInitialize()) {}
 }
 
 void Player::BeginInitialize(
-    CG2Engine::Object3dCommon* object3dCommon,
-    CG2Engine::Input* input,
-    CG2Engine::ParticleSystem* particleSystem)
-{
+    cg2Engine::Object3dCommon* object3dCommon,
+    cg2Engine::Input* input,
+    cg2Engine::ParticleSystem* particleSystem) {
     input_ = input;
 
 #ifdef _DEBUG
@@ -72,7 +71,7 @@ void Player::BeginInitialize(
     casings_.reserve(kCasingCapacity);
 
     // 円柱と底の縁を持つ薬莢モデルを読み込み、古い演出をリセットする。
-    CG2Engine::ModelManager::GetInstance()->LoadModel("casing/casing.obj");
+    cg2Engine::ModelManager::GetInstance()->LoadModel("casing/casing.obj");
     BloodPool::PreloadAssets();
     casings_.clear();
     bloodPool_ = {};
@@ -80,7 +79,7 @@ void Player::BeginInitialize(
     knockbackVelocity_ = {}; // 初期化前の被弾移動を残さない。
 
     // プレイヤーのモデルを作る
-    object_ = std::make_unique<CG2Engine::Object3d>();
+    object_ = std::make_unique<cg2Engine::Object3d>();
 
     // 3D描画の共通設定を渡す
     object_->Initialize(object3dCommon);
@@ -91,23 +90,23 @@ void Player::BeginInitialize(
 
     // 柄の原点を右手のボーンへ取り付けるため、モデルとボーン番号を先に準備する。
     constexpr char kHeldKnifeModel[] = "knife/knife.obj";
-    CG2Engine::ModelManager::GetInstance()->LoadModel(kHeldKnifeModel);
-    heldKnife_ = std::make_unique<CG2Engine::Object3d>();
+    cg2Engine::ModelManager::GetInstance()->LoadModel(kHeldKnifeModel);
+    heldKnife_ = std::make_unique<cg2Engine::Object3d>();
     heldKnife_->Initialize(object3dCommon);
     heldKnife_->SetModel(kHeldKnifeModel);
-    CG2Engine::ModelManager::GetInstance()->LoadModel(HeldWeapon::kAssaultRifle.model);
-    heldRifle_ = std::make_unique<CG2Engine::Object3d>();
+    cg2Engine::ModelManager::GetInstance()->LoadModel(heldWeapon::kAssaultRifle.model);
+    heldRifle_ = std::make_unique<cg2Engine::Object3d>();
     heldRifle_->Initialize(object3dCommon);
-    heldRifle_->SetModel(HeldWeapon::kAssaultRifle.model);
+    heldRifle_->SetModel(heldWeapon::kAssaultRifle.model);
     // ショットガンは本体と、発砲後に前後させるポンプを別々に持つ。
-    CG2Engine::ModelManager::GetInstance()->LoadModel(HeldWeapon::kShotgun.model);
-    CG2Engine::ModelManager::GetInstance()->LoadModel(HeldWeapon::kShotgunPumpModel);
-    heldShotgun_ = std::make_unique<CG2Engine::Object3d>();
+    cg2Engine::ModelManager::GetInstance()->LoadModel(heldWeapon::kShotgun.model);
+    cg2Engine::ModelManager::GetInstance()->LoadModel(heldWeapon::kShotgunPumpModel);
+    heldShotgun_ = std::make_unique<cg2Engine::Object3d>();
     heldShotgun_->Initialize(object3dCommon);
-    heldShotgun_->SetModel(HeldWeapon::kShotgun.model);
-    heldShotgunPump_ = std::make_unique<CG2Engine::Object3d>();
+    heldShotgun_->SetModel(heldWeapon::kShotgun.model);
+    heldShotgunPump_ = std::make_unique<cg2Engine::Object3d>();
     heldShotgunPump_->Initialize(object3dCommon);
-    heldShotgunPump_->SetModel(HeldWeapon::kShotgunPumpModel);
+    heldShotgunPump_->SetModel(heldWeapon::kShotgunPumpModel);
     shotgunPump_.Cancel();
     const auto& joints = object_->GetSkeleton().jointMap;
     const auto wrist = joints.find("Wrist.R");
@@ -121,15 +120,15 @@ void Player::BeginInitialize(
 
     // 手持ちにはUIと同じモデルを使う。投げた後の点滅用マテリアルからは独立させる。
     constexpr char kHeldGrenadeModel[] = "./grenade/grenade.obj";
-    CG2Engine::ModelManager::GetInstance()->LoadModel(kHeldGrenadeModel);
-    heldGrenade_ = std::make_unique<CG2Engine::Object3d>();
+    cg2Engine::ModelManager::GetInstance()->LoadModel(kHeldGrenadeModel);
+    heldGrenade_ = std::make_unique<cg2Engine::Object3d>();
     heldGrenade_->Initialize(object3dCommon);
     heldGrenade_->SetModel(kHeldGrenadeModel);
     heldGrenade_->SetScale({ kHeldGrenadeScale, kHeldGrenadeScale, kHeldGrenadeScale });
 
     animationLoadStep_ = 0;
     loadingAnimations_ = true;
-    currentMotion_ = Motion::Count;
+    currentMotion_ = Motion::kCount;
     suppressFireUntilRelease_ = false;
 
     // プレイヤーの大きさを設定する
@@ -146,9 +145,8 @@ void Player::BeginInitialize(
 
 }
 
-bool Player::IsJointInBranch(const std::string& name, const std::string_view& root) const
-{
-    const CG2Engine::Skeleton& skeleton = object_->GetSkeleton();
+bool Player::IsJointInBranch(const std::string& name, const std::string_view& root) const {
+    const cg2Engine::Skeleton& skeleton = object_->GetSkeleton();
     const auto found = skeleton.jointMap.find(name);
     if (found == skeleton.jointMap.end()) { return false; }
     std::optional<int32_t> joint = found->second;
@@ -159,10 +157,9 @@ bool Player::IsJointInBranch(const std::string& name, const std::string_view& ro
     return false;
 }
 
-void Player::PrepareAimingAnimations()
-{
+void Player::PrepareAimingAnimations() {
     // 上半身の姿勢を構えモーションへ固定し、射撃反動から脚のキーを除く。
-    const CG2Engine::Animation& aiming = animations_[static_cast<size_t>(Motion::AimIdle)];
+    const cg2Engine::Animation& aiming = animations_[static_cast<size_t>(Motion::kAimIdle)];
     object_->SetAnimationParentReference("Abdomen", aiming);
     std::erase_if(shootingOverlay_.nodeAnimations,
         [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
@@ -170,8 +167,7 @@ void Player::PrepareAimingAnimations()
 
 namespace {
     // 複数の足運びを作る際に、元のモーションの周期をまとめて伸ばす。
-    void ScaleAnimationTime(CG2Engine::Animation& animation, float timeScale)
-    {
+    void ScaleAnimationTime(cg2Engine::Animation& animation, float timeScale) {
         if (timeScale == 1.0f) { return; }
         animation.duration *= timeScale;
         for (auto& [name, node] : animation.nodeAnimations) {
@@ -183,11 +179,10 @@ namespace {
 
     // 構えの最初の姿勢を基準に、移動モーションの動きを残す量を調整する。
     template<class Value, class Interpolate>
-    void BlendReadyCurve(CG2Engine::AnimationCurve<Value>& movement, const CG2Engine::AnimationCurve<Value>& ready,
-        float movementWeight, Interpolate interpolate)
-    {
+    void BlendReadyCurve(cg2Engine::AnimationCurve<Value>& movement, const cg2Engine::AnimationCurve<Value>& ready,
+        float movementWeight, Interpolate interpolate) {
         if (ready.keyframes.empty() || (movementWeight == 1.0f && !movement.keyframes.empty())) { return; }
-        const auto readyValue = CG2Engine::CalculateValue(ready.keyframes, 0.0f);
+        const auto readyValue = cg2Engine::CalculateValue(ready.keyframes, 0.0f);
         if (movementWeight == 0.0f || movement.keyframes.empty()) {
             movement.keyframes = { { 0.0f, readyValue } };
             return;
@@ -195,26 +190,24 @@ namespace {
         for (auto& key : movement.keyframes) { key.value = interpolate(readyValue, key.value, movementWeight); }
     }
 
-    void BlendReadyPose(CG2Engine::NodeAnimation& movement, const CG2Engine::NodeAnimation& ready, float movementWeight)
-    {
-        BlendReadyCurve(movement.translate, ready.translate, movementWeight, CG2Engine::Lerp);
-        BlendReadyCurve(movement.rotate, ready.rotate, movementWeight, CG2Engine::Slerp);
-        BlendReadyCurve(movement.scale, ready.scale, movementWeight, CG2Engine::Lerp);
+    void BlendReadyPose(cg2Engine::NodeAnimation& movement, const cg2Engine::NodeAnimation& ready, float movementWeight) {
+        BlendReadyCurve(movement.translate, ready.translate, movementWeight, cg2Engine::Lerp);
+        BlendReadyCurve(movement.rotate, ready.rotate, movementWeight, cg2Engine::Slerp);
+        BlendReadyCurve(movement.scale, ready.scale, movementWeight, cg2Engine::Lerp);
     }
 }
 
-void Player::CreateArmedLocomotion(size_t direction, Motion idleMotion, Motion firstMotion, float timeScale)
-{
+void Player::CreateArmedLocomotion(size_t direction, Motion idleMotion, Motion firstMotion, float timeScale) {
     const auto index = [](Motion motion) { return static_cast<size_t>(motion); };
-    const CG2Engine::Animation& ready = animations_[index(idleMotion)];
-    CG2Engine::Animation locomotion = animations_[index(Motion::Run) + direction];
+    const cg2Engine::Animation& ready = animations_[index(idleMotion)];
+    cg2Engine::Animation locomotion = animations_[index(Motion::kRun) + direction];
     ScaleAnimationTime(locomotion, timeScale);
     for (const auto& [name, node] : ready.nodeAnimations) {
         if (!IsJointInBranch(name, "Abdomen")) { continue; }
 
         // 銃の構えは腕を固定し、ナイフ装備中は握りを保ったまま肩と腕を振る。
         float movementWeight = 0.0f;
-        if (idleMotion == Motion::KnifeIdle) {
+        if (idleMotion == Motion::kKnifeIdle) {
             if (IsJointInBranch(name, "Shoulder.R")) {
                 const bool gripping = name.starts_with("Thumb") || name.starts_with("Index") ||
                     name.starts_with("Middle") || name.starts_with("Ring") || name.starts_with("Pinky");
@@ -228,10 +221,9 @@ void Player::CreateArmedLocomotion(size_t direction, Motion idleMotion, Motion f
     animations_[index(firstMotion) + direction] = std::move(locomotion);
 }
 
-void Player::CreateKnifeWalkMotion(CG2Engine::Animation motion, size_t direction, float timeScale)
-{
+void Player::CreateKnifeWalkMotion(cg2Engine::Animation motion, size_t direction, float timeScale) {
     ScaleAnimationTime(motion, timeScale);
-    const CG2Engine::Animation& ready = animations_[static_cast<size_t>(Motion::KnifeIdle)];
+    const cg2Engine::Animation& ready = animations_[static_cast<size_t>(Motion::kKnifeIdle)];
     for (const auto& [name, node] : ready.nodeAnimations) {
         if (IsJointInBranch(name, "Shoulder.R")) {
             // 斬撃が重なる前から、右手のナイフを握った姿勢にしておく。
@@ -244,11 +236,10 @@ void Player::CreateKnifeWalkMotion(CG2Engine::Animation motion, size_t direction
             BlendReadyPose(motion.nodeAnimations[name], node, 0.5f);
         }
     }
-    animations_[static_cast<size_t>(Motion::KnifeWalk) + direction] = std::move(motion);
+    animations_[static_cast<size_t>(Motion::kKnifeWalk) + direction] = std::move(motion);
 }
 
-bool Player::ContinueInitialize()
-{
+bool Player::ContinueInitialize() {
     // 分割読み込みで事前生成する弾と薬莢の数。
     constexpr size_t kBulletPrewarmCount = 32;
     constexpr size_t kCasingPrewarmCount = 16;
@@ -289,66 +280,66 @@ bool Player::ContinueInitialize()
     const auto loadSourceMotion = [&](const char* name) {
         const auto found = std::find(loadingAnimationNames_.begin(), loadingAnimationNames_.end(), name);
         assert(found != loadingAnimationNames_.end());
-        return CG2Engine::LoadAnimationFile(directory, "Swat.gltf", static_cast<uint32_t>(found - loadingAnimationNames_.begin()));
+        return cg2Engine::LoadAnimationFile(directory, "Swat.gltf", static_cast<uint32_t>(found - loadingAnimationNames_.begin()));
     };
     if (animationLoadStep_ == kReadNamesStep) {
-        loadingAnimationNames_ = CG2Engine::GetAnimationNames(directory, "Swat.gltf");
+        loadingAnimationNames_ = cg2Engine::GetAnimationNames(directory, "Swat.gltf");
     } else if (animationLoadStep_ < kHandgunAimStep) {
         const size_t motion = animationLoadStep_ - kBaseMotionsBegin;
         animations_[motion] = loadSourceMotion(kBaseMotionNames[motion]);
     } else if (animationLoadStep_ == kHandgunAimStep) {
-        animations_[static_cast<size_t>(Motion::AimIdle)] = CG2Engine::LoadAnimationFile(directory, "SwatTwoHand.gltf", kAimClipIndex);
+        animations_[static_cast<size_t>(Motion::kAimIdle)] = cg2Engine::LoadAnimationFile(directory, "SwatTwoHand.gltf", kAimClipIndex);
     } else if (animationLoadStep_ == kHandgunRecoilStep) {
-        shootingOverlay_ = CG2Engine::LoadAnimationFile(directory, "SwatTwoHand.gltf", kRecoilClipIndex);
+        shootingOverlay_ = cg2Engine::LoadAnimationFile(directory, "SwatTwoHand.gltf", kRecoilClipIndex);
     } else if (animationLoadStep_ == kPrepareAimStep) {
         PrepareAimingAnimations();
     } else if (animationLoadStep_ < kDeathStep) {
-        CreateArmedLocomotion(animationLoadStep_ - kHandgunMovementBegin, Motion::AimIdle, Motion::AimRun, kArmedMovementTimeScale);
+        CreateArmedLocomotion(animationLoadStep_ - kHandgunMovementBegin, Motion::kAimIdle, Motion::kAimRun, kArmedMovementTimeScale);
     } else if (animationLoadStep_ == kDeathStep) {
-        animations_[static_cast<size_t>(Motion::Death)] = loadSourceMotion("Death");
+        animations_[static_cast<size_t>(Motion::kDeath)] = loadSourceMotion("Death");
     } else if (animationLoadStep_ == kKnifeIdleStep) {
-        animations_[static_cast<size_t>(Motion::KnifeIdle)] = loadSourceMotion("Idle_Sword");
+        animations_[static_cast<size_t>(Motion::kKnifeIdle)] = loadSourceMotion("Idle_Sword");
     } else if (animationLoadStep_ == kKnifeSlashStep) {
         // 斬撃は腹部より上の骨だけに重ね、腰と脚のモーションを維持する。
         knifeSwingPose_ = loadSourceMotion("Sword_Slash");
         std::erase_if(knifeSwingPose_.nodeAnimations,
             [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
-        KnifeSwing::Retime(knifeSwingPose_);
+        knifeSwing::Retime(knifeSwingPose_);
     } else if (animationLoadStep_ < kKnifeWalkForwardStep) {
-        CreateArmedLocomotion(animationLoadStep_ - kKnifeRunBegin, Motion::KnifeIdle, Motion::KnifeRun, 1.0f);
+        CreateArmedLocomotion(animationLoadStep_ - kKnifeRunBegin, Motion::kKnifeIdle, Motion::kKnifeRun, 1.0f);
     } else if (animationLoadStep_ == kKnifeWalkForwardStep) {
         CreateKnifeWalkMotion(loadSourceMotion("Walk"), 0, 1.0f);
     } else if (animationLoadStep_ < kRifleAimStep) {
         const size_t direction = animationLoadStep_ - kKnifeWalkForwardStep;
-        const auto& source = animations_[static_cast<size_t>(Motion::Run) + direction];
-        const float walkDuration = animations_[static_cast<size_t>(Motion::KnifeWalk)].duration;
+        const auto& source = animations_[static_cast<size_t>(Motion::kRun) + direction];
+        const float walkDuration = animations_[static_cast<size_t>(Motion::kKnifeWalk)].duration;
         CreateKnifeWalkMotion(source, direction, walkDuration / source.duration);
     } else if (animationLoadStep_ == kRifleAimStep) {
         // ライフル用の両手構えを読み込む。腰の基準姿勢はハンドガンと共通。
-        animations_[static_cast<size_t>(Motion::RifleAimIdle)] = CG2Engine::LoadAnimationFile(directory, "SwatRifle.gltf", kAimClipIndex);
+        animations_[static_cast<size_t>(Motion::kRifleAimIdle)] = cg2Engine::LoadAnimationFile(directory, "SwatRifle.gltf", kAimClipIndex);
     } else if (animationLoadStep_ == kRifleRecoilStep) {
-        rifleShootingOverlay_ = CG2Engine::LoadAnimationFile(directory, "SwatRifle.gltf", kRecoilClipIndex);
+        rifleShootingOverlay_ = cg2Engine::LoadAnimationFile(directory, "SwatRifle.gltf", kRecoilClipIndex);
         // 反動を上半身に限定し、構えながら移動しても足の動きを残す。
         std::erase_if(rifleShootingOverlay_.nodeAnimations,
             [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
     } else if (animationLoadStep_ < kShotgunAimStep) {
-        CreateArmedLocomotion(animationLoadStep_ - kRifleMovementBegin, Motion::RifleAimIdle, Motion::RifleAimRun, kArmedMovementTimeScale);
+        CreateArmedLocomotion(animationLoadStep_ - kRifleMovementBegin, Motion::kRifleAimIdle, Motion::kRifleAimRun, kArmedMovementTimeScale);
     } else if (animationLoadStep_ == kShotgunAimStep) {
         // ショットガンの構えはライフルと同じ肩付けで、左手をポンプに添える。
-        animations_[static_cast<size_t>(Motion::ShotgunAimIdle)] = CG2Engine::LoadAnimationFile(directory, "SwatShotgun.gltf", kAimClipIndex);
+        animations_[static_cast<size_t>(Motion::kShotgunAimIdle)] = cg2Engine::LoadAnimationFile(directory, "SwatShotgun.gltf", kAimClipIndex);
     } else if (animationLoadStep_ == kShotgunRecoilStep) {
         // 反動とポンプ操作も上半身に限定し、移動中の足運びを残す。
-        shotgunShootingOverlay_ = CG2Engine::LoadAnimationFile(directory, "SwatShotgun.gltf", kRecoilClipIndex);
+        shotgunShootingOverlay_ = cg2Engine::LoadAnimationFile(directory, "SwatShotgun.gltf", kRecoilClipIndex);
         std::erase_if(shotgunShootingOverlay_.nodeAnimations,
             [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
     } else if (animationLoadStep_ < kRollBegin) {
-        CreateArmedLocomotion(animationLoadStep_ - kShotgunMovementBegin, Motion::ShotgunAimIdle, Motion::ShotgunAimRun, kArmedMovementTimeScale);
+        CreateArmedLocomotion(animationLoadStep_ - kShotgunMovementBegin, Motion::kShotgunAimIdle, Motion::kShotgunAimRun, kArmedMovementTimeScale);
     } else if (animationLoadStep_ < kAnimationsEnd) {
         // 前・後・左・右の回避ローリングを、全身のモーションとして回避の長さへ縮めて使う。
         const uint32_t direction = static_cast<uint32_t>(animationLoadStep_ - kRollBegin);
-        CG2Engine::Animation roll = CG2Engine::LoadAnimationFile(directory, "SwatRoll.gltf", direction);
-        DodgeRoll::Retime(roll);
-        animations_[static_cast<size_t>(Motion::RollForward) + direction] = std::move(roll);
+        cg2Engine::Animation roll = cg2Engine::LoadAnimationFile(directory, "SwatRoll.gltf", direction);
+        dodgeRoll::Retime(roll);
+        animations_[static_cast<size_t>(Motion::kRollForward) + direction] = std::move(roll);
     } else if (bulletPool_.GetCreatedCount() < kBulletPrewarmCount) {
         // 分割読み込み中に1発ずつ準備し、通常の連射では生成済みの弾を使う。
         bulletPool_.Prewarm(bulletPool_.GetCreatedCount() + 1,
@@ -360,7 +351,7 @@ bool Player::ContinueInitialize()
             [this](Casing& casing) { PrepareCasing(casing); });
         return false;
     } else {
-        PlayMotion(Motion::KnifeIdle, true);
+        PlayMotion(Motion::kKnifeIdle, true);
         loadingAnimationNames_.clear();
         loadingAnimations_ = false;
     }
@@ -368,23 +359,22 @@ bool Player::ContinueInitialize()
     return !loadingAnimations_;
 }
 
-void Player::PlayMotion(Motion motion, bool restart)
-{
+void Player::PlayMotion(Motion motion, bool restart) {
     // 同じ足運びは継続し、新しいモーションへ移るときだけ切り替える。
     if (currentMotion_ == motion && !restart) { return; }
-    const bool isRoll = motion >= Motion::RollForward && motion <= Motion::RollRight;
-    object_->SetAnimationLooping(motion != Motion::Death && !isRoll);
+    const bool isRoll = motion >= Motion::kRollForward && motion <= Motion::kRollRight;
+    object_->SetAnimationLooping(motion != Motion::kDeath && !isRoll);
     const auto isLocomotion = [](Motion value) {
-        return (value >= Motion::Run && value <= Motion::RunRight) ||
-            (value >= Motion::AimRun && value <= Motion::AimRight) ||
-            (value >= Motion::KnifeRun && value <= Motion::KnifeWalkRight) ||
-            (value >= Motion::RifleAimRun && value <= Motion::RifleAimRight) ||
-            (value >= Motion::ShotgunAimRun && value <= Motion::ShotgunAimRight);
+        return (value >= Motion::kRun && value <= Motion::kRunRight) ||
+            (value >= Motion::kAimRun && value <= Motion::kAimRight) ||
+            (value >= Motion::kKnifeRun && value <= Motion::kKnifeWalkRight) ||
+            (value >= Motion::kRifleAimRun && value <= Motion::kRifleAimRight) ||
+            (value >= Motion::kShotgunAimRun && value <= Motion::kShotgunAimRight);
     };
-    if (!restart && currentMotion_ != Motion::Count) {
+    if (!restart && currentMotion_ != Motion::kCount) {
         // 足の周期を保ち、長物を構えるときは腕を上げる時間を少し長く取る。
         const auto isRifleMotion = [](Motion value) {
-            return value >= Motion::RifleAimIdle && value <= Motion::ShotgunAimRight;
+            return value >= Motion::kRifleAimIdle && value <= Motion::kShotgunAimRight;
         };
         // 回避は入力にすぐ応えるよう、ごく短い時間で転がり始める。
         // 武器と回避モーションの切り替えにかける秒数。
@@ -405,8 +395,7 @@ void Player::PlayMotion(Motion motion, bool restart)
     object_->SetIsAnimationPlaying(true);
 }
 
-void Player::UpdateAnimation(const CG2Engine::Vector3& movement, bool isAiming)
-{
+void Player::UpdateAnimation(const cg2Engine::Vector3& movement, bool isAiming) {
     // 構え姿勢を使う間は、足運びに含まれる腰の回転で銃口を振らない。
     const bool usesAimingPose = isAiming && !IsReloading();
     const bool usesRiflePose = isAiming && IsRifleEquipped();
@@ -420,8 +409,8 @@ void Player::UpdateAnimation(const CG2Engine::Vector3& movement, bool isAiming)
         CancelShotgunPump();
     }
     if (!moving) {
-        PlayMotion(usesShotgunPose ? Motion::ShotgunAimIdle : usesRiflePose ? Motion::RifleAimIdle :
-            (usesKnifePose ? Motion::KnifeIdle : (usesAimingPose ? Motion::AimIdle : Motion::Idle)));
+        PlayMotion(usesShotgunPose ? Motion::kShotgunAimIdle : usesRiflePose ? Motion::kRifleAimIdle :
+            (usesKnifePose ? Motion::kKnifeIdle : (usesAimingPose ? Motion::kAimIdle : Motion::kIdle)));
         return;
     }
 
@@ -435,29 +424,28 @@ void Player::UpdateAnimation(const CG2Engine::Vector3& movement, bool isAiming)
     } else {
         direction = right < 0.0f ? 2 : 3;
     }
-    const Motion knifeLocomotion = IsKnifeSwinging() ? Motion::KnifeWalk : Motion::KnifeRun;
-    const Motion first = usesShotgunPose ? Motion::ShotgunAimRun : usesRiflePose ? Motion::RifleAimRun :
-        (usesKnifePose ? knifeLocomotion : (usesAimingPose ? Motion::AimRun : Motion::Run));
+    const Motion knifeLocomotion = IsKnifeSwinging() ? Motion::kKnifeWalk : Motion::kKnifeRun;
+    const Motion first = usesShotgunPose ? Motion::kShotgunAimRun : usesRiflePose ? Motion::kRifleAimRun :
+        (usesKnifePose ? knifeLocomotion : (usesAimingPose ? Motion::kAimRun : Motion::kRun));
     PlayMotion(static_cast<Motion>(static_cast<size_t>(first) + direction));
 }
 
-int Player::GetCurrentAmmo() const { return GetSelectedGun().GetAmmo(); }
+std::int32_t Player::GetCurrentAmmo() const { return GetSelectedGun().GetAmmo(); }
 
-int Player::GetCurrentMaxAmmo() const
-{
+std::int32_t Player::GetCurrentMaxAmmo() const {
     // 現在選んでいる銃の最大弾数を返す
     return GetMaxAmmoForCurrentWeapon();
 }
 
-void Player::AddReserveAmmo(AttackMode weapon, int rounds) {
+void Player::AddReserveAmmo(AttackMode weapon, std::int32_t rounds) {
     // 識別子は補給先の選択だけに使い、弾薬の変更規則は銃に任せる。
     const size_t index = static_cast<size_t>(weapon);
     if (index < guns_.size()) { guns_[index]->AddReserveAmmo(rounds); }
 }
 
-int Player::GetCurrentReserveAmmo() const { return GetSelectedGun().GetReserveAmmo(); }
+std::int32_t Player::GetCurrentReserveAmmo() const { return GetSelectedGun().GetReserveAmmo(); }
 
-int Player::GetMaxAmmoForCurrentWeapon() const { return GetSelectedGun().GetMaxAmmo(); }
+std::int32_t Player::GetMaxAmmoForCurrentWeapon() const { return GetSelectedGun().GetMaxAmmo(); }
 
 
 
@@ -469,7 +457,7 @@ void Player::UpdateReload() { GetSelectedGun().UpdateReload(); }
 class Player::State {
 public:
     virtual ~State() = default;
-    virtual void Update(Player& owner, CG2Engine::Camera* camera) const = 0;
+    virtual void Update(Player& owner, cg2Engine::Camera* camera) const = 0;
     virtual bool IsDead() const { return false; }
     virtual bool IsAiming() const { return false; }
     virtual void OnAim(Player&, bool) const {}
@@ -479,7 +467,7 @@ public:
 
 class Player::AliveState : public Player::State {
 public:
-    void Update(Player& owner, CG2Engine::Camera* camera) const override {
+    void Update(Player& owner, cg2Engine::Camera* camera) const override {
         if (!owner.input_->HasKeyboardFocus()) {
             owner.CancelGrenadeAim();
             owner.CancelKnifeSwing();
@@ -521,13 +509,13 @@ public:
 class Player::RollingState final : public Player::State {
 public:
     // 転がり終えるまでは構え・射撃・斬撃を受け付けず、終わったら通常状態へ戻す。
-    void Update(Player& owner, CG2Engine::Camera*) const override { owner.UpdateRoll(); }
+    void Update(Player& owner, cg2Engine::Camera*) const override { owner.UpdateRoll(); }
 };
 
 class Player::DeadState final : public Player::State {
 public:
     bool IsDead() const override { return true; }
-    void Update(Player& owner, CG2Engine::Camera*) const override {
+    void Update(Player& owner, cg2Engine::Camera*) const override {
         // 死亡後も倒れる動作と、既に生成した弾や演出だけを進める。
         owner.object_->Update();
         owner.UpdateBullets();
@@ -538,12 +526,11 @@ public:
 };
 
 template<class T>
-const Player::State& Player::GetState() { static const T state; return state; }
+const Player::State& Player::GetState() { static const T sTate; return sTate; }
 Player::Player() : state_(&GetState<NormalState>()) {}
 void Player::ChangeState(const State& state) { state_ = &state; }
 bool Player::IsDead() const { return state_->IsDead(); }
-void Player::Update(CG2Engine::Camera* camera)
-{
+void Player::Update(cg2Engine::Camera* camera) {
     if (!object_ || !input_) {
         return;
     }
@@ -563,8 +550,7 @@ void Player::Update(CG2Engine::Camera* camera)
     state_->Update(*this, camera);
 }
 
-void Player::UpdateLiving(CG2Engine::Camera* camera, bool isAimingGun)
-{
+void Player::UpdateLiving(cg2Engine::Camera* camera, bool isAimingGun) {
 #ifdef _DEBUG
     // Pキーを押すたびに全ての銃を切り替え、Qで持ち替えても同じ設定を使う。
     if (input_->HasKeyboardFocus() && input_->TriggerKey(DIK_P)) {
@@ -582,7 +568,7 @@ void Player::UpdateLiving(CG2Engine::Camera* camera, bool isAimingGun)
     }
 
     // 右クリックで構えている間は銃、それ以外はナイフを選ぶ。
-    attackMode_ = isAimingGun ? selectedGunMode_ : AttackMode::Knife;
+    attackMode_ = isAimingGun ? selectedGunMode_ : AttackMode::kKnife;
     const bool startKnifeSwing = !IsKnifeSwinging() && IsMeleeMode() && input_->HasKeyboardFocus() &&
         input_->TriggerMouseLeft();
     knifeImpactPending_ = false;
@@ -599,16 +585,16 @@ void Player::UpdateLiving(CG2Engine::Camera* camera, bool isAimingGun)
 
     // 攻撃を入力したフレームから構えに戻るまでは、歩幅に合う速度で移動する。
     const bool walkWithKnife = IsKnifeSwinging() || startKnifeSwing;
-    const float currentMoveSpeed = walkWithKnife ? KnifeSwing::kWalkSpeed :
+    const float currentMoveSpeed = walkWithKnife ? knifeSwing::kWalkSpeed :
         (isAimingGun ? aimingMoveSpeed_ : moveSpeed_);
 
-    CG2Engine::Vector3 pos = object_->GetTranslate();
+    cg2Engine::Vector3 pos = object_->GetTranslate();
 
     prevPos_ = pos;
 
     // 斬撃中は斜めへ歩いても、直進時と同じ移動速度を保つ。
-    const int moveX = input_->PushKey(DIK_D) - input_->PushKey(DIK_A);
-    const int moveZ = input_->PushKey(DIK_W) - input_->PushKey(DIK_S);
+    const std::int32_t moveX = input_->PushKey(DIK_D) - input_->PushKey(DIK_A);
+    const std::int32_t moveZ = input_->PushKey(DIK_W) - input_->PushKey(DIK_S);
     const float diagonalScale = walkWithKnife && moveX != 0 && moveZ != 0 ? kKnifeDiagonalScale : 1.0f;
     pos.x += static_cast<float>(moveX) * currentMoveSpeed * diagonalScale;
     pos.z += static_cast<float>(moveZ) * currentMoveSpeed * diagonalScale;
@@ -645,7 +631,7 @@ void Player::UpdateLiving(CG2Engine::Camera* camera, bool isAimingGun)
     if (IsKnifeSwinging()) {
         knifeImpactPending_ = knifeSwing_.Advance();
         const float time = knifeSwing_.GetTime();
-        object_->Update({ &knifeSwingPose_, time, KnifeSwing::GetPoseWeight(time) });
+        object_->Update({ &knifeSwingPose_, time, knifeSwing::GetPoseWeight(time) });
     } else {
         object_->Update();
     }
@@ -695,25 +681,22 @@ void Player::UpdateLiving(CG2Engine::Camera* camera, bool isAimingGun)
 
 }
 
-std::optional<CG2Engine::Vector3> Player::ConsumeKnifeImpactDirection()
-{
+std::optional<cg2Engine::Vector3> Player::ConsumeKnifeImpactDirection() {
     if (!knifeImpactPending_) { return std::nullopt; }
     knifeImpactPending_ = false;
     // 振り始めに固定した正面方向で、当たり判定と斬撃エフェクトを出す。
     const float yaw = rotate_.y - frontAngleOffset_;
-    return CG2Engine::Vector3{ std::sin(yaw), 0.0f, std::cos(yaw) };
+    return cg2Engine::Vector3{ std::sin(yaw), 0.0f, std::cos(yaw) };
 }
 
-void Player::CancelKnifeSwing()
-{
+void Player::CancelKnifeSwing() {
     // 中断した斬撃の命中を残さず、次の更新から通常の移動に戻す。
     knifeImpactPending_ = false;
     knifeSwing_.Cancel();
 }
 
 
-void Player::UpdateDemo(CG2Engine::Camera* camera, const CG2Engine::Vector3& movement, const CG2Engine::Vector3* aimTarget, bool shoot)
-{
+void Player::UpdateDemo(cg2Engine::Camera* camera, const cg2Engine::Vector3& movement, const cg2Engine::Vector3* aimTarget, bool shoot) {
     if (!object_) { return; }
     if (IsDead()) { Update(camera); return; }
     firedThisFrame_ = false;
@@ -724,9 +707,9 @@ void Player::UpdateDemo(CG2Engine::Camera* camera, const CG2Engine::Vector3& mov
         movement.z + knockbackVelocity_.z });
     knockbackVelocity_.x *= kKnockbackRetention;
     knockbackVelocity_.z *= kKnockbackRetention;
-    const CG2Engine::Vector3 position = GetWorldPosition();
-    const CG2Engine::Vector3 facing = aimTarget
-        ? CG2Engine::Vector3{ aimTarget->x - position.x, 0.0f, aimTarget->z - position.z } : movement;
+    const cg2Engine::Vector3 position = GetWorldPosition();
+    const cg2Engine::Vector3 facing = aimTarget
+        ? cg2Engine::Vector3{ aimTarget->x - position.x, 0.0f, aimTarget->z - position.z } : movement;
     if (facing.x * facing.x + facing.z * facing.z > kMovementEpsilonSquared) {
         // 自動射撃ではボスへ、移動だけのデモでは進行方向へ滑らかに向く。
         const float targetYaw = std::atan2(facing.x, facing.z) + frontAngleOffset_;
@@ -735,7 +718,7 @@ void Player::UpdateDemo(CG2Engine::Camera* camera, const CG2Engine::Vector3& mov
         object_->SetRotate(rotate_);
     }
     const bool isAimingGun = aimTarget != nullptr;
-    attackMode_ = isAimingGun ? AttackMode::Gun : AttackMode::Knife;
+    attackMode_ = isAimingGun ? AttackMode::kGun : AttackMode::kKnife;
     UpdateReload();
     UpdateAnimation({ position.x - prevPos_.x, 0.0f, position.z - prevPos_.z }, isAimingGun);
     object_->Update();
@@ -748,10 +731,9 @@ void Player::UpdateDemo(CG2Engine::Camera* camera, const CG2Engine::Vector3& mov
     if (invincibleTimer_ > 0) { --invincibleTimer_; }
 }
 
-void Player::ResetDemoShooting()
-{
+void Player::ResetDemoShooting() {
     // 各周回を装填済みのハンドガンと空の戦績で始める。
-    selectedGunMode_ = AttackMode::Gun;
+    selectedGunMode_ = AttackMode::kGun;
     GetSelectedGun().RefillMagazine();
     GetSelectedGun().SetUnlimitedReserve(true);
     bullets_.clear();
@@ -760,8 +742,7 @@ void Player::ResetDemoShooting()
     hitShotCount_ = 0;
 }
 
-void Player::Draw()
-{
+void Player::Draw() {
     // 死亡後も、倒れたプレイヤーを背景へ残す。
     if (!object_) {
         return;
@@ -781,7 +762,7 @@ void Player::Draw()
     }
 
     // 別モデルを手に持つ場合は、SWATに含まれるハンドガンを描かない。
-    const bool knifeEquipped = attackMode_ == AttackMode::Knife && !grenadeEquipped_ && rightWristJoint_ >= 0;
+    const bool knifeEquipped = attackMode_ == AttackMode::kKnife && !grenadeEquipped_ && rightWristJoint_ >= 0;
     const bool rifleEquipped = IsRifleEquipped();
     const bool shotgunEquipped = IsShotgunEquipped();
     object_->Draw((knifeEquipped || rifleEquipped || shotgunEquipped) ? "Cube.204_" : "");
@@ -793,7 +774,7 @@ void Player::Draw()
     if (shotgunEquipped && !IsDead()) { DrawHeldShotgun(); }
 
     // 待機や移動で左手が動いても、グレネードを同じ位置に持たせる。
-    CG2Engine::Vector3 grenadeHandPosition{};
+    cg2Engine::Vector3 grenadeHandPosition{};
     if (!IsDead() && grenadeEquipped_ && heldGrenade_ &&
         GetGrenadeHandPosition(grenadeHandPosition)) {
         heldGrenade_->SetTranslate(grenadeHandPosition);
@@ -817,85 +798,75 @@ void Player::Draw()
     }
 }
 
-void Player::DrawHeldKnife()
-{
+void Player::DrawHeldKnife() {
     // 柄を手のひらへ入れ、刃の -Z 軸を小指側から人差し指側へ向ける。
-    constexpr CG2Engine::Matrix4x4 gripLocal{{
+    constexpr cg2Engine::Matrix4x4 kGripLocal{{
         { 0.19419f, -0.98096f, 0.0f, 0.0f },
         { 0.03239f, 0.00641f, 0.99945f, 0.0f },
         { -0.98043f, -0.19408f, 0.03301f, 0.0f },
         { -0.003f, 0.148f, -0.025f, 1.0f },
     }};
     const auto& wrist = object_->GetSkeleton().joints[rightWristJoint_];
-    const auto wristWorld = CG2Engine::Multiply(wrist.skeletonSpaceMatrix, object_->GetWorldMatrix());
-    heldKnife_->UpdateTransform(CG2Engine::Multiply(gripLocal, wristWorld));
+    const auto wristWorld = cg2Engine::Multiply(wrist.skeletonSpaceMatrix, object_->GetWorldMatrix());
+    heldKnife_->UpdateTransform(cg2Engine::Multiply(kGripLocal, wristWorld));
     heldKnife_->Draw();
 }
 
-bool Player::IsRifleEquipped() const
-{
-    return attackMode_ == AttackMode::AssaultRifle && heldRifle_ && rightWristJoint_ >= 0;
+bool Player::IsRifleEquipped() const {
+    return attackMode_ == AttackMode::kAssaultRifle && heldRifle_ && rightWristJoint_ >= 0;
 }
 
-CG2Engine::Matrix4x4 Player::GetHeldRifleWorldMatrix() const
-{
-    return HeldWeapon::GetWorldMatrix(*object_, rightWristJoint_, HeldWeapon::kAssaultRifle);
+cg2Engine::Matrix4x4 Player::GetHeldRifleWorldMatrix() const {
+    return heldWeapon::GetWorldMatrix(*object_, rightWristJoint_, heldWeapon::kAssaultRifle);
 }
 
-bool Player::IsShotgunEquipped() const
-{
-    return attackMode_ == AttackMode::Shotgun && heldShotgun_ && heldShotgunPump_ && rightWristJoint_ >= 0;
+bool Player::IsShotgunEquipped() const {
+    return attackMode_ == AttackMode::kShotgun && heldShotgun_ && heldShotgunPump_ && rightWristJoint_ >= 0;
 }
 
-CG2Engine::Matrix4x4 Player::GetHeldShotgunWorldMatrix() const
-{
-    return HeldWeapon::GetWorldMatrix(*object_, rightWristJoint_, HeldWeapon::kShotgun);
+cg2Engine::Matrix4x4 Player::GetHeldShotgunWorldMatrix() const {
+    return heldWeapon::GetWorldMatrix(*object_, rightWristJoint_, heldWeapon::kShotgun);
 }
 
-void Player::DrawHeldShotgun()
-{
-    const CG2Engine::Matrix4x4 gun = GetHeldShotgunWorldMatrix();
+void Player::DrawHeldShotgun() {
+    const cg2Engine::Matrix4x4 gun = GetHeldShotgunWorldMatrix();
     heldShotgun_->UpdateTransform(gun);
     heldShotgun_->Draw();
     heldShotgunPump_->UpdateTransform(
-        HeldWeapon::GetPumpMatrix(gun, ShotgunPump::kTravel * shotgunPump_.GetPumpAmount()));
+        heldWeapon::GetPumpMatrix(gun, shotgunPump::kTravel * shotgunPump_.GetPumpAmount()));
     heldShotgunPump_->Draw();
 }
 
-void Player::EjectShotgunShell()
-{
+void Player::EjectShotgunShell() {
     if (!object_) { return; }
     // 銃の前方向から排出の向きを決め、通常の薬莢と同じ物理で落とす。
-    const CG2Engine::Matrix4x4 gun = GetHeldShotgunWorldMatrix();
+    const cg2Engine::Matrix4x4 gun = GetHeldShotgunWorldMatrix();
     EjectCasing(GetEquippedMuzzlePosition(), { -gun.m[2][0], -gun.m[2][1], -gun.m[2][2] });
 }
 
-void Player::CancelShotgunPump()
-{
+void Player::CancelShotgunPump() {
     if (!shotgunPump_.IsActive()) { return; }
-    const bool shellPending = shotgunPump_.GetTime() < ShotgunPump::kShellEjectTime;
+    const bool shellPending = shotgunPump_.GetTime() < shotgunPump::kShellEjectTime;
     shotgunPump_.Cancel();
     if (shellPending && rightWristJoint_ >= 0) { EjectShotgunShell(); }
 }
 
-bool Player::CanStartRoll() const
-{
+bool Player::CanStartRoll() const {
     // モーションの読み込み中と、前の回避の直後は受け付けない。
     return object_ && input_ && input_->HasKeyboardFocus() && !loadingAnimations_ &&
         !dodgeRoll_.IsActive() && rollCooldown_ <= 0;
 }
 
-void Player::StartRoll()
-{
+void Player::StartRoll() {
     // 移動キーの方向へ転がる。止まっているときは今向いている正面へ転がる。
-    CG2Engine::Vector3 direction{
+    cg2Engine::Vector3 direction{
         static_cast<float>(input_->PushKey(DIK_D) - input_->PushKey(DIK_A)), 0.0f,
         static_cast<float>(input_->PushKey(DIK_W) - input_->PushKey(DIK_S)) };
     if (direction.x == 0.0f && direction.z == 0.0f) {
         const float yaw = rotate_.y - frontAngleOffset_;
         direction = { std::sin(yaw), 0.0f, std::cos(yaw) };
     }
-    rollDirection_ = CG2Engine::Normalize(direction);
+    rollDirection_ = cg2Engine::Normalize(direction);
 
     // 構え・反動・斬撃・ポンプ操作の途中状態を打ち切り、転がる間はナイフ持ちの姿勢として扱う。
     CancelKnifeSwing();
@@ -904,24 +875,23 @@ void Player::StartRoll()
     GetSelectedGun().ResetTrigger();
     object_->StopAnimationOverlay();
     object_->SetAnimationParentCorrectionEnabled(false);
-    attackMode_ = AttackMode::Knife;
+    attackMode_ = AttackMode::kKnife;
 
     // 今の体の向きに対して移動方向が前後左右のどれに近いかで、前転・後転・横転がりを選ぶ。
     // 体の向きは最大45度だけ回し、選んだ転がりの向きと移動方向をぴったり合わせる。
     const float facingYaw = rotate_.y - frontAngleOffset_;
     const float forward = rollDirection_.x * std::sin(facingYaw) + rollDirection_.z * std::cos(facingYaw);
     const float right = rollDirection_.x * std::cos(facingYaw) - rollDirection_.z * std::sin(facingYaw);
-    const DodgeRoll::Direction rollType = DodgeRoll::Classify(forward, right);
+    const dodgeRoll::Direction rollType = dodgeRoll::Classify(forward, right);
     const float moveYaw = std::atan2(rollDirection_.x, rollDirection_.z);
-    rotate_.y = DodgeRoll::GetBodyYaw(moveYaw, rollType) + frontAngleOffset_;
+    rotate_.y = dodgeRoll::GetBodyYaw(moveYaw, rollType) + frontAngleOffset_;
     object_->SetRotate(rotate_);
     dodgeRoll_.Start();
-    PlayMotion(static_cast<Motion>(static_cast<size_t>(Motion::RollForward) + static_cast<size_t>(rollType)));
+    PlayMotion(static_cast<Motion>(static_cast<size_t>(Motion::kRollForward) + static_cast<size_t>(rollType)));
     ChangeState(GetState<RollingState>());
 }
 
-void Player::UpdateRoll()
-{
+void Player::UpdateRoll() {
     prevPos_ = GetWorldPosition();
 
     // 回避の速度に、被弾直後の吹き飛びが残っていれば重ねる。壁と床は通常移動と同じく判定する。
@@ -943,45 +913,41 @@ void Player::UpdateRoll()
 
     // 起き上がったら通常状態へ戻す。右クリックを押していれば次の更新で構え直す。
     if (!dodgeRoll_.IsActive()) {
-        rollCooldown_ = DodgeRoll::kCooldownFrames;
+        rollCooldown_ = dodgeRoll::kCooldownFrames;
         ChangeState(GetState<NormalState>());
     }
 }
 
-CG2Engine::Vector3 Player::GetEquippedMuzzlePosition() const
-{
+cg2Engine::Vector3 Player::GetEquippedMuzzlePosition() const {
     const bool shotgun = IsShotgunEquipped();
     if (!IsRifleEquipped() && !shotgun) { return GetPlayerMuzzlePosition(*object_); }
 
     // モデルの銃口中心と描画用の行列から求め、発射炎の分だけ前へ出す。
-    return shotgun ? HeldWeapon::GetMuzzlePosition(GetHeldShotgunWorldMatrix(), HeldWeapon::kShotgun)
-        : HeldWeapon::GetMuzzlePosition(GetHeldRifleWorldMatrix(), HeldWeapon::kAssaultRifle);
+    return shotgun ? heldWeapon::GetMuzzlePosition(GetHeldShotgunWorldMatrix(), heldWeapon::kShotgun)
+        : heldWeapon::GetMuzzlePosition(GetHeldRifleWorldMatrix(), heldWeapon::kAssaultRifle);
 }
 
 
-SphereCollider Player::GetCollider() const
-{
+SphereCollider Player::GetCollider() const {
     // プレイヤーの現在位置を球の当たり判定として返す
     return { GetWorldPosition(), colliderRadius_ };
 }
 
-void Player::MoveWithCollision(const CG2Engine::Vector3& movement)
-{
+void Player::MoveWithCollision(const cg2Engine::Vector3& movement) {
     if (!object_) { return; }
     // 描画位置と論理位置を一緒に補正し、アニメーションの時刻は維持する。
-    translate_ = BodyContact::Move(GetWorldPosition(), movement, colliderRadius_,
+    translate_ = bodyContact::Move(GetWorldPosition(), movement, colliderRadius_,
         wallColliders_, floorColliders_);
     object_->SetTranslate(translate_);
     object_->UpdateTransform();
 }
 
-bool Player::OnHit(const CG2Engine::Vector3& attackerPosition)
-{
+bool Player::OnHit(const cg2Engine::Vector3& attackerPosition) {
     // 無敵中の接触では、ダメージと被弾演出を繰り返さない。転がって床に沈んでいる間もかわす。
     if (!object_ || IsDead() || invincibleTimer_ > 0 || dodgeRoll_.IsInvincible()) { return false; }
 
-    const CG2Engine::Vector3 position = GetWorldPosition();
-    CG2Engine::Vector3 direction{ position.x - attackerPosition.x, 0.0f, position.z - attackerPosition.z };
+    const cg2Engine::Vector3 position = GetWorldPosition();
+    cg2Engine::Vector3 direction{ position.x - attackerPosition.x, 0.0f, position.z - attackerPosition.z };
     const float lengthSq = direction.x * direction.x + direction.z * direction.z;
     // 攻撃元から離れる方向へ被弾時の押し戻しを加える。
     const float kHitKnockbackSpeed = 0.28f;
@@ -1008,7 +974,7 @@ bool Player::OnHit(const CG2Engine::Vector3& attackerPosition)
             position.z - direction.z * colliderRadius_ },
         { -direction.x, 0.0f, -direction.z }
     };
-    HitEffects::EmitBloodSplatter(bloodParticleSystem_, hitSurface);
+    hitEffects::EmitBloodSplatter(bloodParticleSystem_, hitSurface);
 
     // 被弾して中断された斬撃の命中を持ち越さない。
     if (hp_ <= 0) { Die(); }
@@ -1016,8 +982,7 @@ bool Player::OnHit(const CG2Engine::Vector3& attackerPosition)
     return true;
 }
 
-void Player::Die()
-{
+void Player::Die() {
     if (!object_ || IsDead()) { return; }
     hp_ = 0;
     CancelKnifeSwing();
@@ -1031,15 +996,14 @@ void Player::Die()
     object_->StopAnimationOverlay();
     object_->SetAnimationParentCorrectionEnabled(false);
     object_->SetColor({ 1,1,1,1 });
-    PlayMotion(Motion::Death);
+    PlayMotion(Motion::kDeath);
     StartBloodPool();
 }
 
 // ----------------------------
 // 下方向のマップ当たり判定
 // ----------------------------
-void Player::ResolveBottomCollisionWithMap(CG2Engine::Vector3& pos)
-{
+void Player::ResolveBottomCollisionWithMap(cg2Engine::Vector3& pos) {
     if (!mapField_) {
         return;
     }
@@ -1054,15 +1018,15 @@ void Player::ResolveBottomCollisionWithMap(CG2Engine::Vector3& pos)
     float prevBack = prevPos_.z - halfSize;
 
     // ★ 中心X → タイルX（＋0.5で補正）
-    int tileX = static_cast<int>(std::floor(pos.x / tileSize_ + 0.5f));
+    std::int32_t tileX = static_cast<std::int32_t>(std::floor(pos.x / tileSize_ + 0.5f));
 
-    int mapH = mapField_->GetHeight();
+    std::int32_t mapH = mapField_->GetHeight();
 
     float bestTopY = -FLT_MAX;
     bool  hit = false;
 
-    for (int ty = 0; ty < mapH; ++ty) {
-        if (mapField_->GetChip(tileX, ty) != MapChipType::Block) {
+    for (std::int32_t ty = 0; ty < mapH; ++ty) {
+        if (mapField_->GetChip(tileX, ty) != MapChipType::kBlock) {
             continue;
         }
 
@@ -1084,8 +1048,7 @@ void Player::ResolveBottomCollisionWithMap(CG2Engine::Vector3& pos)
 
 
 // 左方向（←）のマップ当たり判定
-void Player::ResolveLeftCollisionWithMap(CG2Engine::Vector3& pos)
-{
+void Player::ResolveLeftCollisionWithMap(cg2Engine::Vector3& pos) {
     if (!mapField_) { return; }
 
     const float halfSize = tileSize_ * 0.5f;
@@ -1095,8 +1058,8 @@ void Player::ResolveLeftCollisionWithMap(CG2Engine::Vector3& pos)
         return;
     }
 
-    int w = mapField_->GetWidth();
-    int h = mapField_->GetHeight();
+    std::int32_t w = mapField_->GetWidth();
+    std::int32_t h = mapField_->GetHeight();
 
     // プレイヤーの AABB
     float playerLeft = pos.x - halfSize;
@@ -1108,7 +1071,7 @@ void Player::ResolveLeftCollisionWithMap(CG2Engine::Vector3& pos)
     float prevLeft = prevPos_.x - halfSize;
 
     // 「今フレームの左端が入っているタイル列」を見る
-    int tileX = static_cast<int>(std::floor(playerLeft / tileSize_));
+    std::int32_t tileX = static_cast<std::int32_t>(std::floor(playerLeft / tileSize_));
     if (tileX < 0 || tileX >= w) {
         return;
     }
@@ -1116,8 +1079,8 @@ void Player::ResolveLeftCollisionWithMap(CG2Engine::Vector3& pos)
     float bestBlockRight = -FLT_MAX;
     bool  hit = false;
 
-    for (int ty = 0; ty < h; ++ty) {
-        if (mapField_->GetChip(tileX, ty) != MapChipType::Block) {
+    for (std::int32_t ty = 0; ty < h; ++ty) {
+        if (mapField_->GetChip(tileX, ty) != MapChipType::kBlock) {
             continue;
         }
 
@@ -1157,8 +1120,7 @@ void Player::ResolveLeftCollisionWithMap(CG2Engine::Vector3& pos)
 }
 
 // 上方向（↑）のマップ当たり判定
-void Player::ResolveTopCollisionWithMap(CG2Engine::Vector3& pos)
-{
+void Player::ResolveTopCollisionWithMap(cg2Engine::Vector3& pos) {
     if (!mapField_) { return; }
 
     // 下向き or 静止のときは上判定は不要
@@ -1172,9 +1134,9 @@ void Player::ResolveTopCollisionWithMap(CG2Engine::Vector3& pos)
     float prevFront = prevPos_.z + halfSize;
 
     // プレイヤーの真上のタイル列（中心Xから）を調べる
-    int tileX = static_cast<int>(std::floor(pos.x / tileSize_ + 0.5f));
-    int w = mapField_->GetWidth();
-    int h = mapField_->GetHeight();
+    std::int32_t tileX = static_cast<std::int32_t>(std::floor(pos.x / tileSize_ + 0.5f));
+    std::int32_t w = mapField_->GetWidth();
+    std::int32_t h = mapField_->GetHeight();
 
     if (tileX < 0 || tileX >= w) {
         return;
@@ -1183,9 +1145,9 @@ void Player::ResolveTopCollisionWithMap(CG2Engine::Vector3& pos)
     float bestBottomY = FLT_MAX;
     bool  hit = false;
 
-    for (int ty = 0; ty < h; ++ty) {
+    for (std::int32_t ty = 0; ty < h; ++ty) {
 
-        if (mapField_->GetChip(tileX, ty) != MapChipType::Block) {
+        if (mapField_->GetChip(tileX, ty) != MapChipType::kBlock) {
             continue;
         }
 
@@ -1209,8 +1171,7 @@ void Player::ResolveTopCollisionWithMap(CG2Engine::Vector3& pos)
 }
 
 // 右方向（→）のマップ当たり判定
-void Player::ResolveRightCollisionWithMap(CG2Engine::Vector3& pos)
-{
+void Player::ResolveRightCollisionWithMap(cg2Engine::Vector3& pos) {
     if (!mapField_) { return; }
 
     const float halfSize = tileSize_ * 0.5f;
@@ -1221,8 +1182,8 @@ void Player::ResolveRightCollisionWithMap(CG2Engine::Vector3& pos)
         return;
     }
 
-    int w = mapField_->GetWidth();
-    int h = mapField_->GetHeight();
+    std::int32_t w = mapField_->GetWidth();
+    std::int32_t h = mapField_->GetHeight();
 
     // プレイヤーの AABB
     float playerLeft = pos.x - halfSize;
@@ -1236,7 +1197,7 @@ void Player::ResolveRightCollisionWithMap(CG2Engine::Vector3& pos)
     // ★「右端」が入っているタイル列
     //   ブロックは [centerX - halfSize, centerX + halfSize] を占めるので
     //   (x + halfSize) / tileSize で列を取るのが正解
-    int tileX = static_cast<int>(std::floor((playerRight + halfSize) / tileSize_));
+    std::int32_t tileX = static_cast<std::int32_t>(std::floor((playerRight + halfSize) / tileSize_));
     if (tileX < 0 || tileX >= w) {
         return;
     }
@@ -1244,9 +1205,9 @@ void Player::ResolveRightCollisionWithMap(CG2Engine::Vector3& pos)
     float bestBlockLeft = FLT_MAX;
     bool  hit = false;
 
-    for (int ty = 0; ty < h; ++ty) {
+    for (std::int32_t ty = 0; ty < h; ++ty) {
 
-        if (mapField_->GetChip(tileX, ty) != MapChipType::Block) {
+        if (mapField_->GetChip(tileX, ty) != MapChipType::kBlock) {
             continue;
         }
 
@@ -1285,8 +1246,7 @@ void Player::ResolveRightCollisionWithMap(CG2Engine::Vector3& pos)
     }
 }
 
-void Player::SetPosition(const CG2Engine::Vector3& position)
-{
+void Player::SetPosition(const cg2Engine::Vector3& position) {
     // 内部座標と前フレーム座標を同時に更新する
     translate_ = position;
     prevPos_ = position;
@@ -1300,8 +1260,7 @@ void Player::SetPosition(const CG2Engine::Vector3& position)
     object_->UpdateTransform();
 }
 
-CG2Engine::Vector3 Player::GetWorldPosition() const
-{
+cg2Engine::Vector3 Player::GetWorldPosition() const {
     if (!object_) {
         return { 0.0f, 0.0f, 0.0f };
     }
@@ -1310,13 +1269,12 @@ CG2Engine::Vector3 Player::GetWorldPosition() const
     return object_->GetTranslate();
 }
 
-CG2Engine::Vector3 Player::CalcBulletDirection(CG2Engine::Camera* camera, const CG2Engine::Vector3& muzzle, float& flightHeight)
-{
+cg2Engine::Vector3 Player::CalcBulletDirection(cg2Engine::Camera* camera, const cg2Engine::Vector3& muzzle, float& flightHeight) {
     flightHeight = object_->GetTranslate().y+bulletAimHeight_;
 
     // プレイヤーの回転と同じ、地面上のマウス位置を使う
-    const CG2Engine::Vector3 playerPosition = object_->GetTranslate();
-    const CG2Engine::Vector3 mousePosition = PlayerBullet::GetMousePositionOnGround(camera, input_);
+    const cg2Engine::Vector3 playerPosition = object_->GetTranslate();
+    const cg2Engine::Vector3 mousePosition = PlayerBullet::GetMousePositionOnGround(camera, input_);
     const float mouseX = mousePosition.x - playerPosition.x;
     const float mouseZ = mousePosition.z - playerPosition.z;
 
@@ -1330,24 +1288,24 @@ CG2Engine::Vector3 Player::CalcBulletDirection(CG2Engine::Camera* camera, const 
 
         // 銃口から前方へ進みながら、通常の射撃の高さへ下げる
         constexpr float kForwardDistance = 4.0f;
-        return CG2Engine::Normalize(CG2Engine::Vector3{
+        return cg2Engine::Normalize(cg2Engine::Vector3{
             std::sin(yaw) * kForwardDistance,
             flightHeight - muzzle.y,
             std::cos(yaw) * kForwardDistance
         });
     }
 
-    CG2Engine::Vector3 rayStart{}, rayEnd{}, target{}, bodyCenter{};
+    cg2Engine::Vector3 rayStart{}, rayEnd{}, target{}, bodyCenter{};
     float targetTime = 1.0f;
     float rayRadius = 0.0f;
     const bool hasRay = PlayerBullet::GetMouseRay(camera, input_, rayStart, rayEnd);
     bool hasTarget = hasRay && FindBulletAimTarget(rayStart, rayEnd,
         bulletAimBoxes_, bulletAimSpheres_, target, targetTime, &bodyCenter);
     if (!hasTarget && hasRay) {
-        const CG2Engine::Vector3 delta{ rayEnd.x-rayStart.x, rayEnd.y-rayStart.y, rayEnd.z-rayStart.z };
+        const cg2Engine::Vector3 delta{ rayEnd.x-rayStart.x, rayEnd.y-rayStart.y, rayEnd.z-rayStart.z };
         if (std::abs(delta.y) > kAimRayVerticalEpsilon) {
             const float t = (flightHeight-rayStart.y)/delta.y;
-            const CG2Engine::Vector3 aimPoint{ rayStart.x+delta.x*t, flightHeight, rayStart.z+delta.z*t };
+            const cg2Engine::Vector3 aimPoint{ rayStart.x+delta.x*t, flightHeight, rayStart.z+delta.z*t };
             // マウスが敵の奥にあっても、胴体の高さの射線上にいる手前の敵を調べる。
             // 銃口が高いまま奥を狙うと、途中の敵の上を弾が通ってしまうため。
             rayStart = { object_->GetTranslate().x, flightHeight, object_->GetTranslate().z };
@@ -1364,9 +1322,9 @@ CG2Engine::Vector3 Player::CalcBulletDirection(CG2Engine::Camera* camera, const 
         if (wallColliders_) {
             for (const LevelColliderData& wall : *wallColliders_) {
                 if (!wall.hasCollider || wall.type != "BOX") { continue; }
-                const CG2Engine::Vector3 minimum{ wall.center.x-wall.size.x*0.5f,
+                const cg2Engine::Vector3 minimum{ wall.center.x-wall.size.x*0.5f,
                     wall.center.y-wall.size.y*0.5f, wall.center.z-wall.size.z*0.5f };
-                const CG2Engine::Vector3 maximum{ wall.center.x+wall.size.x*0.5f,
+                const cg2Engine::Vector3 maximum{ wall.center.x+wall.size.x*0.5f,
                     wall.center.y+wall.size.y*0.5f, wall.center.z+wall.size.z*0.5f };
                 float time = 0.0f;
                 if (Collision::SweepSphereAabb(rayStart, rayEnd, rayRadius, minimum, maximum, time)
@@ -1385,21 +1343,20 @@ CG2Engine::Vector3 Player::CalcBulletDirection(CG2Engine::Camera* camera, const 
         camera, input_, flightHeight);
 }
 
-bool Player::FireBullet(CG2Engine::Camera* camera, float spreadAngle, const CG2Engine::Vector3* aimTarget)
-{
+bool Player::FireBullet(cg2Engine::Camera* camera, float spreadAngle, const cg2Engine::Vector3* aimTarget) {
     if (!object_ || !camera || !input_) {
         return false;
     }
 
     // 手に持っている銃の先端から、弾と発射炎を出す。
-    const CG2Engine::Vector3 firePosition = GetEquippedMuzzlePosition();
+    const cg2Engine::Vector3 firePosition = GetEquippedMuzzlePosition();
 
     // 自動射撃は指定の位置へ向け、本編はマウスと敵の位置から弾道を決める。
     float flightHeight = 0.0f;
-    CG2Engine::Vector3 direction{};
+    cg2Engine::Vector3 direction{};
     if (aimTarget) {
         flightHeight = aimTarget->y;
-        direction = CG2Engine::Normalize(CG2Engine::Vector3{ aimTarget->x - firePosition.x,
+        direction = cg2Engine::Normalize(cg2Engine::Vector3{ aimTarget->x - firePosition.x,
             aimTarget->y - firePosition.y, aimTarget->z - firePosition.z });
     } else {
         direction = CalcBulletDirection(camera, firePosition, flightHeight);
@@ -1412,22 +1369,22 @@ bool Player::FireBullet(CG2Engine::Camera* camera, float spreadAngle, const CG2E
 
     // ばらけ角度がある時だけ弾の向きを少しランダムにずらす
     if (spreadAngle > 0.0f) {
-        static std::random_device seedGenerator;
-        static std::mt19937 randomEngine(seedGenerator());
+        static std::random_device sEedGenerator;
+        static std::mt19937 sRandomEngine(sEedGenerator());
 
         std::uniform_real_distribution<float> spreadDistribution(-spreadAngle, spreadAngle);
-        float angle = spreadDistribution(randomEngine);
+        float angle = spreadDistribution(sRandomEngine);
 
         float cosAngle = std::cos(angle);
         float sinAngle = std::sin(angle);
 
-        CG2Engine::Vector3 spreadDirection = {
+        cg2Engine::Vector3 spreadDirection = {
             direction.x * cosAngle - direction.z * sinAngle,
             direction.y,
             direction.x * sinAngle + direction.z * cosAngle
         };
 
-        direction = CG2Engine::Normalize(spreadDirection);
+        direction = cg2Engine::Normalize(spreadDirection);
     }
 
     // 空き枠がない場合は発射を成立させず、弾薬・発砲回数・演出を増やさない。
@@ -1438,7 +1395,7 @@ bool Player::FireBullet(CG2Engine::Camera* camera, float spreadAngle, const CG2E
     firedThisFrame_ = true;
 
     // 発射速度を作る
-    CG2Engine::Vector3 velocity = {
+    cg2Engine::Vector3 velocity = {
         direction.x * bulletSpeed_,
         direction.y * bulletSpeed_,
         direction.z * bulletSpeed_
@@ -1462,7 +1419,7 @@ bool Player::FireBullet(CG2Engine::Camera* camera, float spreadAngle, const CG2E
 
     // 発射成功時だけ銃口の光を開始し、空撃ちやリロード中は光らせない。
     muzzleLightPosition_ = firePosition;
-    muzzleLightFrames_ = ShootingBloom::muzzleLightDurationFrames;
+    muzzleLightFrames_ = ShootingBloom::kMuzzleLightDurationFrames;
 
     if (particleSystem_) {
         ShootingBloom::EmitMuzzleFlash(*particleSystem_, firePosition, direction, false);
@@ -1476,18 +1433,17 @@ bool Player::FireBullet(CG2Engine::Camera* camera, float spreadAngle, const CG2E
     return true;
 }
 
-bool Player::FireShotgun(CG2Engine::Camera* camera, const ScatterShot& pattern)
-{
+bool Player::FireShotgun(cg2Engine::Camera* camera, const ScatterShot& pattern) {
     if (!object_ || !camera || !input_) {
         return false;
     }
 
     // 全ての散弾と発射炎を、同じ銃口の実頂点の位置から出す。
-    const CG2Engine::Vector3 firePosition = GetEquippedMuzzlePosition();
+    const cg2Engine::Vector3 firePosition = GetEquippedMuzzlePosition();
 
     // 散弾も、マウスが重なる敵の胴体へ中心の弾を向ける。
     float flightHeight = 0.0f;
-    CG2Engine::Vector3 baseDirection = CalcBulletDirection(camera, firePosition, flightHeight);
+    cg2Engine::Vector3 baseDirection = CalcBulletDirection(camera, firePosition, flightHeight);
 
     // マウス方向が取れない場合は弾を消費しない
     if (baseDirection.x == 0.0f && baseDirection.y == 0.0f && baseDirection.z == 0.0f) {
@@ -1495,7 +1451,7 @@ bool Player::FireShotgun(CG2Engine::Camera* camera, const ScatterShot& pattern)
     }
 
     // 散弾の途中で空き枠が尽きないよう、全弾を収容できる場合だけ発射する。
-    const int pelletCount = std::max(1, pattern.pelletCount);
+    const std::int32_t pelletCount = std::max(1, pattern.pelletCount);
     if (bulletPool_.GetAvailableCount() < static_cast<size_t>(pelletCount)) { return false; }
 
     // 1回のショットなので、弾薬はここで1つだけ減らす
@@ -1509,8 +1465,8 @@ bool Player::FireShotgun(CG2Engine::Camera* camera, const ScatterShot& pattern)
         ? pattern.spreadAngle / static_cast<float>(pelletCount - 1)
         : 0.0f;
 
-    static std::random_device seedGenerator;
-    static std::mt19937 randomEngine(seedGenerator());
+    static std::random_device sEedGenerator;
+    static std::mt19937 sRandomEngine(sEedGenerator());
     std::uniform_real_distribution<float> randomAngleDistribution(
         -pattern.randomSpreadAngle,
         pattern.randomSpreadAngle);
@@ -1518,25 +1474,25 @@ bool Player::FireShotgun(CG2Engine::Camera* camera, const ScatterShot& pattern)
         pattern.minSpeedScale,
         pattern.maxSpeedScale);
 
-    for (int index = 0; index < pelletCount; ++index) {
+    for (std::int32_t index = 0; index < pelletCount; ++index) {
         // 均等な散弾角度にランダムなブレを足して自然に散らす
         const float angle =
             (static_cast<float>(index) - centerIndex) * angleStep +
-            randomAngleDistribution(randomEngine);
+            randomAngleDistribution(sRandomEngine);
         const float cosAngle = std::cos(angle);
         const float sinAngle = std::sin(angle);
 
-        CG2Engine::Vector3 pelletDirection = CG2Engine::Normalize(CG2Engine::Vector3{
+        cg2Engine::Vector3 pelletDirection = cg2Engine::Normalize(cg2Engine::Vector3{
             baseDirection.x * cosAngle - baseDirection.z * sinAngle,
             baseDirection.y,
             baseDirection.x * sinAngle + baseDirection.z * cosAngle
         });
 
         // 発射位置を散らさず、進行方向と速度だけで散弾の広がりを表現する。
-        const CG2Engine::Vector3 pelletPosition = firePosition;
+        const cg2Engine::Vector3 pelletPosition = firePosition;
 
-        const float speedScale = randomSpeedDistribution(randomEngine);
-        CG2Engine::Vector3 velocity = {
+        const float speedScale = randomSpeedDistribution(sRandomEngine);
+        cg2Engine::Vector3 velocity = {
             pelletDirection.x * bulletSpeed_ * speedScale,
             pelletDirection.y * bulletSpeed_ * speedScale,
             pelletDirection.z * bulletSpeed_ * speedScale
@@ -1561,7 +1517,7 @@ bool Player::FireShotgun(CG2Engine::Camera* camera, const ScatterShot& pattern)
 
     // ショットガンも1回の発射で1つの短い発射光を作る。
     muzzleLightPosition_ = firePosition;
-    muzzleLightFrames_ = ShootingBloom::muzzleLightDurationFrames;
+    muzzleLightFrames_ = ShootingBloom::kMuzzleLightDurationFrames;
 
     // 散弾の生成ループの外で排出し、1回の発射で薬莢を1個だけ出す。
     // 手にショットガンのモデルを持つ場合は、ポンプを引いたときに排出する。
@@ -1574,8 +1530,7 @@ bool Player::FireShotgun(CG2Engine::Camera* camera, const ScatterShot& pattern)
     return true;
 }
 
-float Player::GetMuzzleLightIntensity() const
-{
+float Player::GetMuzzleLightIntensity() const {
     if (IsDead()) {
         return 0.0f;
     }
@@ -1584,21 +1539,20 @@ float Player::GetMuzzleLightIntensity() const
         return ShootingBloom::GetMuzzleLightIntensity();
     }
     // 最初の数フレームは明るさを保ち、その後急速に減衰させる。
-    const float fadeFrames = static_cast<float>(ShootingBloom::muzzleLightDurationFrames - 2);
+    const float fadeFrames = static_cast<float>(ShootingBloom::kMuzzleLightDurationFrames - 2);
     const float fade = std::clamp(static_cast<float>(muzzleLightFrames_) / fadeFrames, 0.0f, 1.0f);
     return ShootingBloom::GetMuzzleLightIntensity() * fade * fade;
 }
 
-void Player::EjectCasing(const CG2Engine::Vector3& muzzlePosition, const CG2Engine::Vector3& direction)
-{
+void Player::EjectCasing(const cg2Engine::Vector3& muzzlePosition, const cg2Engine::Vector3& direction) {
     if (!object_ || !object3dCommon_) {
         return;
     }
 
     // 発射方向から銃の右方向を求める。銃口より手前を排出口として近似する。
-    const CG2Engine::Vector3 forward = CG2Engine::Normalize(CG2Engine::Vector3{ direction.x, 0.0f, direction.z });
-    const CG2Engine::Vector3 right{ forward.z, 0.0f, -forward.x };
-    static std::mt19937 randomEngine{ std::random_device{}() };
+    const cg2Engine::Vector3 forward = cg2Engine::Normalize(cg2Engine::Vector3{ direction.x, 0.0f, direction.z });
+    const cg2Engine::Vector3 right{ forward.z, 0.0f, -forward.x };
+    static std::mt19937 sRandomEngine{ std::random_device{}() };
     // 薬莢を銃口の右後方から飛ばすときの位置と初速。
     const float kCasingRearOffset = 0.35f;
     const float kCasingRightOffset = 0.12f;
@@ -1632,44 +1586,42 @@ void Player::EjectCasing(const CG2Engine::Vector3& muzzlePosition, const CG2Engi
     };
 
     // 排出速度を抑え、右上へ少し飛ばして銃の近くへ落とす。
-    const float sideSpeed = kCasingSideSpeed * variation(randomEngine);
+    const float sideSpeed = kCasingSideSpeed * variation(sRandomEngine);
     casing.velocity = {
         right.x * sideSpeed - forward.x * kCasingRearSpeed,
-        kCasingUpSpeed * variation(randomEngine),
+        kCasingUpSpeed * variation(sRandomEngine),
         right.z * sideSpeed - forward.z * kCasingRearSpeed
     };
     casing.rotation = { 0.4f, std::atan2(forward.x, forward.z), 0.8f };
-    casing.angularVelocity = { spin(randomEngine), spin(randomEngine), spin(randomEngine) };
+    casing.angularVelocity = { spin(sRandomEngine), spin(sRandomEngine), spin(sRandomEngine) };
     casing.floorY = object_->GetTranslate().y - colliderRadius_;
 
     // 再利用する薬莢の色と姿勢を戻し、前の寿命末期の透明度を残さない。
     casing.object->SetScale({ 0.065f, 0.18f, 0.065f });
     casing.object->SetColor(kCasingColor);
-    casing.object->SetLightingType(CG2Engine::LightingType::HalfLambert);
+    casing.object->SetLightingType(cg2Engine::LightingType::kHalfLambert);
     casing.object->SetTranslate(casing.position);
     casing.object->SetRotate(casing.rotation);
     casing.object->Update();
     casings_.push_back(std::move(handle));
 }
 
-void Player::PrepareCasing(Casing& casing)
-{
+void Player::PrepareCasing(Casing& casing) {
     // 新しい枠を追加するときだけ、GPUリソースとモデルを用意する。
-    casing.object = std::make_unique<CG2Engine::Object3d>();
+    casing.object = std::make_unique<cg2Engine::Object3d>();
     casing.object->Initialize(object3dCommon_);
     casing.object->SetModel("casing/casing.obj");
 }
 
-bool Player::GetJointWorldPosition(const std::string& name, CG2Engine::Vector3& position) const
-{
+bool Player::GetJointWorldPosition(const std::string& name, cg2Engine::Vector3& position) const {
     if (!object_ || !object_->HasSkeleton()) { return false; }
-    const CG2Engine::Skeleton& skeleton = object_->GetSkeleton();
+    const cg2Engine::Skeleton& skeleton = object_->GetSkeleton();
     const auto found = skeleton.jointMap.find(name);
     if (found == skeleton.jointMap.end()) { return false; }
     // 骨の原点を、足元補正込みの描画用ワールド行列で変換する。
-    const CG2Engine::Matrix4x4& joint = skeleton.joints[found->second].skeletonSpaceMatrix;
-    const CG2Engine::Matrix4x4& world = object_->GetWorldMatrix();
-    const CG2Engine::Vector3 local{ joint.m[3][0], joint.m[3][1], joint.m[3][2] };
+    const cg2Engine::Matrix4x4& joint = skeleton.joints[found->second].skeletonSpaceMatrix;
+    const cg2Engine::Matrix4x4& world = object_->GetWorldMatrix();
+    const cg2Engine::Vector3 local{ joint.m[3][0], joint.m[3][1], joint.m[3][2] };
     position = {
         local.x * world.m[0][0] + local.y * world.m[1][0] + local.z * world.m[2][0] + world.m[3][0],
         local.x * world.m[0][1] + local.y * world.m[1][1] + local.z * world.m[2][1] + world.m[3][1],
@@ -1678,9 +1630,8 @@ bool Player::GetJointWorldPosition(const std::string& name, CG2Engine::Vector3& 
     return true;
 }
 
-bool Player::GetGrenadeHandPosition(CG2Engine::Vector3& position) const
-{
-    CG2Engine::Vector3 wrist{}, knuckle{};
+bool Player::GetGrenadeHandPosition(cg2Engine::Vector3& position) const {
+    cg2Engine::Vector3 wrist{}, knuckle{};
     if (!GetJointWorldPosition("Wrist.L", wrist) ||
         !GetJointWorldPosition("Middle1.L", knuckle)) {
         return false;
@@ -1695,13 +1646,12 @@ bool Player::GetGrenadeHandPosition(CG2Engine::Vector3& position) const
     return true;
 }
 
-void Player::StartBloodPool()
-{
+void Player::StartBloodPool() {
     bloodPool_ = {};
     if (!object_ || !object3dCommon_) { return; }
 
     // 体の下にある床の上面を探す。見つからなければ足元の高さを使う。
-    const CG2Engine::Vector3 position = GetWorldPosition();
+    const cg2Engine::Vector3 position = GetWorldPosition();
     bloodPoolFloorY_ = position.y - colliderRadius_;
     if (floorColliders_) {
         float floorY = -FLT_MAX;
@@ -1730,14 +1680,13 @@ void Player::StartBloodPool()
     UpdateBloodPool();
 }
 
-void Player::TrackBloodPoolAnchor()
-{
-    CG2Engine::Vector3 hips{};
+void Player::TrackBloodPoolAnchor() {
+    cg2Engine::Vector3 hips{};
     if (!GetJointWorldPosition("Hips", hips)) { return; }
     bloodPoolCenter_ = { hips.x, 0.0f, hips.z };
 
     // 倒れて頭が腰から水平に離れたら、その方向を体の向きにする。
-    CG2Engine::Vector3 head{};
+    cg2Engine::Vector3 head{};
     if (GetJointWorldPosition("Head", head)) {
         const float dx = head.x - hips.x;
         const float dz = head.z - hips.z;
@@ -1749,27 +1698,24 @@ void Player::TrackBloodPoolAnchor()
     }
 }
 
-void Player::UpdateBloodPool()
-{
+void Player::UpdateBloodPool() {
     if (!bloodPool_.IsActive()) { return; }
-    constexpr float kDeltaTime = CG2Engine::FrameTiming::kSecondsPerFrame;
+    constexpr float kDeltaTime = cg2Engine::frameTiming::kSecondsPerFrame;
 
     // 倒れ終わるまでは体の位置を追い、その後は床に固定する。
     const float settleTime = std::clamp(
-        animations_[static_cast<size_t>(Motion::Death)].duration, 0.5f, 2.0f);
+        animations_[static_cast<size_t>(Motion::kDeath)].duration, 0.5f, 2.0f);
     if (bloodPool_.GetTime() <= settleTime) { TrackBloodPoolAnchor(); }
 
     bloodPool_.SetAnchor({ bloodPoolCenter_.x, bloodPoolFloorY_, bloodPoolCenter_.z }, bloodPoolForward_);
     bloodPool_.Update(kDeltaTime);
 }
 
-void Player::DrawBloodPool()
-{
+void Player::DrawBloodPool() {
     bloodPool_.Draw();
 }
 
-void Player::UpdateCasings()
-{
+void Player::UpdateCasings() {
     constexpr float kRadius = 0.0715f;
     constexpr float kHalfLength = 0.18f;
 
@@ -1787,8 +1733,8 @@ void Player::UpdateCasings()
             const float previousY = casing.position.y;
             // 重力を少し強めて、遠くへ流れる前に回転しながら落下させる。
             casing.velocity.y -= kCasingGravityPerFrame;
-            casing.position = CG2Engine::Add(casing.position, casing.velocity);
-            casing.rotation = CG2Engine::Add(casing.rotation, casing.angularVelocity);
+            casing.position = cg2Engine::Add(casing.position, casing.velocity);
+            casing.rotation = cg2Engine::Add(casing.rotation, casing.angularVelocity);
 
             // 排出先の床コライダーを調べ、段差のある床でも上面に着地させる。
             float floorY = -FLT_MAX;
@@ -1816,8 +1762,8 @@ void Player::UpdateCasings()
             }
 
             // 筒の傾きから下端までの高さを求め、回転中も床へ埋まらないようにする。
-            const CG2Engine::Matrix4x4 rotation = CG2Engine::MakeAffineMatrix(
-                CG2Engine::Vector3{ 1.0f, 1.0f, 1.0f }, casing.rotation, CG2Engine::Vector3{});
+            const cg2Engine::Matrix4x4 rotation = cg2Engine::MakeAffineMatrix(
+                cg2Engine::Vector3{ 1.0f, 1.0f, 1.0f }, casing.rotation, cg2Engine::Vector3{});
             const float axisY = std::clamp(std::abs(rotation.m[1][1]), 0.0f, 1.0f);
             const float supportHeight = kHalfLength * axisY +
                 kRadius * std::sqrt((std::max)(0.0f, 1.0f - axisY * axisY));
@@ -1861,8 +1807,7 @@ void Player::UpdateCasings()
 }
 
 // マウスで決めた位置を目標にして着地を予測し、手持ちのときだけ投げる。
-void Player::UpdateGrenadeAim(CG2Engine::Camera* camera)
-{
+void Player::UpdateGrenadeAim(cg2Engine::Camera* camera) {
     grenadeLandingPreview_.reset();
     grenadeTrajectoryPreview_.clear();
     if (!grenadeEquipped_) { return; }
@@ -1874,9 +1819,9 @@ void Player::UpdateGrenadeAim(CG2Engine::Camera* camera)
     heldGrenade_->SetCamera(camera);
 
     // マウスから伸ばした線を、プレイヤーの足元と同じ高さの平面に交差させる。
-    const CG2Engine::Vector3 playerPosition = object_->GetTranslate();
+    const cg2Engine::Vector3 playerPosition = object_->GetTranslate();
     const float floorY = playerPosition.y - colliderRadius_;
-    CG2Engine::Vector3 rayStart{}, rayEnd{};
+    cg2Engine::Vector3 rayStart{}, rayEnd{};
     if (!PlayerBullet::GetMouseRay(camera, input_, rayStart, rayEnd)) {
         return;
     }
@@ -1902,21 +1847,21 @@ void Player::UpdateGrenadeAim(CG2Engine::Camera* camera)
     const float distance = std::clamp(mouseDistance, kMinThrowDistance, kMaxThrowDistance);
     const float directionX = dx / mouseDistance;
     const float directionZ = dz / mouseDistance;
-    const CG2Engine::Vector3 target{
+    const cg2Engine::Vector3 target{
         playerPosition.x + directionX * distance,
         floorY,
         playerPosition.z + directionZ * distance
     };
-    CG2Engine::Vector3 throwPosition{
+    cg2Engine::Vector3 throwPosition{
         playerPosition.x + directionX * grenadeMuzzleDistance_,
         playerPosition.y + grenadeSpawnHeight_,
         playerPosition.z + directionZ * grenadeMuzzleDistance_
     };
     // 骨の位置が取れないときは、プレイヤーの少し上かつ前方から投げる。
     GetGrenadeHandPosition(throwPosition);
-    const CG2Engine::Vector3 throwVelocity = PlayerGrenade::CalculateThrowVelocity(throwPosition, target);
+    const cg2Engine::Vector3 throwVelocity = PlayerGrenade::CalculateThrowVelocity(throwPosition, target);
 
-    CG2Engine::Vector3 landing{};
+    cg2Engine::Vector3 landing{};
     if (PlayerGrenade::TryPredictFirstLanding(
             throwPosition, throwVelocity, floorColliders_, wallColliders_,
             landing, grenadeTrajectoryPreview_)) {
@@ -1948,13 +1893,12 @@ void Player::UpdateGrenadeAim(CG2Engine::Camera* camera)
     }
 }
 
-void Player::UpdateGrenades()
-{
+void Player::UpdateGrenades() {
     // 投げた全グレネードの物理挙動と爆発タイマーを更新する
     for (auto& grenade : grenades_) {
         grenade->Update();
 
-        CG2Engine::Vector3 explosionPosition{};
+        cg2Engine::Vector3 explosionPosition{};
         if (grenade->ConsumeExplosion(explosionPosition)) {
             // 爆発位置へパーティクルを出し、Sceneへシェイク開始を要求する
             EmitGrenadeExplosion(explosionPosition);
@@ -1976,8 +1920,7 @@ void Player::UpdateGrenades()
         grenades_.end());
 }
 
-bool Player::ConsumeGrenadeShakeRequest()
-{
+bool Player::ConsumeGrenadeShakeRequest() {
     // 要求が無ければカメラを揺らさない
     if (!grenadeShakeRequested_) {
         return false;
@@ -1988,24 +1931,21 @@ bool Player::ConsumeGrenadeShakeRequest()
     return true;
 }
 
-std::vector<CG2Engine::Vector3> Player::ConsumeGrenadeExplosions()
-{
+std::vector<cg2Engine::Vector3> Player::ConsumeGrenadeExplosions() {
     // 保存中の爆発位置を呼び出し側へ移し、Player側を空にする
-    std::vector<CG2Engine::Vector3> explosions;
+    std::vector<cg2Engine::Vector3> explosions;
     explosions.swap(pendingGrenadeExplosions_);
     return explosions;
 }
 
-std::vector<CG2Engine::Vector3> Player::ConsumeBulletShockwavePositions()
-{
+std::vector<cg2Engine::Vector3> Player::ConsumeBulletShockwavePositions() {
     // 保存中の発射位置を呼び出し側へ移し、Player側を空にする
-    std::vector<CG2Engine::Vector3> positions;
+    std::vector<cg2Engine::Vector3> positions;
     positions.swap(pendingBulletShockwavePositions_);
     return positions;
 }
 
-void Player::EmitGrenadeExplosion(const CG2Engine::Vector3& explosionPosition)
-{
+void Player::EmitGrenadeExplosion(const cg2Engine::Vector3& explosionPosition) {
     if (!particleSystem_) {
         return;
     }
@@ -2018,7 +1958,7 @@ void Player::EmitGrenadeExplosion(const CG2Engine::Vector3& explosionPosition)
     const float kBlastMaxSize = 1.80f;
     const float kBlastMinLifetime = 0.30f;
     const float kBlastMaxLifetime = 0.65f;
-    const int kRedParticleInterval = 3;
+    const std::int32_t kRedParticleInterval = 3;
     const float kFlashLifetime = 0.16f;
     const float kFireballLifetime = 0.48f;
     const float kSmokeMaxSideSpeed = 1.05f;
@@ -2031,18 +1971,18 @@ void Player::EmitGrenadeExplosion(const CG2Engine::Vector3& explosionPosition)
     const float kSmokeSideOffset = 0.55f;
     const float kSmokeUpOffset = 0.25f;
 
-    const CG2Engine::Vector4 kRedBlastParticle{ 1.0f, 0.20f, 0.015f, 0.70f };
-    const CG2Engine::Vector4 kOrangeBlastParticle{ 1.0f, 0.58f, 0.045f, 0.78f };
-    const CG2Engine::Vector3 kBlastFlashScale{ 6.5f, 6.5f, 6.5f };
-    const CG2Engine::Vector4 kBlastFlashColor{ 1.0f, 0.90f, 0.42f, 0.85f };
-    const CG2Engine::Vector3 kFireballScale{ 4.2f, 4.2f, 4.2f };
-    const CG2Engine::Vector3 kFireballVelocity{ 0.0f, 0.35f, 0.0f };
-    const CG2Engine::Vector4 kFireballColor{ 0.95f, 0.12f, 0.015f, 0.62f };
-    const CG2Engine::Vector4 kSootColor{ 0.16f, 0.11f, 0.08f, 0.27f };
-    const CG2Engine::Vector4 kSmokeColor{ 0.12f, 0.12f, 0.12f, 0.22f };
+    const cg2Engine::Vector4 kRedBlastParticle{ 1.0f, 0.20f, 0.015f, 0.70f };
+    const cg2Engine::Vector4 kOrangeBlastParticle{ 1.0f, 0.58f, 0.045f, 0.78f };
+    const cg2Engine::Vector3 kBlastFlashScale{ 6.5f, 6.5f, 6.5f };
+    const cg2Engine::Vector4 kBlastFlashColor{ 1.0f, 0.90f, 0.42f, 0.85f };
+    const cg2Engine::Vector3 kFireballScale{ 4.2f, 4.2f, 4.2f };
+    const cg2Engine::Vector3 kFireballVelocity{ 0.0f, 0.35f, 0.0f };
+    const cg2Engine::Vector4 kFireballColor{ 0.95f, 0.12f, 0.015f, 0.62f };
+    const cg2Engine::Vector4 kSootColor{ 0.16f, 0.11f, 0.08f, 0.27f };
+    const cg2Engine::Vector4 kSmokeColor{ 0.12f, 0.12f, 0.12f, 0.22f };
 
     // 爆発ごとに飛ぶ方向と大きさを変える乱数を用意する
-    static std::mt19937 randomEngine(std::random_device{}());
+    static std::mt19937 sRandomEngine(std::random_device{}());
     std::uniform_real_distribution<float> horizontalDistribution(-1.0f, 1.0f);
     std::uniform_real_distribution<float> upwardDistribution(kBlastMinUpwardDirection, 1.0f);
     std::uniform_real_distribution<float> speedDistribution(kBlastMinSpeed, kBlastMaxSpeed);
@@ -2050,26 +1990,26 @@ void Player::EmitGrenadeExplosion(const CG2Engine::Vector3& explosionPosition)
     std::uniform_real_distribution<float> lifeDistribution(kBlastMinLifetime, kBlastMaxLifetime);
 
     // 中心から全方向へ火球の粒子を飛ばす
-    constexpr int kExplosionParticleCount = 80;
-    for (int index = 0; index < kExplosionParticleCount; ++index) {
-        CG2Engine::Vector3 direction = {
-            horizontalDistribution(randomEngine),
-            upwardDistribution(randomEngine),
-            horizontalDistribution(randomEngine)
+    constexpr std::int32_t kExplosionParticleCount = 80;
+    for (std::int32_t index = 0; index < kExplosionParticleCount; ++index) {
+        cg2Engine::Vector3 direction = {
+            horizontalDistribution(sRandomEngine),
+            upwardDistribution(sRandomEngine),
+            horizontalDistribution(sRandomEngine)
         };
-        direction = CG2Engine::Normalize(direction);
+        direction = cg2Engine::Normalize(direction);
 
-        const float speed = speedDistribution(randomEngine);
-        const float size = sizeDistribution(randomEngine);
+        const float speed = speedDistribution(sRandomEngine);
+        const float size = sizeDistribution(sRandomEngine);
 
-        CG2Engine::Vector3 velocity = {
+        cg2Engine::Vector3 velocity = {
             direction.x * speed,
             direction.y * speed,
             direction.z * speed
         };
 
         // 中心は黄色、外へ飛ぶ粒子は赤橙色を混ぜる
-        CG2Engine::Vector4 color = (index % kRedParticleInterval == 0)
+        cg2Engine::Vector4 color = (index % kRedParticleInterval == 0)
             ? kRedBlastParticle
             : kOrangeBlastParticle;
 
@@ -2078,7 +2018,7 @@ void Player::EmitGrenadeExplosion(const CG2Engine::Vector3& explosionPosition)
             { size, size, size },
             velocity,
             color,
-            lifeDistribution(randomEngine));
+            lifeDistribution(sRandomEngine));
     }
 
     // 爆発中心へ短時間だけ大きな白黄色の閃光を重ねる
@@ -2104,22 +2044,22 @@ void Player::EmitGrenadeExplosion(const CG2Engine::Vector3& explosionPosition)
         std::uniform_real_distribution<float> smokeSizeDistribution(kSmokeMinSize, kSmokeMaxSize);
         std::uniform_real_distribution<float> smokeLifeDistribution(kSmokeMinLifetime, kSmokeMaxLifetime);
 
-        constexpr int kSmokeParticleCount = 64;
-        for (int index = 0; index < kSmokeParticleCount; ++index) {
-            const float smokeSize = smokeSizeDistribution(randomEngine);
-            CG2Engine::Vector3 smokePosition = {
-                explosionPosition.x + smokeSideDistribution(randomEngine) * kSmokeSideOffset,
+        constexpr std::int32_t kSmokeParticleCount = 64;
+        for (std::int32_t index = 0; index < kSmokeParticleCount; ++index) {
+            const float smokeSize = smokeSizeDistribution(sRandomEngine);
+            cg2Engine::Vector3 smokePosition = {
+                explosionPosition.x + smokeSideDistribution(sRandomEngine) * kSmokeSideOffset,
                 explosionPosition.y + kSmokeUpOffset,
-                explosionPosition.z + smokeSideDistribution(randomEngine) * kSmokeSideOffset
+                explosionPosition.z + smokeSideDistribution(sRandomEngine) * kSmokeSideOffset
             };
-            CG2Engine::Vector3 smokeVelocity = {
-                smokeSideDistribution(randomEngine),
-                smokeUpDistribution(randomEngine),
-                smokeSideDistribution(randomEngine)
+            cg2Engine::Vector3 smokeVelocity = {
+                smokeSideDistribution(sRandomEngine),
+                smokeUpDistribution(sRandomEngine),
+                smokeSideDistribution(sRandomEngine)
             };
 
             // 濃い灰色と焦げ茶色を混ぜ、火球とは別の煙に見せる
-            CG2Engine::Vector4 smokeColor = (index % kRedParticleInterval == 0)
+            cg2Engine::Vector4 smokeColor = (index % kRedParticleInterval == 0)
                 ? kSootColor
                 : kSmokeColor;
 
@@ -2128,13 +2068,12 @@ void Player::EmitGrenadeExplosion(const CG2Engine::Vector3& explosionPosition)
                 { smokeSize, smokeSize, smokeSize },
                 smokeVelocity,
                 smokeColor,
-                smokeLifeDistribution(randomEngine));
+                smokeLifeDistribution(sRandomEngine));
         }
     }
 }
 
-void Player::UpdateBullets()
-{
+void Player::UpdateBullets() {
     // プレイヤー弾を更新する
     for (auto& bullet : bullets_) {
         // 敵・ボスへの判定後に、命中位置までの軌跡を生成する。
@@ -2152,17 +2091,16 @@ void Player::UpdateBullets()
         bullets_.end());
 }
 
-void Player::RotateToMouse(CG2Engine::Camera* camera, bool snap)
-{
+void Player::RotateToMouse(cg2Engine::Camera* camera, bool snap) {
     if (!object_ || !input_ || !camera) {
         return;
     }
 
     // プレイヤーの位置を取る
-    CG2Engine::Vector3 playerPosition = object_->GetTranslate();
+    cg2Engine::Vector3 playerPosition = object_->GetTranslate();
 
     // マウス方向への向きを計算する
-    CG2Engine::Vector3 direction = PlayerBullet::CalcDirectionToMouseGround(
+    cg2Engine::Vector3 direction = PlayerBullet::CalcDirectionToMouseGround(
         playerPosition,
         camera,
         input_);
@@ -2182,8 +2120,7 @@ void Player::RotateToMouse(CG2Engine::Camera* camera, bool snap)
     object_->SetRotate(rotate_);
 }
 
-void Player::ResolveBulletHit(size_t index, float hitTime, bool countAsShotHit)
-{
+void Player::ResolveBulletHit(size_t index, float hitTime, bool countAsShotHit) {
     // 無効な番号や処理済みの弾は受け付けず、所有する弾だけを変更する。
     if (index >= bullets_.size() || !bullets_[index] || bullets_[index]->IsDead() ||
         !std::isfinite(hitTime)) { return; }
@@ -2192,14 +2129,12 @@ void Player::ResolveBulletHit(size_t index, float hitTime, bool countAsShotHit)
     bullet.OnHit(std::clamp(hitTime, 0.0f, 1.0f));
 }
 
-void Player::FinishBulletUpdate(size_t index)
-{
+void Player::FinishBulletUpdate(size_t index) {
     // 命中した弾も含め、保留されている演出を一度だけ確定する。
     if (index < bullets_.size() && bullets_[index]) { bullets_[index]->FinishUpdate(); }
 }
 
-void Player::RecordShotHit(const PlayerBullet& bullet)
-{
+void Player::RecordShotHit(const PlayerBullet& bullet) {
     // 既に別の散弾で命中している発砲は、もう一度数えない。
     const size_t number = bullet.GetShotNumber();
     if (number == 0 || number > shotHits_.size() || shotHits_[number - 1]) { return; }
@@ -2207,8 +2142,7 @@ void Player::RecordShotHit(const PlayerBullet& bullet)
     ++hitShotCount_;
 }
 
-void Player::Respawn()
-{
+void Player::Respawn() {
     CancelKnifeSwing();
     // 復活時は3個へ補充し、復活前の投擲や爆発を持ち越さない。
     grenadeCount_ = kInitialGrenadeCount;
@@ -2260,15 +2194,14 @@ void Player::Respawn()
         // 復活時に直前の射撃や走行モーションを引き継がない。
         object_->StopAnimationOverlay();
         object_->SetAnimationParentCorrectionEnabled(false);
-        attackMode_ = AttackMode::Knife;
-        PlayMotion(Motion::KnifeIdle, true);
+        attackMode_ = AttackMode::kKnife;
+        PlayMotion(Motion::kKnifeIdle, true);
         object_->Update();
     }
 }
 
 
-void Player::ResolveGroundHeight(CG2Engine::Vector3& pos)
-{
+void Player::ResolveGroundHeight(cg2Engine::Vector3& pos) {
     // 床が見つかったときだけ、プレイヤーの中心を半径分上に置く。
     float groundY = 0.0f;
     if (Collision::TryGetGroundHeight(floorColliders_, pos.x, pos.z, groundY)) {
@@ -2276,8 +2209,7 @@ void Player::ResolveGroundHeight(CG2Engine::Vector3& pos)
     }
 }
 
-void Player::ResolveWallCollision(CG2Engine::Vector3& pos)
-{
+void Player::ResolveWallCollision(cg2Engine::Vector3& pos) {
     if (!wallColliders_) {
         return;
     }
@@ -2314,8 +2246,7 @@ void Player::ResolveWallCollision(CG2Engine::Vector3& pos)
     }
 }
 
-void Player::UpdateRenderOnly()
-{
+void Player::UpdateRenderOnly() {
     // デバッグカメラへ切り替えた直後も、発射光だけは時間で消す。
     if (muzzleLightFrames_ > 0) {
         --muzzleLightFrames_;
@@ -2332,7 +2263,7 @@ void Player::UpdateRenderOnly()
 }
 
 // 銃は描画資源を持たず、弾の生成が成功した結果だけを受け取る。
-bool Player::FireSelectedGun(CG2Engine::Camera* camera, const GunTrigger& trigger, const CG2Engine::Vector3* aimTarget) {
+bool Player::FireSelectedGun(cg2Engine::Camera* camera, const GunTrigger& trigger, const cg2Engine::Vector3* aimTarget) {
     GunFireContext context;
     context.emitBullet = [this,camera,aimTarget](float spread) { return FireBullet(camera,spread,aimTarget); };
     context.emitScatter = [this,camera](const ScatterShot& pattern) { return FireShotgun(camera,pattern); };

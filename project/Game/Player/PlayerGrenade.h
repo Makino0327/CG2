@@ -1,38 +1,38 @@
 #pragma once
+#include <cstdint>
 
 #include <memory>
 #include <vector>
 
-#include "../../engine/3d/obj3d/Object3d.h"
-#include "../../engine/math/Math.h"
-#include "../../scene/LevelLoader.h"
+#include "../../Engine/Graphics3D/Object3d/Object3d.h"
+#include "../../Engine/Math/Math.h"
+#include "../../Scene/LevelLoader.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 class Camera;
 class Object3dCommon;
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり
 
-class PlayerGrenade
-{
+class PlayerGrenade {
 public:
     // 投擲開始位置と方向を受け取り、グレネードを初期化する
     void Initialize(
-        CG2Engine::Object3dCommon* object3dCommon,
-        CG2Engine::Camera* camera,
-        const CG2Engine::Vector3& position,
-        const CG2Engine::Vector3& throwVelocity,
+        cg2Engine::Object3dCommon* object3dCommon,
+        cg2Engine::Camera* camera,
+        const cg2Engine::Vector3& position,
+        const cg2Engine::Vector3& throwVelocity,
         const std::vector<LevelColliderData>* floorColliders,
         const std::vector<LevelColliderData>* wallColliders);
 
     // 目標までの水平距離と滞空時間から初速を求める。
-    static CG2Engine::Vector3 CalculateThrowVelocity(const CG2Engine::Vector3& position, const CG2Engine::Vector3& target);
+    static cg2Engine::Vector3 CalculateThrowVelocity(const cg2Engine::Vector3& position, const cg2Engine::Vector3& target);
 
     // 飛行と同じ衝突処理で、投げた位置から最初の接地点までを予測する。
     static bool TryPredictFirstLanding(
-        const CG2Engine::Vector3& position, const CG2Engine::Vector3& throwVelocity,
+        const cg2Engine::Vector3& position, const cg2Engine::Vector3& throwVelocity,
         const std::vector<LevelColliderData>* floorColliders,
         const std::vector<LevelColliderData>* wallColliders,
-        CG2Engine::Vector3& landing, std::vector<CG2Engine::Vector3>& trajectory);
+        cg2Engine::Vector3& landing, std::vector<cg2Engine::Vector3>& trajectory);
 
     // 放物運動、壁の反射、床への着地、爆発タイマーを更新する。
     void Update();
@@ -47,15 +47,15 @@ public:
     bool IsExploded() const { return isExploded_; }
 
     // 爆発位置を一度だけPlayerへ渡す
-    bool ConsumeExplosion(CG2Engine::Vector3& explosionPosition);
+    bool ConsumeExplosion(cg2Engine::Vector3& explosionPosition);
 
     // 現在のワールド座標を返す
-    const CG2Engine::Vector3& GetWorldPosition() const { return position_; }
+    const cg2Engine::Vector3& GetWorldPosition() const { return position_; }
 
 private:
     // 描画リソースを作らずに飛行を始める準備をする。
     void InitializeMotion(
-        const CG2Engine::Vector3& position, const CG2Engine::Vector3& throwVelocity,
+        const cg2Engine::Vector3& position, const cg2Engine::Vector3& throwVelocity,
         const std::vector<LevelColliderData>* floorColliders,
         const std::vector<LevelColliderData>* wallColliders);
 
@@ -66,26 +66,26 @@ private:
     bool GetGroundHeight(float x, float z, float& groundY) const;
 
     // 壁へ入り込んだ分を戻し、速度を反射させる
-    void ResolveWallCollision(const CG2Engine::Vector3& previousPosition);
+    void ResolveWallCollision(const cg2Engine::Vector3& previousPosition);
 
     // 1秒後に呼ばれる爆発処理をまとめる
     void Explode();
 
 private:
     // グレネードの3Dモデル
-    std::unique_ptr<CG2Engine::Object3d> object_;
+    std::unique_ptr<cg2Engine::Object3d> object_;
 
     // 現在位置
-    CG2Engine::Vector3 position_ = { 0.0f, 0.0f, 0.0f };
+    cg2Engine::Vector3 position_ = { 0.0f, 0.0f, 0.0f };
 
     // 移動速度
-    CG2Engine::Vector3 velocity_ = { 0.0f, 0.0f, 0.0f };
+    cg2Engine::Vector3 velocity_ = { 0.0f, 0.0f, 0.0f };
 
     // 現在の回転
-    CG2Engine::Vector3 rotation_ = { 0.0f, 0.0f, 0.0f };
+    cg2Engine::Vector3 rotation_ = { 0.0f, 0.0f, 0.0f };
 
     // 投擲中の回転速度
-    CG2Engine::Vector3 angularVelocity_ = { 0.11f, 0.16f, 0.08f };
+    cg2Engine::Vector3 angularVelocity_ = { 0.11f, 0.16f, 0.08f };
 
     // Blender JSONから読み込んだ床コライダー一覧
     const std::vector<LevelColliderData>* floorColliders_ = nullptr;
@@ -97,10 +97,10 @@ private:
     static constexpr float kColliderRadius = 0.24f;
 
     // 最初に床へ接触してからの経過フレーム
-    int fuseTimer_ = 0;
+    std::int32_t fuseTimer_ = 0;
 
     // 床への接触後、60FPSで約1秒後に爆発させる
-    int fuseDuration_ = 60;
+    std::int32_t fuseDuration_ = 60;
 
     // 床に着地して停止し、爆発待ちに入ったか。
     bool isLanded_ = false;

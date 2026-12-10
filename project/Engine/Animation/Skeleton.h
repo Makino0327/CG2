@@ -3,11 +3,11 @@
 #include <optional>
 #include <string>
 #include <vector>
-#include "../math/Math.h"
-#include "../3d/model/ModelStructs.h"
+#include "../Math/Math.h"
+#include "../Graphics3D/Model/ModelStructs.h"
 #include "Animation.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 struct Joint {
     QuaternionTransform transform;         // // Joint の TRS 情報
@@ -39,4 +39,4 @@ void CorrectJointParentRotation(Skeleton& skeleton, int32_t jointIndex, const Qu
 // 切り替え直前の姿勢から現在の姿勢へ、滑らかな加減速でつなぐ。
 void BlendSkeletonPose(Skeleton& skeleton, const std::vector<QuaternionTransform>& sourcePose, float progress);
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

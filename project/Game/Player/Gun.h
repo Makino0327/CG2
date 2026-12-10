@@ -1,11 +1,12 @@
 #pragma once
+#include <cstdint>
 #include <algorithm>
 #include <functional>
 #include <limits>
 
 // 散弾の見た目はデータで渡し、弾の生成資源を銃に所有させない。
 struct ScatterShot {
-    int pelletCount = 5;
+    std::int32_t pelletCount = 5;
     float spreadAngle = 0.34f;
     float randomSpreadAngle = 0.08f;
     float minSpeedScale = 0.85f;
@@ -24,10 +25,10 @@ public:
     virtual bool TryFire(const GunTrigger& trigger, const GunFireContext& context) = 0;
     // 単発の銃は継続入力の状態を持たないため、既定の解除処理は不要。
     virtual void ResetTrigger() {}
-    int GetAmmo() const { return ammo_; }
-    int GetMaxAmmo() const { return capacity_; }
-    int GetReserveAmmo() const { return reserve_; }
-    int GetReloadTimer() const { return reloadTimer_; }
+    std::int32_t GetAmmo() const { return ammo_; }
+    std::int32_t GetMaxAmmo() const { return capacity_; }
+    std::int32_t GetReserveAmmo() const { return reserve_; }
+    std::int32_t GetReloadTimer() const { return reloadTimer_; }
     bool IsReloading() const { return state_->IsReloading(); }
     void SetUnlimitedReserve(bool enabled) { unlimitedReserve_ = enabled; }
 #ifdef _DEBUG
@@ -38,9 +39,9 @@ public:
         if (enabled) { CancelReload(); }
     }
 #endif
-    void AddReserveAmmo(int rounds) {
+    void AddReserveAmmo(std::int32_t rounds) {
         // 不正な補給と整数の上限超過を防ぎ、残弾を非負に保つ。
-        if (rounds > 0) { reserve_ += (std::min)(rounds, (std::numeric_limits<int>::max)()-reserve_); }
+        if (rounds > 0) { reserve_ += (std::min)(rounds, (std::numeric_limits<std::int32_t>::max)()-reserve_); }
     }
     // 装填の開始・継続・中断は、現在の銃の状態が受け付ける。
     void StartReload() {
@@ -58,7 +59,7 @@ public:
         ResetTrigger();
     }
 protected:
-    Gun(int capacity, int ammo, int reserve, int reloadDuration)
+    Gun(std::int32_t capacity, std::int32_t ammo, std::int32_t reserve, std::int32_t reloadDuration)
         // 派生クラスが設定を追加しても、弾数と装填時間の不変条件を守る。
         : capacity_((std::max)(1,capacity)), ammo_(std::clamp(ammo,0,capacity_)),
           reserve_((std::max)(0,reserve)), reloadDuration_((std::max)(1,reloadDuration)) {}
@@ -102,7 +103,7 @@ private:
         bool IsReloading() const override { return true; }
         void Update(Gun& owner) const override {
             if (--owner.reloadTimer_ > 0) { return; }
-            const int rounds = owner.unlimitedReserve_ ? owner.capacity_ - owner.ammo_ :
+            const std::int32_t rounds = owner.unlimitedReserve_ ? owner.capacity_ - owner.ammo_ :
                 (std::min)(owner.capacity_ - owner.ammo_, owner.reserve_);
             owner.ammo_ += rounds;
             if (!owner.unlimitedReserve_) { owner.reserve_ -= rounds; }
@@ -114,14 +115,14 @@ private:
             owner.ChangeState<ReadyState>();
         }
     };
-    template<class T> static const ReloadState& GetState() { static const T state; return state; }
+    template<class T> static const ReloadState& GetState() { static const T sTate; return sTate; }
     template<class T> void ChangeState() { state_ = &GetState<T>(); }
     const ReloadState* state_ = &GetState<ReadyState>();
-    int capacity_;
-    int ammo_;
-    int reserve_;
-    int reloadDuration_;
-    int reloadTimer_ = 0;
+    std::int32_t capacity_;
+    std::int32_t ammo_;
+    std::int32_t reserve_;
+    std::int32_t reloadDuration_;
+    std::int32_t reloadTimer_ = 0;
     bool unlimitedReserve_ = false;
 #ifdef _DEBUG
     bool debugUnlimitedAmmo_ = false;
@@ -148,7 +149,7 @@ public:
             const float spread = (std::min)(0.08f, static_cast<float>(continuousShots_)*0.008f);
             fired = Fire([&] { return context.emitBullet(spread); });
         // ライフルは1発ごとに次の射撃までフレームを空ける。
-        constexpr int kRifleShotIntervalFrames = 6;
+        constexpr std::int32_t kRifleShotIntervalFrames = 6;
 
             if (fired) { ++continuousShots_; cooldown_ = kRifleShotIntervalFrames; }
         }
@@ -157,8 +158,8 @@ public:
     }
     void ResetTrigger() override { cooldown_ = continuousShots_ = 0; }
 private:
-    int cooldown_ = 0;
-    int continuousShots_ = 0;
+    std::int32_t cooldown_ = 0;
+    std::int32_t continuousShots_ = 0;
 };
 
 class Shotgun final : public Gun {

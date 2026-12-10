@@ -2,12 +2,11 @@
 #pragma once
 #include "SceneContext.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 class SceneManager;
 
-class BaseScene
-{
+class BaseScene {
 public:
     virtual ~BaseScene() = default;
 
@@ -57,4 +56,4 @@ private:
     SceneContext context_;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

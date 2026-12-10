@@ -1,15 +1,14 @@
 #pragma once
 
-#include "../../engine/animation/Animation.h"
-#include "../../engine/animation/Skeleton.h"
+#include "../../Engine/Animation/Animation.h"
+#include "../../Engine/Animation/Skeleton.h"
 
 #include <optional>
 #include <string_view>
 
 // 指定した骨（例: "Abdomen"）より先の骨だけを残す。
 // 射撃の反動や被弾を上半身だけに重ね、足運びの動きを残すために使う。
-inline void KeepAnimationBranch(CG2Engine::Animation& animation, const CG2Engine::Skeleton& skeleton, const std::string_view& root)
-{
+inline void KeepAnimationBranch(cg2Engine::Animation& animation, const cg2Engine::Skeleton& skeleton, const std::string_view& root) {
     // 削除判定で基準となる骨の名前を参照する。
     std::erase_if(animation.nodeAnimations, [&skeleton, &root](const auto& node) {
         const auto found = skeleton.jointMap.find(node.first);

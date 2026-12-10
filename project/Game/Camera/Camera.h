@@ -1,11 +1,10 @@
 #pragma once
-#include "../../engine/math/Math.h"
+#include "../../Engine/Math/Math.h"
 #include <cmath>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class Camera
-{
+class Camera {
 private:
     Transform transform_;
     Matrix4x4 worldMatrix_{};
@@ -90,4 +89,4 @@ public:
     const Matrix4x4& GetBillboardMatrix() const { return billboardMatrix_; }
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

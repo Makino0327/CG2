@@ -4,17 +4,17 @@
 #include <vector>
 #include "Math.h"
 #include <cassert>
-#include "../../2d/sprite/Sprite.h"
+#include "../../Graphics2D/Sprite/Sprite.h"
 #include <fstream>
 #include <sstream>
-#include "../../../game/camera/Camera.h"
-#include "../../animation/Animation.h"
-#include "../../animation/Skeleton.h"
-#include "../model/ModelStructs.h"
-#include "../model/Model.h"
-#include "../../animation/SkinCluster.h"
+#include "../../../Game/Camera/Camera.h"
+#include "../../Animation/Animation.h"
+#include "../../Animation/Skeleton.h"
+#include "../Model/ModelStructs.h"
+#include "../Model/Model.h"
+#include "../../Animation/SkinCluster.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 class Object3dCommon;
 class Model;
@@ -29,9 +29,9 @@ struct AnimationPoseLayer {
 
 // Lightingの方式を定義する列挙型
 enum class LightingType {
-	None = 0,
-	Lambert,
-	HalfLambert
+	kNone = 0,
+	kLambert,
+	kHalfLambert
 };
 
 struct DirectionalLight {
@@ -46,8 +46,7 @@ struct CameraForGPU {
 };
 
 
-class Object3d
-{
+class Object3d {
 public:
 	Object3d() = default;
 	// スキニング用に確保したSRVの番号を返す。番号の二重返却を防ぐため、複製はできない。
@@ -84,19 +83,19 @@ public:
 
 
 	// ----- setter -----
-	void SetScale(const Vector3& scale) { transform.scale = scale; }
-	void SetRotate(const Vector3& rotate) { transform.rotate = rotate; }
-	void SetTranslate(const Vector3& translate) { transform.translate = translate; }
+	void SetScale(const Vector3& scale) { transform_.scale = scale; }
+	void SetRotate(const Vector3& rotate) { transform_.rotate = rotate; }
+	void SetTranslate(const Vector3& translate) { transform_.translate = translate; }
 	// 論理座標を変えず、モデルの原点だけを描画時に補正する。
 	void SetModelOffset(const Vector3& offset) { modelOffset_ = offset; }
 	void SetCamera(Camera* camera) { camera_ = camera; }	
 
 	// ----- getter -----
-	const Vector3& GetScale()     const { return transform.scale; }
-	const Vector3& GetRotate()    const { return transform.rotate; }
-	const Vector3& GetTranslate() const { return transform.translate; }
+	const Vector3& GetScale()     const { return transform_.scale; }
+	const Vector3& GetRotate()    const { return transform_.rotate; }
+	const Vector3& GetTranslate() const { return transform_.translate; }
 	// 骨に付けた銃口などの位置計算にも、描画と同じ足元補正済みの行列を渡す。
-	const Matrix4x4& GetWorldMatrix() const { assert(transformationMatrixData_); return transformationMatrixData_->World; }
+	const Matrix4x4& GetWorldMatrix() const { assert(transformationMatrixData_); return transformationMatrixData_->world; }
 	Matrix4x4 GetViewProjectionMatrix() const { return viewProjectionMatrix_; }
 
 	void SetColor(const Vector4& color);
@@ -193,14 +192,14 @@ private:
 	DirectionalLight* directionalLightData_ = nullptr;
 
 	// Shared light intensity for all Object3d instances.
-	static float lightIntensity_;
+	static float sLightIntensity;
 
 	Microsoft::WRL::ComPtr<ID3D12Resource> cameraResource_;
 	CameraForGPU* cameraData_ = nullptr;
 
-	Transform transform;
+	Transform transform_;
 	Vector3 modelOffset_{};
-	Transform cameraTransform;
+	Transform cameraTransform_;
 
 	Model* model_ = nullptr;
 
@@ -256,4 +255,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

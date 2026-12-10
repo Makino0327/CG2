@@ -4,7 +4,7 @@
 // 発電機1台分の未起動・起動中・稼働中を状態クラスで管理する。
 class GeneratorActivation {
 public:
-    enum class State { Idle, Starting, Active };
+    enum class State { kIdle, kStarting, kActive };
     static constexpr double kActivationSeconds = 15.0; // 起動完了までの秒数。
     bool TryStart() { return state_->TryStart(*this); }
     bool Update(double seconds) { return state_->Update(*this, seconds); }
@@ -20,7 +20,7 @@ private:
     };
     class IdleState final : public ActivationState {
     public:
-        State GetId() const override { return State::Idle; }
+        State GetId() const override { return State::kIdle; }
         bool TryStart(GeneratorActivation& owner) const override {
             // 未起動の状態だけが開始要求を受け付ける。
             owner.ChangeState<StartingState>();
@@ -29,7 +29,7 @@ private:
     };
     class StartingState final : public ActivationState {
     public:
-        State GetId() const override { return State::Starting; }
+        State GetId() const override { return State::kStarting; }
         bool Update(GeneratorActivation& owner, double seconds) const override {
             if (seconds <= 0.0) { return false; }
             owner.elapsedSeconds_ = (std::min)(owner.elapsedSeconds_ + seconds, kActivationSeconds);
@@ -43,9 +43,9 @@ private:
     };
     class ActiveState final : public ActivationState {
     public:
-        State GetId() const override { return State::Active; }
+        State GetId() const override { return State::kActive; }
     };
-    template<class T> static const ActivationState& GetStateObject() { static const T state; return state; }
+    template<class T> static const ActivationState& GetStateObject() { static const T sTate; return sTate; }
     template<class T> void ChangeState() { state_ = &GetStateObject<T>(); }
     const ActivationState* state_ = &GetStateObject<IdleState>();
     double elapsedSeconds_ = 0.0;

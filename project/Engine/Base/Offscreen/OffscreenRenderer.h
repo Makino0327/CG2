@@ -1,30 +1,31 @@
 #pragma once
+#include <cstdint>
 #define NOMINMAX
 #include "../DirectX/DirectXCommon.h"
-#include "../srv/SrvManager.h"
-#include "../renderTexture/RenderTexture.h"
+#include "../Srv/SrvManager.h"
+#include "../RenderTexture/RenderTexture.h"
 #include <array>
 #include "ScreenShatter.h"
 #include "Bloom.h"
 #include "PostEffect.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 enum class PostEffectType {
-    Copy,
-    Grayscale,
-    Sepia,
-    Vignette,
-    BoxFilter,
-    GaussianFilter,
-    RadialBlur,
-    Dissolve,
-    RandomNoise,
-    Shockwave,
-    DepthOutline,
-    Bloom,
-    DeathBlur,
-    Count, // ポストエフェクトの配列サイズに使う。
+    kCopy,
+    kGrayscale,
+    kSepia,
+    kVignette,
+    kBoxFilter,
+    kGaussianFilter,
+    kRadialBlur,
+    kDissolve,
+    kRandomNoise,
+    kShockwave,
+    kDepthOutline,
+    kBloom,
+    kDeathBlur,
+    kCount, // ポストエフェクトの配列サイズに使う。
 };
 
 class OffscreenRenderer {
@@ -34,7 +35,7 @@ public:
     void PreDrawScene();
     // 発光を指定した対象だけを描く画像へ切り替える。深度は通常画面のものを使う。
     void BeginBloomMask();
-    bool IsBloomEnabled() const { return IsPostEffectEnabled(PostEffectType::Bloom) || postEffectType_ == PostEffectType::Bloom; }
+    bool IsBloomEnabled() const { return IsPostEffectEnabled(PostEffectType::kBloom) || postEffectType_ == PostEffectType::kBloom; }
     void DrawToBackBuffer();
 
     // シーンを切り替えても、保存したタイトルの破片を最後まで描画する。
@@ -94,8 +95,8 @@ public:
     void SetDissolveDuration(float seconds) { dissolveDuration_ = seconds; }
     float GetDissolveDuration() const { return dissolveDuration_; }
 
-    void SetDissolveMaskType(int type) { dissolveMaskType_ = type; }
-    int GetDissolveMaskType() const { return dissolveMaskType_; }
+    void SetDissolveMaskType(std::int32_t type) { dissolveMaskType_ = type; }
+    std::int32_t GetDissolveMaskType() const { return dissolveMaskType_; }
 
     void SetDissolveElapsedTime(float seconds);
     float GetDissolveElapsedTime() const { return dissolveElapsedTime_; }
@@ -229,8 +230,8 @@ private:
     // 発射時の空気の歪み用パイプラインステート
     Microsoft::WRL::ComPtr<ID3D12PipelineState> shockwavePipelineState_;
 
-    PostEffectType postEffectType_ = PostEffectType::Copy;
-    std::array<bool, static_cast<size_t>(PostEffectType::Count)> enabledPostEffects_{}; // 同時に有効化するポストエフェクト一覧
+    PostEffectType postEffectType_ = PostEffectType::kCopy;
+    std::array<bool, static_cast<size_t>(PostEffectType::kCount)> enabledPostEffects_{}; // 同時に有効化するポストエフェクト一覧
 
     uint32_t depthSrvIndex_ = 0; // // DepthTextureを読むためのSRV番号
     Microsoft::WRL::ComPtr<ID3D12Resource> outlineParameterResource_; // // Outline用定数バッファ
@@ -243,7 +244,7 @@ private:
 
     uint32_t dissolveMaskSrvIndex0_ = 0; // noise0用SRV
     uint32_t dissolveMaskSrvIndex1_ = 0; // noise1用SRV
-    int dissolveMaskType_ = 0; // 0: noise0 1: noise1
+    std::int32_t dissolveMaskType_ = 0; // 0: noise0 1: noise1
 
     float dissolveDuration_ = 2.0f; // 何秒で終わるか
     float dissolveElapsedTime_ = 0.0f; // 経過時間
@@ -267,7 +268,7 @@ private:
     bool shockwaveWhiteWaveEnabled_ = true; // 白い波動を表示するかどうか
     float shockwaveElapsedTime_ = 0.0f; // 衝撃波の経過時間
     bool isShockwavePlaying_ = false; // 衝撃波の再生中フラグ
-    PostEffectType shockwaveReturnType_ = PostEffectType::Copy; // 衝撃波終了後に戻すエフェクト
+    PostEffectType shockwaveReturnType_ = PostEffectType::kCopy; // 衝撃波終了後に戻すエフェクト
 
     // Game Viewの入力状態
     bool isGameViewHovered_ = false;
@@ -291,7 +292,7 @@ private:
     // 右ドラッグで視点回転を開始したかどうかを保持する
     bool isGameViewRotationStarted_ = false;
     // 参照先のBloomや描画資源より先に破棄されるよう、最後に宣言する。
-    std::array<std::unique_ptr<IPostEffect>,static_cast<size_t>(PostEffectType::Count)> postEffects_;
+    std::array<std::unique_ptr<IPostEffect>,static_cast<size_t>(PostEffectType::kCount)> postEffects_;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

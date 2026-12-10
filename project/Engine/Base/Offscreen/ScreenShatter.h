@@ -3,11 +3,11 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include "../renderTexture/RenderTexture.h"
+#include "../RenderTexture/RenderTexture.h"
 #include <array>
 #include <vector>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 // タイトルを一枚のガラスとして保存し、シーンをまたいで破片を描く。
 class ScreenShatter {
@@ -81,4 +81,4 @@ private:
     bool capturePending_ = false;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

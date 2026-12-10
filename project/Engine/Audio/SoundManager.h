@@ -11,15 +11,14 @@
 #include <mferror.h>
 #include <memory>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 #pragma comment(lib, "xaudio2.lib")
 #pragma comment(lib, "mfplat.lib")
 #pragma comment(lib, "mfreadwrite.lib")
 #pragma comment(lib, "mfuuid.lib")
 
-struct SoundData
-{
+struct SoundData {
     WAVEFORMATEX wfex{};
     std::vector<BYTE> buffer; // ★vector化（課題要件）
 };
@@ -50,8 +49,7 @@ private:
     std::vector<BYTE> buffer_;
 };
 
-class SoundManager
-{
+class SoundManager {
 public:
     SoundManager();
     ~SoundManager();
@@ -81,4 +79,4 @@ private:
     std::vector<std::unique_ptr<VoiceCallback>> activeVoices_;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

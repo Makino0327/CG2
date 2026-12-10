@@ -4,10 +4,9 @@
 #include <memory>
 #include <string>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class ModelManager
-{
+class ModelManager {
 public:
     void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager);
 
@@ -29,7 +28,7 @@ public:
 private:
 
     // シングルトン：唯一のインスタンス
-    static std::unique_ptr<ModelManager> instance;
+    static std::unique_ptr<ModelManager> sInstance;
 
     // コピー禁止
     ModelManager(const ModelManager&) = delete;
@@ -37,9 +36,9 @@ private:
 
 private:
     // モデルデータ
-    std::map<std::string, std::unique_ptr<Model>> models;
+    std::map<std::string, std::unique_ptr<Model>> models_;
 
-    std::unique_ptr<ModelCommon> modelCommon = nullptr;
+    std::unique_ptr<ModelCommon> modelCommon_ = nullptr;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

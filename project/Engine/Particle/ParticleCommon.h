@@ -1,34 +1,33 @@
 #pragma once
 #include <d3d12.h>
-#include "../base/DirectX/DirectXCommon.h"
-#include "../base/srv/SrvManager.h"
+#include "../Base/DirectX/DirectXCommon.h"
+#include "../Base/Srv/SrvManager.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 // パーティクル描画で使用する合成方式
 enum class ParticleBlendMode {
-	Additive,
-	Alpha,
+	kAdditive,
+	kAlpha,
 };
 
 // コンピュート処理ごとにルートシグネチャとコマンドが使うスロットを揃える。
-namespace ParticleInitializeBinding {
+namespace particleInitializeBinding {
     enum Slot : uint32_t { kParticles, kFreeListIndex, kFreeList, kSlotCount };
 }
 
-namespace ParticleEmitBinding {
+namespace particleEmitBinding {
     enum Slot : uint32_t { kEmitter, kFrame, kParticles, kFreeListIndex, kFreeList, kSlotCount };
 }
 
-namespace ParticleUpdateBinding {
+namespace particleUpdateBinding {
     enum Slot : uint32_t { kFrame, kParticles, kFreeListIndex, kFreeList, kSlotCount };
 }
 
-class ParticleCommon
-{
+class ParticleCommon {
 public:
 	void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager);
-	void CommonDrawSetting(ParticleBlendMode blendMode = ParticleBlendMode::Additive);
+	void CommonDrawSetting(ParticleBlendMode blendMode = ParticleBlendMode::kAdditive);
 	// 個別指定した光を、浮動小数点のBloom用画像へ加算する描画設定。
 	void CommonBloomDrawSetting();
 
@@ -82,4 +81,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

@@ -1,22 +1,21 @@
 #pragma once
-#include "../../engine/math/Math.h"
-#include "../collision/Collision.h"
+#include "../../Engine/Math/Math.h"
+#include "../Collision/Collision.h"
 #include <cmath>
 #include <vector>
 
-namespace BulletAimDetail {
+namespace bulletAimDetail {
     // 銃口と目標が近すぎるときの正規化を避けるための距離。
     inline constexpr float kMinDirectionLength = 0.0001f;
 }
 
 // マウスの線または弾の射線が最初に触れる敵の表面と、胴体の中心を返す。
-inline bool FindBulletAimTarget(const CG2Engine::Vector3& rayStart, const CG2Engine::Vector3& rayEnd,
+inline bool FindBulletAimTarget(const cg2Engine::Vector3& rayStart, const cg2Engine::Vector3& rayEnd,
     const std::vector<BoxCollider>& boxes, const std::vector<SphereCollider>& spheres,
-    CG2Engine::Vector3& target, float& nearestTime, CG2Engine::Vector3* bodyCenter = nullptr, float radius = 0.0f)
-{
+    cg2Engine::Vector3& target, float& nearestTime, cg2Engine::Vector3* bodyCenter = nullptr, float radius = 0.0f) {
     nearestTime = 1.0f;
     bool found = false;
-    CG2Engine::Vector3 selectedCenter{};
+    cg2Engine::Vector3 selectedCenter{};
     for (const BoxCollider& box : boxes) {
         float time = 0.0f;
         if (Collision::SweepSphereBox(rayStart, rayEnd, radius, box, time) && time <= nearestTime) {
@@ -43,21 +42,19 @@ inline bool FindBulletAimTarget(const CG2Engine::Vector3& rayStart, const CG2Eng
 }
 
 // 敵を直接狙っている場合は、敵が銃口より手前でも狙い位置を遠ざけない。
-inline CG2Engine::Vector3 CalculateDirectBulletAimDirection(const CG2Engine::Vector3& muzzle, const CG2Engine::Vector3& target)
-{
-    const CG2Engine::Vector3 direction{ target.x-muzzle.x, target.y-muzzle.y, target.z-muzzle.z };
+inline cg2Engine::Vector3 CalculateDirectBulletAimDirection(const cg2Engine::Vector3& muzzle, const cg2Engine::Vector3& target) {
+    const cg2Engine::Vector3 direction{ target.x-muzzle.x, target.y-muzzle.y, target.z-muzzle.z };
     const float length = std::sqrt(direction.x*direction.x+direction.y*direction.y+direction.z*direction.z);
-    if (length <= BulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
+    if (length <= bulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
     return { direction.x/length, direction.y/length, direction.z/length };
 }
 
 // 狙う高さへ投影した目標を使い、近い敵の上へ弾が通り抜けない方向を求める。
-inline CG2Engine::Vector3 CalculateBulletAimDirection(const CG2Engine::Vector3& muzzle, const CG2Engine::Vector3& player,
-    const CG2Engine::Vector3& target, float targetHeight)
-{
+inline cg2Engine::Vector3 CalculateBulletAimDirection(const cg2Engine::Vector3& muzzle, const cg2Engine::Vector3& player,
+    const cg2Engine::Vector3& target, float targetHeight) {
     const float dx = target.x-player.x, dz = target.z-player.z;
     const float targetDistance = std::sqrt(dx*dx+dz*dz);
-    if (targetDistance <= BulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
+    if (targetDistance <= bulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
     const float muzzleX = muzzle.x-player.x, muzzleZ = muzzle.z-player.z;
     const float muzzleDistance = std::sqrt(muzzleX*muzzleX+muzzleZ*muzzleZ);
     // 目標を大きく遠ざけず、銃口より後ろへ撃たないための最小限の余白だけ取る。
@@ -70,8 +67,8 @@ inline CG2Engine::Vector3 CalculateBulletAimDirection(const CG2Engine::Vector3& 
         targetX = player.x+dx/targetDistance*minimumDistance;
         targetZ = player.z+dz/targetDistance*minimumDistance;
     }
-    const CG2Engine::Vector3 direction{ targetX-muzzle.x, targetHeight-muzzle.y, targetZ-muzzle.z };
+    const cg2Engine::Vector3 direction{ targetX-muzzle.x, targetHeight-muzzle.y, targetZ-muzzle.z };
     const float length = std::sqrt(direction.x*direction.x+direction.y*direction.y+direction.z*direction.z);
-    if (length <= BulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
+    if (length <= bulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
     return { direction.x/length, direction.y/length, direction.z/length };
 }

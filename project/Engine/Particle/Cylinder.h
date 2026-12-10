@@ -5,13 +5,12 @@
 #include <d3d12.h>
 #include <wrl.h>
 
-#include "../2d/sprite/Sprite.h"           // VertexData を使う
-#include "../base/DirectX/DirectXCommon.h" // DirectXCommon を使う
+#include "../Graphics2D/Sprite/Sprite.h"           // VertexData を使う
+#include "../Base/DirectX/DirectXCommon.h" // DirectXCommon を使う
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class Cylinder final : public IParticleMesh
-{
+class Cylinder final : public IParticleMesh {
 public:
     // 初期化して頂点データと頂点バッファを作る
     void Initialize(DirectXCommon* dxCommon);
@@ -49,4 +48,4 @@ private:
     float height_ = 3.0f;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

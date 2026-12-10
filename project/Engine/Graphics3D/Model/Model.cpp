@@ -1,21 +1,22 @@
+#include <cstdint>
 #include "Model.h"
-#include "../obj3d/Object3dBindings.h"
+#include "../Object3d/Object3dBindings.h"
 
 #include <cstring>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
-#include "../obj3d/Object3d.h"
+#include "../Object3d/Object3d.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 namespace {
 	// glTFがアクセサの成分型を識別するために定めた番号。
-	constexpr int kGltfUnsignedByte = 5121;
-	constexpr int kGltfUnsignedShort = 5123;
-	constexpr int kGltfUnsignedInt = 5125;
-	constexpr int kGltfFloat = 5126;
+	constexpr std::int32_t kGltfUnsignedByte = 5121;
+	constexpr std::int32_t kGltfUnsignedShort = 5123;
+	constexpr std::int32_t kGltfUnsignedInt = 5125;
+	constexpr std::int32_t kGltfFloat = 5126;
 
 
 	struct GltfAccessor {
@@ -33,8 +34,7 @@ namespace {
 		uint32_t byteStride = 0;
 	};
 
-	std::string ReadTextFile(const std::string& filePath)
-	{
+	std::string ReadTextFile(const std::string& filePath) {
 		std::ifstream file(filePath);
 		assert(file.is_open());
 
@@ -43,8 +43,7 @@ namespace {
 		return buffer.str();
 	}
 
-	std::vector<uint8_t> ReadBinaryFile(const std::string& filePath)
-	{
+	std::vector<uint8_t> ReadBinaryFile(const std::string& filePath) {
 		std::ifstream file(filePath, std::ios::binary);
 		assert(file.is_open());
 
@@ -57,9 +56,8 @@ namespace {
 		return data;
 	}
 
-	size_t FindMatchingBracket(const std::string& text, size_t openIndex, char openChar, char closeChar)
-	{
-		int depth = 0;
+	size_t FindMatchingBracket(const std::string& text, size_t openIndex, char openChar, char closeChar) {
+		std::int32_t depth = 0;
 		for (size_t i = openIndex; i < text.size(); ++i) {
 			if (text[i] == openChar) {
 				++depth;
@@ -74,11 +72,10 @@ namespace {
 		assert(false);
 		return std::string::npos;
 	}
-	size_t FindTopLevelKey(const std::string& json, const std::string& key)
-	{
+	size_t FindTopLevelKey(const std::string& json, const std::string& key) {
 		std::string target = "\"" + key + "\"";
 
-		int objectDepth = 0;
+		std::int32_t objectDepth = 0;
 		bool inString = false;
 
 		for (size_t i = 0; i < json.size(); ++i) {
@@ -110,8 +107,7 @@ namespace {
 	}
 
 
-	std::string ExtractArrayBlock(const std::string& json, const std::string& key)
-	{
+	std::string ExtractArrayBlock(const std::string& json, const std::string& key) {
 		size_t keyPos = FindTopLevelKey(json, key);
 		assert(keyPos != std::string::npos);
 
@@ -123,10 +119,9 @@ namespace {
 	}
 
 
-	std::vector<std::string> SplitTopLevelObjects(const std::string& arrayBlock)
-	{
+	std::vector<std::string> SplitTopLevelObjects(const std::string& arrayBlock) {
 		std::vector<std::string> objects;
-		int depth = 0;
+		std::int32_t depth = 0;
 		size_t objectBegin = std::string::npos;
 
 		for (size_t i = 0; i < arrayBlock.size(); ++i) {
@@ -147,8 +142,7 @@ namespace {
 		return objects;
 	}
 
-	bool TryFindRawValue(const std::string& objectText, const std::string& key, bool isString, std::string& outValue)
-	{
+	bool TryFindRawValue(const std::string& objectText, const std::string& key, bool isString, std::string& outValue) {
 		// std::regex は数千回呼ぶと Debug で数秒かかるため、"key": value を手で探す
 		const std::string target = "\"" + key + "\"";
 		for (size_t keyPos = objectText.find(target); keyPos != std::string::npos;
@@ -175,8 +169,7 @@ namespace {
 		return false;
 	}
 
-	bool TryFindUIntValue(const std::string& objectText, const std::string& key, uint32_t& outValue)
-	{
+	bool TryFindUIntValue(const std::string& objectText, const std::string& key, uint32_t& outValue) {
 		std::string value;
 		if (!TryFindRawValue(objectText, key, false, value)) {
 			return false;
@@ -185,31 +178,27 @@ namespace {
 		return true;
 	}
 
-	std::string FindStringValue(const std::string& objectText, const std::string& key)
-	{
+	std::string FindStringValue(const std::string& objectText, const std::string& key) {
 		std::string value;
 		bool found = TryFindRawValue(objectText, key, true, value);
 		assert(found);
 		return value;
 	}
 
-	uint32_t FindUIntValue(const std::string& objectText, const std::string& key)
-	{
+	uint32_t FindUIntValue(const std::string& objectText, const std::string& key) {
 		uint32_t value = 0;
 		bool found = TryFindUIntValue(objectText, key, value);
 		assert(found);
 		return value;
 	}
 
-	uint32_t FindUIntValueOrDefault(const std::string& objectText, const std::string& key, uint32_t defaultValue)
-	{
+	uint32_t FindUIntValueOrDefault(const std::string& objectText, const std::string& key, uint32_t defaultValue) {
 		uint32_t value = defaultValue;
 		TryFindUIntValue(objectText, key, value);
 		return value;
 	}
 
-	std::vector<GltfAccessor> ParseAccessors(const std::string& json)
-	{
+	std::vector<GltfAccessor> ParseAccessors(const std::string& json) {
 		std::vector<GltfAccessor> accessors;
 		std::string block = ExtractArrayBlock(json, "accessors");
 		std::vector<std::string> objects = SplitTopLevelObjects(block);
@@ -227,8 +216,7 @@ namespace {
 		return accessors;
 	}
 
-	std::vector<GltfBufferView> ParseBufferViews(const std::string& json)
-	{
+	std::vector<GltfBufferView> ParseBufferViews(const std::string& json) {
 		std::vector<GltfBufferView> bufferViews;
 		std::string block = ExtractArrayBlock(json, "bufferViews");
 		std::vector<std::string> objects = SplitTopLevelObjects(block);
@@ -250,8 +238,7 @@ namespace {
 		uint32_t& positionAccessorIndex,
 		uint32_t& normalAccessorIndex,
 		uint32_t& texcoordAccessorIndex,
-		uint32_t& indexAccessorIndex)
-	{
+		uint32_t& indexAccessorIndex) {
 		positionAccessorIndex = FindUIntValue(meshObject, "POSITION");
 		normalAccessorIndex = FindUIntValue(meshObject, "NORMAL");
 		texcoordAccessorIndex = FindUIntValue(meshObject, "TEXCOORD_0");
@@ -262,14 +249,12 @@ namespace {
 	void ParsePrimitiveSkinAccessorIndices(
 		const std::string& meshObject,
 		uint32_t& jointsAccessorIndex,
-		uint32_t& weightsAccessorIndex)
-	{
+		uint32_t& weightsAccessorIndex) {
 		jointsAccessorIndex = FindUIntValue(meshObject, "JOINTS_0");
 		weightsAccessorIndex = FindUIntValue(meshObject, "WEIGHTS_0");
 	}
 
-	std::vector<float> ParseFloatArray(const std::string& objectText, const std::string& key)
-	{
+	std::vector<float> ParseFloatArray(const std::string& objectText, const std::string& key) {
 		std::vector<float> result;
 
 		size_t keyPos = objectText.find("\"" + key + "\"");
@@ -301,8 +286,7 @@ namespace {
 		std::vector<uint32_t> children;   // // 子 node の index
 	};
 
-	std::vector<uint32_t> ParseUIntArray(const std::string& objectText, const std::string& key)
-	{
+	std::vector<uint32_t> ParseUIntArray(const std::string& objectText, const std::string& key) {
 		std::vector<uint32_t> result; // // 読み取った整数配列
 
 		size_t keyPos = objectText.find("\"" + key + "\"");
@@ -325,8 +309,7 @@ namespace {
 		return result;
 	}
 
-	Vector3 ParseVector3OrDefault(const std::string& objectText, const std::string& key, const Vector3& defaultValue)
-	{
+	Vector3 ParseVector3OrDefault(const std::string& objectText, const std::string& key, const Vector3& defaultValue) {
 		size_t keyPos = objectText.find("\"" + key + "\"");
 		if (keyPos == std::string::npos) {
 			return defaultValue; // // key が無ければ既定値
@@ -350,8 +333,7 @@ namespace {
 		return result;
 	}
 
-	Quaternion ParseQuaternionOrDefault(const std::string& objectText, const std::string& key, const Quaternion& defaultValue)
-	{
+	Quaternion ParseQuaternionOrDefault(const std::string& objectText, const std::string& key, const Quaternion& defaultValue) {
 		size_t keyPos = objectText.find("\"" + key + "\"");
 		if (keyPos == std::string::npos) {
 			return defaultValue; // // key が無ければ既定値
@@ -377,8 +359,7 @@ namespace {
 		return result;
 	}
 
-	std::vector<GltfNode> ParseNodes(const std::string& jsonText)
-	{
+	std::vector<GltfNode> ParseNodes(const std::string& jsonText) {
 		std::vector<GltfNode> nodes; // // glTF から読み出した node 一覧
 
 		std::string nodesBlock = ExtractArrayBlock(jsonText, "nodes");
@@ -405,8 +386,7 @@ namespace {
 		return nodes;
 	}
 
-	Node ConvertNode(const std::vector<GltfNode>& gltfNodes, uint32_t nodeIndex)
-	{
+	Node ConvertNode(const std::vector<GltfNode>& gltfNodes, uint32_t nodeIndex) {
 		const GltfNode& gltfNode = gltfNodes[nodeIndex]; // // 元の glTF node を参照
 		Node result; // // 変換後の engine node
 
@@ -443,8 +423,7 @@ namespace {
 		return result;
 	}
 
-	uint32_t ParseRootNodeIndex(const std::string& jsonText)
-	{
+	uint32_t ParseRootNodeIndex(const std::string& jsonText) {
 		std::string scenesBlock = ExtractArrayBlock(jsonText, "scenes");
 		std::vector<std::string> sceneObjects = SplitTopLevelObjects(scenesBlock);
 		assert(!sceneObjects.empty());
@@ -455,12 +434,11 @@ namespace {
 		return rootNodes[0]; // // 最初の scene の最初の node を root とする
 	}
 
-	Matrix4x4 TransposeMatrix(const Matrix4x4& matrix)
-	{
+	Matrix4x4 TransposeMatrix(const Matrix4x4& matrix) {
 		Matrix4x4 result{};
 
-		for (int row = 0; row < 4; ++row) {
-			for (int column = 0; column < 4; ++column) {
+		for (std::int32_t row = 0; row < 4; ++row) {
+			for (std::int32_t column = 0; column < 4; ++column) {
 				result.m[row][column] = matrix.m[column][row];
 			}
 		}
@@ -468,12 +446,11 @@ namespace {
 		return result;
 	}
 
-	Matrix4x4 ConvertGltfMatrixToEngineMatrix(const float* matrixValues)
-	{
+	Matrix4x4 ConvertGltfMatrixToEngineMatrix(const float* matrixValues) {
 		Matrix4x4 gltfMatrix{};
 
-		for (int row = 0; row < 4; ++row) {
-			for (int column = 0; column < 4; ++column) {
+		for (std::int32_t row = 0; row < 4; ++row) {
+			for (std::int32_t column = 0; column < 4; ++column) {
 				gltfMatrix.m[row][column] = matrixValues[row * 4 + column];
 			}
 		}
@@ -501,8 +478,7 @@ namespace {
 
 	
 
-	Vector4 MultiplyColor(const Vector4& left, const Vector4& right)
-	{
+	Vector4 MultiplyColor(const Vector4& left, const Vector4& right) {
 		return {
 			left.x * right.x,
 			left.y * right.y,
@@ -515,8 +491,7 @@ namespace {
 
 void Model::Initialize(ModelCommon* modelCommon,
 	const std::string& directoryPath,
-	const std::string& filename)
-{
+	const std::string& filename) {
 	modelCommon_ = modelCommon;
 
 	// 拡張子に応じてローダを切り替える
@@ -551,19 +526,16 @@ void Model::Initialize(ModelCommon* modelCommon,
 
 }
 
-void Model::SetLightingType(LightingType lightingType)
-{
+void Model::SetLightingType(LightingType lightingType) {
 	// 描画時に使うモデル側の定数バッファへ反映する。
-	materialData_->lightingType = static_cast<int>(lightingType);
+	materialData_->lightingType = static_cast<std::int32_t>(lightingType);
 }
 
-void Model::Draw(const Vector4& color)
-{
+void Model::Draw(const Vector4& color) {
 	Draw(color, {});
 }
 
-void Model::Draw(const Vector4& color, const MeshMaterialBuffer& meshMaterials)
-{
+void Model::Draw(const Vector4& color, const MeshMaterialBuffer& meshMaterials) {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 
 	for (size_t meshIndex = 0; meshIndex < modelData_.meshes.size(); ++meshIndex) {
@@ -571,7 +543,7 @@ void Model::Draw(const Vector4& color, const MeshMaterialBuffer& meshMaterials)
 		BindMeshMaterial(meshIndex, color, meshMaterials);
 
 		commandList->SetGraphicsRootDescriptorTable(
-			Object3dBinding::kModelTexture,
+			object3dBinding::kModelTexture,
 			TextureManager::GetInstance()->GetSrvHandleGPU(
 				mesh.material.textureFilePath));
 
@@ -594,8 +566,7 @@ void Model::Draw(const Vector4& color, const MeshMaterialBuffer& meshMaterials)
 		}
 	}
 }
-ModelData Model::LoadModelFile(const std::string& directoryPath, const std::string& filename)
-{
+ModelData Model::LoadModelFile(const std::string& directoryPath, const std::string& filename) {
 	std::string extension;
 
 	// 拡張子を取り出す
@@ -616,8 +587,7 @@ ModelData Model::LoadModelFile(const std::string& directoryPath, const std::stri
 }
 
 
-ModelData Model::LoadObjFile(const std::string& directoryPath, const std::string& filename)
-{
+ModelData Model::LoadObjFile(const std::string& directoryPath, const std::string& filename) {
 	ModelData modelData;
 
 	std::string mtlFileName;
@@ -767,8 +737,7 @@ ModelData Model::LoadObjFile(const std::string& directoryPath, const std::string
 }
 
 
-ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::string& filename)
-{
+ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::string& filename) {
 	ModelData modelData;
 
 	const std::string gltfFilePath = directoryPath + "/" + filename;
@@ -801,18 +770,18 @@ ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::strin
 
 	auto decodeBase64 = [](const std::string& text) {
 		std::vector<uint8_t> result;
-		int values[256];
-		for (int index = 0; index < 256; ++index) {
+		std::int32_t values[256];
+		for (std::int32_t index = 0; index < 256; ++index) {
 			values[index] = -1;
 		}
 		const std::string table =
 			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-		for (int index = 0; index < static_cast<int>(table.size()); ++index) {
+		for (std::int32_t index = 0; index < static_cast<std::int32_t>(table.size()); ++index) {
 			values[static_cast<unsigned char>(table[index])] = index;
 		}
 
-		int currentValue = 0;
-		int bitCount = -8;
+		std::int32_t currentValue = 0;
+		std::int32_t bitCount = -8;
 		for (unsigned char c : text) {
 			if (std::isspace(c)) {
 				continue;
@@ -1115,8 +1084,7 @@ ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::strin
 	modelData.material = modelData.meshes.empty() ? materials[0] : modelData.meshes[0].material;
 	return modelData;
 }
-void Model::InitializeVertexBuffer()
-{
+void Model::InitializeVertexBuffer() {
 	vertexSrvIndices_.resize(modelData_.meshes.size());
 	vertexSrvHandlesGPU_.resize(modelData_.meshes.size());
 
@@ -1202,21 +1170,19 @@ void Model::InitializeVertexBuffer()
 
 }
 
-void Model::InitializeMaterial()
-{
+void Model::InitializeMaterial() {
 	DirectXCommon* dxCommon = modelCommon_->GetDxCommon();
 
 	materialResource_ = dxCommon->CreateBufferResource(sizeof(Material));
 	materialResource_->Map(0, nullptr, reinterpret_cast<void**>(&materialData_));
 
 	materialData_->color = Vector4(1.0f, 1.0f, 1.0f, 1.0f);
-	materialData_->lightingType = static_cast<int>(LightingType::HalfLambert);
+	materialData_->lightingType = static_cast<std::int32_t>(LightingType::kHalfLambert);
 	materialData_->environmentCoefficient = 0.0f;
 	materialData_->uvTransform = MakeIdentity4x4();
 }
 
-void Model::DrawInstanced(UINT instanceCount, const Vector4& color)
-{
+void Model::DrawInstanced(UINT instanceCount, const Vector4& color) {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 
 	for (size_t meshIndex = 0; meshIndex < modelData_.meshes.size(); ++meshIndex) {
@@ -1225,11 +1191,11 @@ void Model::DrawInstanced(UINT instanceCount, const Vector4& color)
 		// meshごとのマテリアル色に、Object3d側の色を掛け合わせる
 		materialData_->color = MultiplyColor(mesh.material.baseColor, color);
 		commandList->SetGraphicsRootConstantBufferView(
-			Object3dBinding::kMaterial,
+			object3dBinding::kMaterial,
 			materialResource_->GetGPUVirtualAddress());
 
 		commandList->SetGraphicsRootDescriptorTable(
-			Object3dBinding::kModelTexture,
+			object3dBinding::kModelTexture,
 			TextureManager::GetInstance()->GetSrvHandleGPU(
 				mesh.material.textureFilePath));
 
@@ -1252,8 +1218,7 @@ void Model::DrawInstanced(UINT instanceCount, const Vector4& color)
 		}
 	}
 }
-void Model::DrawInstancedForParticle(UINT instanceCount)
-{
+void Model::DrawInstancedForParticle(UINT instanceCount) {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 
 	for (size_t meshIndex = 0; meshIndex < modelData_.meshes.size(); ++meshIndex) {
@@ -1279,8 +1244,7 @@ void Model::DrawInstancedForParticle(UINT instanceCount)
 		}
 	}
 }
-void Model::InitializeIndexBuffer()
-{
+void Model::InitializeIndexBuffer() {
 	DirectXCommon* dxCommon = modelCommon_->GetDxCommon();
 
 	// mesh 数に合わせて確保する
@@ -1326,8 +1290,7 @@ void Model::InitializeIndexBuffer()
 }
 
 #if 0
-void Model::Draw(const D3D12_VERTEX_BUFFER_VIEW& influenceBufferView)
-{
+void Model::Draw(const D3D12_VERTEX_BUFFER_VIEW& influenceBufferView) {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 
 	for (size_t meshIndex = 0; meshIndex < modelData_.meshes.size(); ++meshIndex) {
@@ -1363,8 +1326,7 @@ void Model::Draw(const D3D12_VERTEX_BUFFER_VIEW& influenceBufferView)
 	}
 }
 
-void Model::DrawInstanced(UINT instanceCount, const D3D12_VERTEX_BUFFER_VIEW& influenceBufferView)
-{
+void Model::DrawInstanced(UINT instanceCount, const D3D12_VERTEX_BUFFER_VIEW& influenceBufferView) {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 
 	for (size_t meshIndex = 0; meshIndex < modelData_.meshes.size(); ++meshIndex) {
@@ -1402,15 +1364,14 @@ void Model::DrawInstanced(UINT instanceCount, const D3D12_VERTEX_BUFFER_VIEW& in
 
 // ComputeShader で作った変形済み頂点バッファを使って描画する
 #endif
-void Model::BindMeshMaterial(size_t meshIndex, const Vector4& color, const MeshMaterialBuffer& meshMaterials)
-{
+void Model::BindMeshMaterial(size_t meshIndex, const Vector4& color, const MeshMaterialBuffer& meshMaterials) {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 	// meshごとのマテリアル色に、Object3d側の点滅色などを掛け合わせる
 	const Vector4 meshColor = MultiplyColor(modelData_.meshes[meshIndex].material.baseColor, color);
 	if (!meshMaterials.data) {
 		// 呼び出し側が専用のバッファを持たない場合は、従来どおり共有のバッファを使う。
 		materialData_->color = meshColor;
-		commandList->SetGraphicsRootConstantBufferView(Object3dBinding::kMaterial, materialResource_->GetGPUVirtualAddress());
+		commandList->SetGraphicsRootConstantBufferView(object3dBinding::kMaterial, materialResource_->GetGPUVirtualAddress());
 		return;
 	}
 	static_assert(sizeof(Material) <= kMeshMaterialStride);
@@ -1418,7 +1379,7 @@ void Model::BindMeshMaterial(size_t meshIndex, const Vector4& color, const MeshM
 	Material material = *materialData_;
 	material.color = meshColor;
 	std::memcpy(meshMaterials.data + meshIndex * kMeshMaterialStride, &material, sizeof(Material));
-	commandList->SetGraphicsRootConstantBufferView(Object3dBinding::kMaterial, meshMaterials.address + meshIndex * kMeshMaterialStride);
+	commandList->SetGraphicsRootConstantBufferView(object3dBinding::kMaterial, meshMaterials.address + meshIndex * kMeshMaterialStride);
 }
 
 // スキニング済みのメッシュを描画し、指定の接頭辞で始まるメッシュを省く。
@@ -1426,8 +1387,7 @@ void Model::DrawWithSkinnedVertexBuffer(
 	const D3D12_VERTEX_BUFFER_VIEW& skinnedVertexBufferView,
 	const Vector4& color,
 	const std::string_view& hiddenMeshPrefix,
-	const MeshMaterialBuffer& meshMaterials)
-{
+	const MeshMaterialBuffer& meshMaterials) {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 	uint32_t baseVertexLocation = 0;
 
@@ -1442,7 +1402,7 @@ void Model::DrawWithSkinnedVertexBuffer(
 		BindMeshMaterial(meshIndex, color, meshMaterials);
 
 		commandList->SetGraphicsRootDescriptorTable(
-			Object3dBinding::kModelTexture,
+			object3dBinding::kModelTexture,
 			TextureManager::GetInstance()->GetSrvHandleGPU(
 				mesh.material.textureFilePath));
 
@@ -1471,8 +1431,7 @@ void Model::DrawInstancedWithSkinnedVertexBuffer(
 	UINT instanceCount,
 	const D3D12_VERTEX_BUFFER_VIEW& skinnedVertexBufferView,
 	const Vector4& color,
-	const MeshMaterialBuffer& meshMaterials)
-{
+	const MeshMaterialBuffer& meshMaterials) {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
 	uint32_t baseVertexLocation = 0;
 
@@ -1482,7 +1441,7 @@ void Model::DrawInstancedWithSkinnedVertexBuffer(
 		BindMeshMaterial(meshIndex, color, meshMaterials);
 
 		commandList->SetGraphicsRootDescriptorTable(
-			Object3dBinding::kModelTexture,
+			object3dBinding::kModelTexture,
 			TextureManager::GetInstance()->GetSrvHandleGPU(
 				mesh.material.textureFilePath));
 
@@ -1508,4 +1467,4 @@ void Model::DrawInstancedWithSkinnedVertexBuffer(
 	}
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

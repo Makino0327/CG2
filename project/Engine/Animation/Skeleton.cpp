@@ -1,10 +1,9 @@
 #include "Skeleton.h"
 #include <cassert>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void BlendSkeletonPose(Skeleton& skeleton, const std::vector<QuaternionTransform>& sourcePose, float progress)
-{
+void BlendSkeletonPose(Skeleton& skeleton, const std::vector<QuaternionTransform>& sourcePose, float progress) {
     assert(sourcePose.size() == skeleton.joints.size());
     const float t = progress < 0.0f ? 0.0f : (progress > 1.0f ? 1.0f : progress);
     // Smoothstepで始点と終点の速度を落とし、急な姿勢切り替えをなくす。
@@ -20,8 +19,7 @@ void BlendSkeletonPose(Skeleton& skeleton, const std::vector<QuaternionTransform
 
 namespace {
     // 親の回転に子の回転を合成するハミルトン積。
-    Quaternion ComposeRotation(const Quaternion& parent, const Quaternion& local)
-    {
+    Quaternion ComposeRotation(const Quaternion& parent, const Quaternion& local) {
         return Normalize({
             parent.w * local.x + parent.x * local.w + parent.y * local.z - parent.z * local.y,
             parent.w * local.y - parent.x * local.z + parent.y * local.w + parent.z * local.x,
@@ -31,8 +29,7 @@ namespace {
     }
 }
 
-Quaternion GetJointModelRotation(const Skeleton& skeleton, int32_t jointIndex)
-{
+Quaternion GetJointModelRotation(const Skeleton& skeleton, int32_t jointIndex) {
     Quaternion rotation{ 0.0f, 0.0f, 0.0f, 1.0f };
     std::optional<int32_t> current = jointIndex;
     while (current) {
@@ -43,8 +40,7 @@ Quaternion GetJointModelRotation(const Skeleton& skeleton, int32_t jointIndex)
     return rotation;
 }
 
-void CorrectJointParentRotation(Skeleton& skeleton, int32_t jointIndex, const Quaternion& referenceParentRotation)
-{
+void CorrectJointParentRotation(Skeleton& skeleton, int32_t jointIndex, const Quaternion& referenceParentRotation) {
     Joint& joint = skeleton.joints[jointIndex];
     const Quaternion currentParent = joint.parent
         ? GetJointModelRotation(skeleton, *joint.parent)
@@ -55,8 +51,7 @@ void CorrectJointParentRotation(Skeleton& skeleton, int32_t jointIndex, const Qu
         ComposeRotation(referenceParentRotation, joint.transform.rotate));
 }
 
-int32_t CreateJoint(const Node& node, const std::optional<int32_t>& parent, std::vector<Joint>& joints)
-{
+int32_t CreateJoint(const Node& node, const std::optional<int32_t>& parent, std::vector<Joint>& joints) {
     Joint joint; // // 今から追加する Joint を作る
     joint.name = node.name; // // Node 名をそのまま Joint 名にする
     joint.transform = node.transform; // // TRS を引き継ぐ
@@ -76,8 +71,7 @@ int32_t CreateJoint(const Node& node, const std::optional<int32_t>& parent, std:
     return joint.index; // // 自分の index を返す
 }
 
-Skeleton CreateSkeleton(const Node& rootNode)
-{
+Skeleton CreateSkeleton(const Node& rootNode) {
     Skeleton skeleton; // // 作成する Skeleton 本体
 
     skeleton.root = CreateJoint(rootNode, std::nullopt, skeleton.joints); // // rootNode から再帰的に Joint を作る
@@ -90,8 +84,7 @@ Skeleton CreateSkeleton(const Node& rootNode)
     return skeleton; // // 完成した Skeleton を返す
 }
 
-void UpdateSkeleton(Skeleton& skeleton)
-{
+void UpdateSkeleton(Skeleton& skeleton) {
     // // 親 Joint は必ず自分より若い index に入っている前提で順番に更新する
     for (Joint& joint : skeleton.joints) {
         // // 現在の transform から localMatrix を作り直す
@@ -114,8 +107,7 @@ void UpdateSkeleton(Skeleton& skeleton)
     }
 }
 
-void ApplyAnimation(Skeleton& skeleton, const Animation& animation, float animationTime, float weight)
-{
+void ApplyAnimation(Skeleton& skeleton, const Animation& animation, float animationTime, float weight) {
     if (weight <= 0.0f) { return; }
     for (Joint& joint : skeleton.joints) {
         // Joint 名に対応する animation を探す
@@ -146,4 +138,4 @@ void ApplyAnimation(Skeleton& skeleton, const Animation& animation, float animat
     }
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

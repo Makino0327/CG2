@@ -7,45 +7,44 @@
 #include <vector>
 
 
-#include "../../engine/math/Math.h"
+#include "../../Engine/Math/Math.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 class Sprite;
 class SpriteCommon;
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり
 
 // ステージから受け取る設置物の位置と形状。表示色はミニマップ側で決める
 struct MinimapObjectData {
-    enum class Kind { Generator, Door, Teleporter };
-    Kind kind = Kind::Generator;
-    CG2Engine::Vector3 position = { 0.0f, 0.0f, 0.0f };
-    CG2Engine::Vector2 size = { 0.0f, 0.0f };
+    enum class Kind { kGenerator, kDoor, kTeleporter };
+    Kind kind = Kind::kGenerator;
+    cg2Engine::Vector3 position = { 0.0f, 0.0f, 0.0f };
+    cg2Engine::Vector2 size = { 0.0f, 0.0f };
     float rotation = 0.0f; // 画面上の回転角度（ラジアン）
 };
 
 // ミニマップに表示する敵の位置と視界。視界は向きと距離の扇形で描く。
 struct MinimapEnemyData {
-    CG2Engine::Vector3 position = { 0.0f, 0.0f, 0.0f };
+    cg2Engine::Vector3 position = { 0.0f, 0.0f, 0.0f };
     float yaw = 0.0f;          // 正面の向き（ワールドで (sin, cos) が前方）
     float sightRange = 0.0f;   // 視認できる距離（ワールド座標）
     bool isAlerted = false;    // プレイヤーを見つけている間は赤く描く
 };
 
-class Minimap
-{
+class Minimap {
 public:
     Minimap() = default;
     ~Minimap();
 
     // ミニマップJSONを読み込み、描画用Spriteを作成する
     void Initialize(
-        CG2Engine::SpriteCommon* spriteCommon,
+        cg2Engine::SpriteCommon* spriteCommon,
         ID3D12Resource* directionalLightResource,
         const std::string& filePath);
 
     // プレイヤーと敵の現在位置をミニマップへ反映する
     void Update(
-        const CG2Engine::Vector3& playerPosition,
+        const cg2Engine::Vector3& playerPosition,
         const std::vector<MinimapEnemyData>& enemies);
 
     // ミニマップを画面へ描画する
@@ -71,7 +70,7 @@ public:
 
 private:
     // ゲーム内のX/Z座標をミニマップ上の画面座標へ変換する
-    CG2Engine::Vector2 ConvertWorldToScreen(float worldX, float worldZ) const;
+    cg2Engine::Vector2 ConvertWorldToScreen(float worldX, float worldZ) const;
 
     // 敵マーカーが不足している場合に追加する
     void EnsureEnemyMarkerCount(size_t requiredCount);
@@ -91,23 +90,23 @@ private:
         float rotationDegree);
 
 private:
-    CG2Engine::SpriteCommon* spriteCommon_ = nullptr;
+    cg2Engine::SpriteCommon* spriteCommon_ = nullptr;
     ID3D12Resource* directionalLightResource_ = nullptr;
 
     // ミニマップ外周の灰色枠
-    std::unique_ptr<CG2Engine::Sprite> borderSprite_;
+    std::unique_ptr<cg2Engine::Sprite> borderSprite_;
 
     // ミニマップ内部の黒背景
-    std::unique_ptr<CG2Engine::Sprite> backgroundSprite_;
+    std::unique_ptr<cg2Engine::Sprite> backgroundSprite_;
 
     // JSONから作成した床と壁
-    std::vector<std::unique_ptr<CG2Engine::Sprite>> mapSprites_;
+    std::vector<std::unique_ptr<cg2Engine::Sprite>> mapSprites_;
 
     // 発電機とドアは壁より手前へ、黒い縁取りと色付きマーカーを重ねて描画する
     struct ObjectMarker {
         MinimapObjectData data;
-        std::unique_ptr<CG2Engine::Sprite> outline;
-        std::unique_ptr<CG2Engine::Sprite> sprite;
+        std::unique_ptr<cg2Engine::Sprite> outline;
+        std::unique_ptr<cg2Engine::Sprite> sprite;
     };
     std::vector<ObjectMarker> objectMarkers_;
     bool doorsOpen_ = false;
@@ -115,10 +114,10 @@ private:
     bool teleportersActive_ = false;
 
     // 現在のプレイヤー位置
-    std::unique_ptr<CG2Engine::Sprite> playerMarker_;
+    std::unique_ptr<cg2Engine::Sprite> playerMarker_;
 
     // プレイヤー中心に表示する銃声の届く範囲円
-    std::unique_ptr<CG2Engine::Sprite> soundRangeSprite_;
+    std::unique_ptr<cg2Engine::Sprite> soundRangeSprite_;
 
     // 銃声が届く範囲(ワールド座標の半径)
     float soundRangeWorldRadius_ = 0.0f;
@@ -127,18 +126,18 @@ private:
     float gunshotFlashTimer_ = 0.0f;
 
     // 現在の敵位置
-    std::vector<std::unique_ptr<CG2Engine::Sprite>> enemyMarkers_;
+    std::vector<std::unique_ptr<cg2Engine::Sprite>> enemyMarkers_;
     // 敵ごとの視界の扇形。マーカーと同じ数だけ確保する
-    std::vector<std::unique_ptr<CG2Engine::Sprite>> visionCones_;
+    std::vector<std::unique_ptr<cg2Engine::Sprite>> visionCones_;
     std::vector<bool> visionConeVisible_;
     size_t visibleEnemyCount_ = 0;
 
     // JSONに保存されているマップ範囲
-    CG2Engine::Vector2 boundsMin_ = { 0.0f, 0.0f };
-    CG2Engine::Vector2 boundsSize_ = { 1.0f, 1.0f };
+    cg2Engine::Vector2 boundsMin_ = { 0.0f, 0.0f };
+    cg2Engine::Vector2 boundsSize_ = { 1.0f, 1.0f };
 
     // ミニマップの左上座標と拡大率
-    CG2Engine::Vector2 minimapOrigin_ = { 0.0f, 0.0f };
+    cg2Engine::Vector2 minimapOrigin_ = { 0.0f, 0.0f };
     float minimapScale_ = 1.0f;
 
     bool initialized_ = false;

@@ -1,18 +1,19 @@
-#include "../../project/scene/LevelLoader.h"
+#include <cstdint>
+#include "../../project/Scene/LevelLoader.h"
 #include <cassert>
 #include <chrono>
 #include <iostream>
 #include <unordered_map>
 
 // 変更前に敵ごとに実行していた処理を残し、実ステージの経路情報が一致するか比較する。
-static std::vector<std::vector<int>> BuildPreviousLinks(const LevelNavMeshData& mesh) {
-    std::vector<std::vector<int>> links(mesh.triangles.size());
-    std::unordered_map<long long, int> owners;
-    for (int i = 0; i < static_cast<int>(mesh.triangles.size()); ++i) {
+static std::vector<std::vector<std::int32_t>> BuildPreviousLinks(const LevelNavMeshData& mesh) {
+    std::vector<std::vector<std::int32_t>> links(mesh.triangles.size());
+    std::unordered_map<long long, std::int32_t> owners;
+    for (std::int32_t i = 0; i < static_cast<std::int32_t>(mesh.triangles.size()); ++i) {
         const auto& triangle = mesh.triangles[i];
-        const int indices[] = { triangle.index0, triangle.index1, triangle.index2 };
-        for (int edge = 0; edge < 3; ++edge) {
-            const int a = indices[edge], b = indices[(edge+1)%3];
+        const std::int32_t indices[] = { triangle.index0, triangle.index1, triangle.index2 };
+        for (std::int32_t edge = 0; edge < 3; ++edge) {
+            const std::int32_t a = indices[edge], b = indices[(edge+1)%3];
             const long long key = (static_cast<long long>(a < b ? a : b) << 32)
                 | static_cast<unsigned int>(a < b ? b : a);
             auto found = owners.find(key);
@@ -39,9 +40,9 @@ int main(int argc, char** argv) {
     small.vertices.resize(7);
     small.triangles = { {0,1,2}, {2,1,3}, {4,5,6} };
     small.BuildLinks();
-    assert((small.neighbors == std::vector<std::vector<int>>{{1},{0},{}}));
+    assert((small.neighbors == std::vector<std::vector<std::int32_t>>{{1},{0},{}}));
     small.BuildLinks();
-    assert((small.neighbors == std::vector<std::vector<int>>{{1},{0},{}}));
+    assert((small.neighbors == std::vector<std::vector<std::int32_t>>{{1},{0},{}}));
     // 空のステージへ更新したときは、前の接続情報をすべて消す。
     small.triangles.clear();
     small.BuildLinks();
@@ -60,14 +61,14 @@ int main(int argc, char** argv) {
     // ゲーム全体ではなく、今回変更した読み込みと地図構築だけを同じ条件で比較する。
     size_t checksum = 0;
     double previousMs = 0.0, currentMs = 0.0;
-    for (int run = 0; run < 3; ++run) {
+    for (std::int32_t run = 0; run < 3; ++run) {
         previousMs += MeasureMilliseconds([&] {
             LevelData last;
-            for (int read = 0; read < 5; ++read) {
+            for (std::int32_t read = 0; read < 5; ++read) {
                 last = LevelLoader::LoadFile(argv[1]);
                 checksum += last.objects.size();
             }
-            for (int enemy = 0; enemy < 10; ++enemy) {
+            for (std::int32_t enemy = 0; enemy < 10; ++enemy) {
                 checksum += BuildPreviousLinks(last.navMesh).size();
             }
         });

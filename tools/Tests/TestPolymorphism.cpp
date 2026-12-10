@@ -1,15 +1,16 @@
-#include "../../project/game/player/Gun.h"
-#include "../../project/game/player/PlayerBullet.h"
-#include "../../project/game/collision/IBulletTarget.h"
-#include "../../project/game/enemy/Enemy.h"
-#include "../../project/game/boss/Boss.h"
-#include "../../project/engine/particle/IParticleMesh.h"
-#include "../../project/engine/particle/Ring.h"
-#include "../../project/engine/particle/Cylinder.h"
-#include "../../project/engine/base/offscreen/PostEffect.h"
-#include "../../project/scene/result/ResultScene.h"
-#include "../../project/scene/clear/ClearScene.h"
-#include "../../project/scene/gameover/GameOverScene.h"
+#include <cstdint>
+#include "../../project/Game/Player/Gun.h"
+#include "../../project/Game/Player/PlayerBullet.h"
+#include "../../project/Game/Collision/IBulletTarget.h"
+#include "../../project/Game/Enemy/Enemy.h"
+#include "../../project/Game/Boss/Boss.h"
+#include "../../project/Engine/Particle/IParticleMesh.h"
+#include "../../project/Engine/Particle/Ring.h"
+#include "../../project/Engine/Particle/Cylinder.h"
+#include "../../project/Engine/Base/Offscreen/PostEffect.h"
+#include "../../project/Scene/Result/ResultScene.h"
+#include "../../project/Scene/Clear/ClearScene.h"
+#include "../../project/Scene/GameOver/GameOverScene.h"
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -20,11 +21,11 @@
 
 // 基底型から破棄しても派生側のリソースが解放されることを型の契約として確認する。
 static_assert(std::is_abstract_v<Gun> && std::has_virtual_destructor_v<Gun>);
-static_assert(std::is_abstract_v<CG2Engine::IParticleMesh> && std::has_virtual_destructor_v<CG2Engine::IParticleMesh>);
-static_assert(std::is_abstract_v<CG2Engine::IPostEffect> && std::has_virtual_destructor_v<CG2Engine::IPostEffect>);
+static_assert(std::is_abstract_v<cg2Engine::IParticleMesh> && std::has_virtual_destructor_v<cg2Engine::IParticleMesh>);
+static_assert(std::is_abstract_v<cg2Engine::IPostEffect> && std::has_virtual_destructor_v<cg2Engine::IPostEffect>);
 static_assert(std::is_abstract_v<IBulletTarget> && std::has_virtual_destructor_v<IBulletTarget>);
 static_assert(std::is_abstract_v<ResultScene> && std::has_virtual_destructor_v<ResultScene>);
-static_assert(std::is_base_of_v<CG2Engine::IParticleMesh, CG2Engine::Ring> && std::is_base_of_v<CG2Engine::IParticleMesh, CG2Engine::Cylinder>);
+static_assert(std::is_base_of_v<cg2Engine::IParticleMesh, cg2Engine::Ring> && std::is_base_of_v<cg2Engine::IParticleMesh, cg2Engine::Cylinder>);
 static_assert(std::is_base_of_v<IBulletTarget, Enemy> && std::is_base_of_v<IBulletTarget, Boss>);
 static_assert(std::is_base_of_v<ResultScene, ClearScene> && !std::is_abstract_v<ClearScene>);
 static_assert(std::is_base_of_v<ResultScene, GameOverScene> && !std::is_abstract_v<GameOverScene>);
@@ -32,7 +33,7 @@ static_assert(std::is_base_of_v<ResultScene, GameOverScene> && !std::is_abstract
 // GPUを使わず、共通の対象選択が具体型に依存していないことを確認する。
 class TimedTarget final : public IBulletTarget {
 public:
-    TimedTarget(float time, bool dead, bool hittable, int& destructions)
+    TimedTarget(float time, bool dead, bool hittable, std::int32_t& destructions)
         : time_(time), dead_(dead), hittable_(hittable), destructions_(destructions) {}
     ~TimedTarget() override { ++destructions_; }
     bool IsDead() const override { return dead_; }
@@ -42,18 +43,18 @@ public:
     }
     BulletHitFeedback ApplyBulletHit(const PlayerBullet&, float) override {
         dead_ = true;
-        return {CG2Engine::Vector3{1,2,3}};
+        return {cg2Engine::Vector3{1,2,3}};
     }
 private:
     float time_;
     bool dead_;
     bool hittable_;
-    int& destructions_;
+    std::int32_t& destructions_;
 };
 
 static void CheckHandgun() {
     std::unique_ptr<Gun> gun = std::make_unique<Handgun>();
-    int shots = 0;
+    std::int32_t shots = 0;
     bool canEmit = true;
     GunFireContext context;
     context.emitBullet = [&](float spread) { assert(spread == 0.0f); ++shots; return canEmit; };
@@ -64,17 +65,17 @@ static void CheckHandgun() {
     assert(!gun->TryFire({true,true},context) && gun->GetAmmo() == 6);
     canEmit = true;
     gun->StartReload();
-    for (int frame = 0; frame < 69; ++frame) { gun->UpdateReload(); }
+    for (std::int32_t frame = 0; frame < 69; ++frame) { gun->UpdateReload(); }
     assert(gun->IsReloading() && gun->GetAmmo() == 6);
     assert(!gun->TryFire({true,true},context));
     gun->UpdateReload();
     assert(!gun->IsReloading() && gun->GetAmmo() == 7 && gun->GetReserveAmmo() == 9);
-    for (int index = 0; index < 7; ++index) { assert(gun->TryFire({true,true},context)); }
+    for (std::int32_t index = 0; index < 7; ++index) { assert(gun->TryFire({true,true},context)); }
     assert(gun->GetAmmo() == 0 && !gun->TryFire({true,true},context));
     assert(gun->GetReloadTimer() == 70 && shots == 9);
     // チュートリアル用の無限補給でも、装填時間は短縮しない。
     gun->SetUnlimitedReserve(true);
-    for (int frame = 0; frame < 70; ++frame) { gun->UpdateReload(); }
+    for (std::int32_t frame = 0; frame < 70; ++frame) { gun->UpdateReload(); }
     assert(gun->GetAmmo() == 7 && gun->GetReserveAmmo() == 9);
 }
 
@@ -86,12 +87,12 @@ static void CheckAssaultRifle() {
     assert(!gun->TryFire({true,true},context) && !gun->IsReloading());
     gun->AddReserveAmmo(5);
     gun->StartReload();
-    for (int frame = 0; frame < 109; ++frame) { gun->UpdateReload(); }
+    for (std::int32_t frame = 0; frame < 109; ++frame) { gun->UpdateReload(); }
     assert(gun->GetAmmo() == 0 && gun->GetReloadTimer() == 1);
     gun->UpdateReload();
     assert(gun->GetAmmo() == 5 && gun->GetReserveAmmo() == 0);
     // 連射は従来と同じ六フレーム間隔で、反動も成功回数に応じて増える。
-    for (int frame = 0; frame < 13; ++frame) { gun->TryFire({true,frame == 0},context); }
+    for (std::int32_t frame = 0; frame < 13; ++frame) { gun->TryFire({true,frame == 0},context); }
     assert(spreads.size() == 3 && gun->GetAmmo() == 2);
     assert(spreads[0] == 0.0f && std::abs(spreads[1]-0.008f) < 0.00001f);
     assert(std::abs(spreads[2]-0.016f) < 0.00001f);
@@ -105,8 +106,8 @@ static void CheckShotgun() {
     std::unique_ptr<Gun> gun = std::make_unique<Shotgun>();
     gun->AddReserveAmmo(1);
     gun->StartReload();
-    for (int frame = 0; frame < 95; ++frame) { gun->UpdateReload(); }
-    int scatterShots = 0;
+    for (std::int32_t frame = 0; frame < 95; ++frame) { gun->UpdateReload(); }
+    std::int32_t scatterShots = 0;
     GunFireContext context;
     context.emitBullet = [](float) { assert(false); return false; };
     context.emitScatter = [&](const ScatterShot& pattern) {
@@ -122,7 +123,7 @@ static void CheckShotgun() {
 }
 
 static void CheckNearestTarget() {
-    int destructions = 0;
+    std::int32_t destructions = 0;
     {
         PlayerBullet bullet;
         std::unique_ptr<IBulletTarget> farTarget = std::make_unique<TimedTarget>(0.9f,false,true,destructions);

@@ -20,28 +20,28 @@ using Microsoft::WRL::ComPtr;
 #include "../externals/imgui/imgui_impl_dx12.h"
 
 // 自作
-#include "../engine/math/Math.h"
-#include "../engine/input/Input.h"
-#include "../engine/base/srv/SrvManager.h"
-#include "../engine/base/DirectX/DirectXCommon.h"
-#include "../engine/2d/sprite/SpriteCommon.h"
-#include "../engine/2d/sprite/Sprite.h"
-#include "../engine/2d/texture/TextureManager.h"
-#include "../engine/3d/obj3d/Object3dCommon.h"
-#include "../engine/3d/obj3d/Object3d.h"
-#include "../engine/3d/obj3d/Line3DCommon.h"
-#include "../engine/3d/model/ModelCommon.h"
-#include "../engine/3d/model/ModelManager.h"
-#include "../engine/particle/ParticleCommon.h"
-#include "../engine/particle/Particle.h"
-#include "../game/camera/Camera.h"
-#include "../engine/base/srv/SrvManager.h"
-#include "../engine/base/imgui/ImGuiManager.h"
-#include "../app/Framework.h"
-#include "../scene/BaseScene.h"    // ★追加
-#include "../scene/SceneManager.h"
-#include "../engine/base/winapp/WinApp.h"
-#include "../engine/base/offscreen/OffscreenRenderer.h"
+#include "../Engine/Math/Math.h"
+#include "../Engine/Input/Input.h"
+#include "../Engine/Base/Srv/SrvManager.h"
+#include "../Engine/Base/DirectX/DirectXCommon.h"
+#include "../Engine/Graphics2D/Sprite/SpriteCommon.h"
+#include "../Engine/Graphics2D/Sprite/Sprite.h"
+#include "../Engine/Graphics2D/Texture/TextureManager.h"
+#include "../Engine/Graphics3D/Object3d/Object3dCommon.h"
+#include "../Engine/Graphics3D/Object3d/Object3d.h"
+#include "../Engine/Graphics3D/Object3d/Line3DCommon.h"
+#include "../Engine/Graphics3D/Model/ModelCommon.h"
+#include "../Engine/Graphics3D/Model/ModelManager.h"
+#include "../Engine/Particle/ParticleCommon.h"
+#include "../Engine/Particle/Particle.h"
+#include "../Game/Camera/Camera.h"
+#include "../Engine/Base/Srv/SrvManager.h"
+#include "../Engine/Base/ImGui/ImGuiManager.h"
+#include "Framework.h"
+#include "../Scene/BaseScene.h"    // ★追加
+#include "../Scene/SceneManager.h"
+#include "../Engine/Base/WinApp/WinApp.h"
+#include "../Engine/Base/Offscreen/OffscreenRenderer.h"
 
 // ライブラリリンク（ここにまとめておく）
 #pragma comment(lib, "d3d12.lib")
@@ -54,8 +54,7 @@ using Microsoft::WRL::ComPtr;
 class GamePlayScene; // ★追加（インクルード名は増やさない）
 class TitleScene;
 
-class Game : public CG2Engine::Framework
-{
+class Game : public cg2Engine::Framework {
 public:
     Game() = default;
     ~Game() = default;
@@ -71,21 +70,21 @@ private:
     // デモ中の案内は、読み込みやリザルトでも右上へ重ねて表示する。
     void DrawDemoStatus();
 
-    std::unique_ptr<CG2Engine::WinApp> winApp_;
-    std::unique_ptr<CG2Engine::Input> input_;
-    std::unique_ptr<CG2Engine::DirectXCommon> dxCommon_;
-    std::unique_ptr<CG2Engine::SrvManager> srvManager_;
-    std::unique_ptr<CG2Engine::SpriteCommon> spriteCommon_;
-    std::unique_ptr<CG2Engine::Object3dCommon> object3dCommon_;
-    std::unique_ptr<CG2Engine::Line3DCommon> line3dCommon_;
-    std::unique_ptr<CG2Engine::Object3d> object3d_;
-    std::unique_ptr<CG2Engine::ModelCommon> modelCommon_;
-    std::unique_ptr<CG2Engine::Camera> camera_;
-    std::unique_ptr<CG2Engine::ParticleCommon> particleCommon_;
-    std::unique_ptr<CG2Engine::ImGuiManager> imguiManager_;
-    std::unique_ptr<CG2Engine::SceneManager> sceneManager_;
-    std::unique_ptr<CG2Engine::OffscreenRenderer> offscreenRenderer_;
-    std::unique_ptr<CG2Engine::Sprite> demoStatusLabel_;
+    std::unique_ptr<cg2Engine::WinApp> winApp_;
+    std::unique_ptr<cg2Engine::Input> input_;
+    std::unique_ptr<cg2Engine::DirectXCommon> dxCommon_;
+    std::unique_ptr<cg2Engine::SrvManager> srvManager_;
+    std::unique_ptr<cg2Engine::SpriteCommon> spriteCommon_;
+    std::unique_ptr<cg2Engine::Object3dCommon> object3dCommon_;
+    std::unique_ptr<cg2Engine::Line3DCommon> line3dCommon_;
+    std::unique_ptr<cg2Engine::Object3d> object3d_;
+    std::unique_ptr<cg2Engine::ModelCommon> modelCommon_;
+    std::unique_ptr<cg2Engine::Camera> camera_;
+    std::unique_ptr<cg2Engine::ParticleCommon> particleCommon_;
+    std::unique_ptr<cg2Engine::ImGuiManager> imguiManager_;
+    std::unique_ptr<cg2Engine::SceneManager> sceneManager_;
+    std::unique_ptr<cg2Engine::OffscreenRenderer> offscreenRenderer_;
+    std::unique_ptr<cg2Engine::Sprite> demoStatusLabel_;
     ComPtr<ID3D12Resource> demoStatusLight_;
 
 #ifdef USE_IMGUI
@@ -93,9 +92,9 @@ private:
     bool isDebugMode_ = false;
 #endif
     // カメラの回転
-    CG2Engine::Vector3 cameraRotate_ = { 1.2f, 0.0f, 0.0f };
+    cg2Engine::Vector3 cameraRotate_ = { 1.2f, 0.0f, 0.0f };
 
     // カメラの位置
-    CG2Engine::Vector3 cameraTranslate_ = { 0.0f, 12.0f, -6.0f };
+    cg2Engine::Vector3 cameraTranslate_ = { 0.0f, 12.0f, -6.0f };
 
 };

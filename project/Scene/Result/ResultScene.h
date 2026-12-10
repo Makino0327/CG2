@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -8,24 +9,24 @@
 #include <wrl.h>
 #include <d3d12.h>
 #include "../BaseScene.h"
-#include "../../engine/math/Math.h"
+#include "../../Engine/Math/Math.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 class Sprite;
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり
 
 // ボス撃破時点で確定し、クリア画面へ値で渡す戦績。
 struct ClearResult {
     double clearSeconds = 0.0;
     double bossSeconds = 0.0;
-    int enemiesDefeated = 0;
-    int damageTakenCount = 0;
+    std::int32_t enemiesDefeated = 0;
+    std::int32_t damageTakenCount = 0;
     size_t shotsFired = 0;
     size_t shotsHit = 0;
 };
 
 // 操作と遷移を共通化し、画面固有の振る舞いを派生クラスへ任せる。
-class ResultScene : public CG2Engine::BaseScene {
+class ResultScene : public cg2Engine::BaseScene {
 public:
     // 画面固有の演出が終わるまでは、表示待ちの状態から始める。
     ResultScene();
@@ -39,19 +40,19 @@ public:
     bool IsDemoRestartReady() const { return demoRestartReady_; }
 
 protected:
-    enum class Action { Title, Restart };
+    enum class Action { kTitle, kRestart };
     // 配置の違いは振る舞いではないため、設定データとして受け取る。
     struct MenuLayout { float x; float y; float width; float height; float spacing; };
-    void ConfigureMenu(const MenuLayout& layout, const std::initializer_list<Action>& actions, int demoConfirmFrame);
-    CG2Engine::Sprite* CreateUiRect(const CG2Engine::Vector2& position, const CG2Engine::Vector2& size, const CG2Engine::Vector4& color);
-    CG2Engine::Sprite* CreateLabel(const CG2Engine::Vector2& textureLeftTop, const CG2Engine::Vector2& textureSize,
-        const CG2Engine::Vector2& position, const CG2Engine::Vector2& size, const char* texture);
-    CG2Engine::Sprite* CreateBackground(const CG2Engine::Vector4& color);
+    void ConfigureMenu(const MenuLayout& layout, const std::initializer_list<Action>& actions, std::int32_t demoConfirmFrame);
+    cg2Engine::Sprite* CreateUiRect(const cg2Engine::Vector2& position, const cg2Engine::Vector2& size, const cg2Engine::Vector4& color);
+    cg2Engine::Sprite* CreateLabel(const cg2Engine::Vector2& textureLeftTop, const cg2Engine::Vector2& textureSize,
+        const cg2Engine::Vector2& position, const cg2Engine::Vector2& size, const char* texture);
+    cg2Engine::Sprite* CreateBackground(const cg2Engine::Vector4& color);
     void UpdateSprites();
     ID3D12Resource* GetUiLightResource() const { return directionalLightResource_.Get(); }
-    int GetFrame() const { return frame_; }
-    int GetTransitionTimer() const { return transitionTimer_; }
-    int GetSelectedButton() const { return selectedButton_; }
+    std::int32_t GetFrame() const { return frame_; }
+    std::int32_t GetTransitionTimer() const { return transitionTimer_; }
+    std::int32_t GetSelectedButton() const { return selectedButton_; }
     size_t GetButtonCount() const { return buttonActions_.size(); }
     Action GetButtonAction(size_t index) const { return buttonActions_.at(index); }
     bool IsLeaving() const;
@@ -60,7 +61,7 @@ protected:
     virtual void CreateContent() = 0;
     virtual void UpdateContent() = 0;
     virtual bool IsMenuReady() const = 0;
-    virtual void UpdateMenuVisuals(bool menuReady, int hovered) = 0;
+    virtual void UpdateMenuVisuals(bool menuReady, std::int32_t hovered) = 0;
     virtual void DrawBackground() = 0;
     virtual void FinalizeContent() = 0;
 
@@ -77,13 +78,13 @@ private:
     bool initialized_ = false;
     bool demoMode_ = false;
     bool demoRestartReady_ = false;
-    int frame_ = 0;
-    int transitionTimer_ = 0;
-    int selectedButton_ = 0;
-    int demoConfirmFrame_ = 180;
+    std::int32_t frame_ = 0;
+    std::int32_t transitionTimer_ = 0;
+    std::int32_t selectedButton_ = 0;
+    std::int32_t demoConfirmFrame_ = 180;
     MenuLayout menuLayout_{};
-    std::vector<std::unique_ptr<CG2Engine::Sprite>> uiSprites_;
+    std::vector<std::unique_ptr<cg2Engine::Sprite>> uiSprites_;
     std::vector<Action> buttonActions_;
-    CG2Engine::Sprite* background_ = nullptr;
+    cg2Engine::Sprite* background_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> directionalLightResource_;
 };

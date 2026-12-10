@@ -1,6 +1,7 @@
+#include <cstdint>
 #include "Game.h"
 #include "Framework.h"
-#include "../engine/base/leakchecker/D3DResourceLeakChecker.h"
+#include "../Engine/Base/LeakChecker/D3DResourceLeakChecker.h"
 #include <memory> // 追加
 #include <filesystem>
 
@@ -16,7 +17,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         wchar_t executablePath[MAX_PATH]{};
         if (GetModuleFileNameW(nullptr, executablePath, MAX_PATH) > 0) {
             auto directory = std::filesystem::path(executablePath).parent_path();
-            for (int depth = 0; depth < 5; ++depth) {
+            for (std::int32_t depth = 0; depth < 5; ++depth) {
                 if (hasResources(directory)) {
                     std::filesystem::current_path(directory);
                     break;
@@ -30,9 +31,9 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         }
     }
 
-    CG2Engine::D3DResourceLeakChecker leakChecker;
+    cg2Engine::D3DResourceLeakChecker leakChecker;
 
-    std::unique_ptr<CG2Engine::Framework> game = std::make_unique<Game>();
+    std::unique_ptr<cg2Engine::Framework> game = std::make_unique<Game>();
 
     game->Run();
 

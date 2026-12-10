@@ -1,3 +1,4 @@
+#include <cstdint>
 #include "Animation.h"
 #include <cassert>
 #include <fstream>
@@ -6,7 +7,7 @@
 #include <filesystem>
 #include <unordered_map>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 namespace {
 
@@ -23,10 +24,9 @@ namespace {
 	};
 
 
-	size_t FindMatchingBracket(const std::string& text, size_t openIndex, char openChar, char closeChar)
-	{
+	size_t FindMatchingBracket(const std::string& text, size_t openIndex, char openChar, char closeChar) {
 		// 対応する括弧の終端位置を探す
-		int depth = 0;
+		std::int32_t depth = 0;
 		for (size_t i = openIndex; i < text.size(); ++i) {
 			if (text[i] == openChar) {
 				++depth;
@@ -40,11 +40,10 @@ namespace {
 		assert(false);
 		return std::string::npos;
 	}
-	size_t FindTopLevelKey(const std::string& jsonText, const std::string& key)
-	{
+	size_t FindTopLevelKey(const std::string& jsonText, const std::string& key) {
 		std::string target = "\"" + key + "\"";
 
-		int objectDepth = 0;
+		std::int32_t objectDepth = 0;
 		bool inString = false;
 
 		for (size_t i = 0; i < jsonText.size(); ++i) {
@@ -75,8 +74,7 @@ namespace {
 		return std::string::npos;
 	}
 
-	std::string ExtractArrayBlock(const std::string& jsonText, const std::string& key)
-	{
+	std::string ExtractArrayBlock(const std::string& jsonText, const std::string& key) {
 		// 最上位オブジェクト直下の key を探す
 		size_t keyPos = FindTopLevelKey(jsonText, key);
 		assert(keyPos != std::string::npos);
@@ -91,11 +89,10 @@ namespace {
 	}
 
 
-	std::vector<std::string> SplitTopLevelObjects(const std::string& arrayBlock)
-	{
+	std::vector<std::string> SplitTopLevelObjects(const std::string& arrayBlock) {
 		// 配列の中にあるトップレベルの { ... } を1個ずつ分解する
 		std::vector<std::string> objects;
-		int depth = 0;
+		std::int32_t depth = 0;
 		size_t objectBegin = std::string::npos;
 
 		for (size_t i = 0; i < arrayBlock.size(); ++i) {
@@ -116,8 +113,7 @@ namespace {
 		return objects;
 	}
 
-	bool TryFindRawValue(const std::string& objectText, const std::string& key, bool isString, std::string& outValue)
-	{
+	bool TryFindRawValue(const std::string& objectText, const std::string& key, bool isString, std::string& outValue) {
 		// std::regex は数千回呼ぶと Debug で数秒かかるため、"key": value を手で探す
 		const std::string target = "\"" + key + "\"";
 		for (size_t keyPos = objectText.find(target); keyPos != std::string::npos;
@@ -144,8 +140,7 @@ namespace {
 		return false;
 	}
 
-	std::string FindStringValue(const std::string& objectText, const std::string& key)
-	{
+	std::string FindStringValue(const std::string& objectText, const std::string& key) {
 		// "key": "value" の文字列値を取得する
 		std::string value;
 		bool found = TryFindRawValue(objectText, key, true, value);
@@ -153,8 +148,7 @@ namespace {
 		return value;
 	}
 
-	uint32_t FindUIntValue(const std::string& objectText, const std::string& key)
-	{
+	uint32_t FindUIntValue(const std::string& objectText, const std::string& key) {
 		// "key": number の整数値を取得する
 		std::string value;
 		bool found = TryFindRawValue(objectText, key, false, value);
@@ -162,8 +156,7 @@ namespace {
 		return static_cast<uint32_t>(std::stoul(value));
 	}
 
-	uint32_t FindUIntValueOrDefault(const std::string& objectText, const std::string& key, uint32_t defaultValue)
-	{
+	uint32_t FindUIntValueOrDefault(const std::string& objectText, const std::string& key, uint32_t defaultValue) {
 		// 値があれば取得し、無ければ既定値を返す
 		std::string value;
 		if (TryFindRawValue(objectText, key, false, value)) {
@@ -186,8 +179,7 @@ namespace {
 		uint32_t byteLength = 0;
 	};
 
-	std::vector<GltfAccessor> ParseAccessors(const std::string& jsonText)
-	{
+	std::vector<GltfAccessor> ParseAccessors(const std::string& jsonText) {
 		// accessors 配列を構造体配列へ変換する
 		std::vector<GltfAccessor> accessors;
 		std::string block = ExtractArrayBlock(jsonText, "accessors");
@@ -206,8 +198,7 @@ namespace {
 		return accessors;
 	}
 
-	std::vector<GltfBufferView> ParseBufferViews(const std::string& jsonText)
-	{
+	std::vector<GltfBufferView> ParseBufferViews(const std::string& jsonText) {
 		// bufferViews 配列を構造体配列へ変換する
 		std::vector<GltfBufferView> bufferViews;
 		std::string block = ExtractArrayBlock(jsonText, "bufferViews");
@@ -224,8 +215,7 @@ namespace {
 		return bufferViews;
 	}
 
-	std::vector<uint8_t> ReadBinaryFile(const std::string& filePath)
-	{
+	std::vector<uint8_t> ReadBinaryFile(const std::string& filePath) {
 		// .bin を丸ごとメモリに読む
 		std::ifstream file(filePath, std::ios::binary);
 		assert(file.is_open());
@@ -239,8 +229,7 @@ namespace {
 		return data;
 	}
 
-	std::vector<GltfAnimationSampler> ParseAnimationSamplers(const std::string& animationObject)
-	{
+	std::vector<GltfAnimationSampler> ParseAnimationSamplers(const std::string& animationObject) {
 		// samplers 配列を取り出して構造体配列にする
 		std::vector<GltfAnimationSampler> samplers;
 
@@ -258,8 +247,7 @@ namespace {
 		return samplers;
 	}
 
-	std::vector<GltfAnimationChannel> ParseAnimationChannels(const std::string& animationObject)
-	{
+	std::vector<GltfAnimationChannel> ParseAnimationChannels(const std::string& animationObject) {
 		// channels 配列を取り出して構造体配列にする
 		std::vector<GltfAnimationChannel> channels;
 
@@ -277,8 +265,7 @@ namespace {
 		return channels;
 	}
 
-	std::vector<std::string> ParseNodeNames(const std::string& jsonText)
-	{
+	std::vector<std::string> ParseNodeNames(const std::string& jsonText) {
 		// channel ごとに nodes 配列を切り出すと遅いので、node 名は最初に全部取っておく
 		std::vector<std::string> names;
 		for (const std::string& nodeObject : SplitTopLevelObjects(ExtractArrayBlock(jsonText, "nodes"))) {
@@ -298,15 +285,14 @@ namespace {
 		std::vector<std::string> animationObjects;
 	};
 
-	const GltfAnimationFile& LoadGltfAnimationFile(const std::string& directoryPath, const std::string& filename)
-	{
-		static std::unordered_map<std::string, GltfAnimationFile> cache;
+	const GltfAnimationFile& LoadGltfAnimationFile(const std::string& directoryPath, const std::string& filename) {
+		static std::unordered_map<std::string, GltfAnimationFile> sCache;
 		const std::string filePath = directoryPath + "/" + filename;
-		if (auto found = cache.find(filePath); found != cache.end()) {
+		if (auto found = sCache.find(filePath); found != sCache.end()) {
 			return found->second;
 		}
 
-		GltfAnimationFile& result = cache[filePath];
+		GltfAnimationFile& result = sCache[filePath];
 
 		// gltf本体をテキストとして読む
 		std::ifstream file(filePath);
@@ -326,18 +312,18 @@ namespace {
 
 		auto decodeBase64 = [](const std::string& text) {
 			std::vector<uint8_t> result;
-			int values[256];
-			for (int index = 0; index < 256; ++index) {
+			std::int32_t values[256];
+			for (std::int32_t index = 0; index < 256; ++index) {
 				values[index] = -1;
 			}
 			const std::string table =
 				"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-			for (int index = 0; index < static_cast<int>(table.size()); ++index) {
+			for (std::int32_t index = 0; index < static_cast<std::int32_t>(table.size()); ++index) {
 				values[static_cast<unsigned char>(table[index])] = index;
 			}
 
-			int currentValue = 0;
-			int bitCount = -8;
+			std::int32_t currentValue = 0;
+			std::int32_t bitCount = -8;
 			for (unsigned char c : text) {
 				if (std::isspace(c)) {
 					continue;
@@ -380,8 +366,7 @@ namespace {
 }
 
 
-std::vector<std::string> GetAnimationNames(const std::string& directoryPath, const std::string& filename)
-{
+std::vector<std::string> GetAnimationNames(const std::string& directoryPath, const std::string& filename) {
 	std::vector<std::string> names;
 
 	const GltfAnimationFile& gltf = LoadGltfAnimationFile(directoryPath, filename);
@@ -398,8 +383,7 @@ std::vector<std::string> GetAnimationNames(const std::string& directoryPath, con
 	return names;
 }
 
-Animation LoadAnimationFile(const std::string& directoryPath, const std::string& filename, uint32_t animationIndex)
-{
+Animation LoadAnimationFile(const std::string& directoryPath, const std::string& filename, uint32_t animationIndex) {
 	Animation animation;
 
 	// 同じファイルの2回目以降は、解析済みの accessor やバッファを使う
@@ -480,8 +464,7 @@ Animation LoadAnimationFile(const std::string& directoryPath, const std::string&
 
 				nodeAnimation.rotate.keyframes.push_back(keyframe);
 			}
-		}
-		else if (channel.path == "translation") {
+		} else if (channel.path == "translation") {
 			for (uint32_t index = 0; index < inputAccessor.count; ++index) {
 				KeyframeVector3 keyframe;
 
@@ -506,8 +489,7 @@ Animation LoadAnimationFile(const std::string& directoryPath, const std::string&
 
 				nodeAnimation.translate.keyframes.push_back(keyframe);
 			}
-		}
-		else if (channel.path == "scale") {
+		} else if (channel.path == "scale") {
 			for (uint32_t index = 0; index < inputAccessor.count; ++index) {
 				KeyframeVector3 keyframe;
 
@@ -531,8 +513,7 @@ Animation LoadAnimationFile(const std::string& directoryPath, const std::string&
 	return animation;
 }
 
-Vector3 CalculateValue(const std::vector<KeyframeVector3>& keyframes, float time)
-{
+Vector3 CalculateValue(const std::vector<KeyframeVector3>& keyframes, float time) {
 	// キーがないと返しようがないので弾く
 	assert(!keyframes.empty());
 
@@ -557,8 +538,7 @@ Vector3 CalculateValue(const std::vector<KeyframeVector3>& keyframes, float time
 	return keyframes.back().value;
 }
 
-Quaternion CalculateValue(const std::vector<KeyframeQuaternion>& keyframes, float time)
-{
+Quaternion CalculateValue(const std::vector<KeyframeQuaternion>& keyframes, float time) {
 	// キーがないと返しようがないので弾く
 	assert(!keyframes.empty());
 
@@ -583,4 +563,4 @@ Quaternion CalculateValue(const std::vector<KeyframeQuaternion>& keyframes, floa
 	return keyframes.back().value;
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

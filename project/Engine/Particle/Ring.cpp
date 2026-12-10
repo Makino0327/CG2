@@ -5,10 +5,9 @@
 #include <cmath>
 #include <numbers>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void Ring::Initialize(DirectXCommon* dxCommon)
-{
+void Ring::Initialize(DirectXCommon* dxCommon) {
     // 引数で受け取った DirectXCommon を保持する
     dxCommon_ = dxCommon;
     assert(dxCommon_);
@@ -20,8 +19,7 @@ void Ring::Initialize(DirectXCommon* dxCommon)
     CreateVertexBuffer();
 }
 
-void Ring::CreateVertexData()
-{
+void Ring::CreateVertexData() {
     // 前回のデータが残らないように空にする
     vertices_.clear();
 
@@ -90,8 +88,7 @@ void Ring::CreateVertexData()
     }
 }
 
-void Ring::CreateVertexBuffer()
-{
+void Ring::CreateVertexBuffer() {
     assert(dxCommon_);
     assert(!vertices_.empty());
 
@@ -112,8 +109,7 @@ void Ring::CreateVertexBuffer()
     vertexBufferView_.StrideInBytes = sizeof(VertexData);
 }
 
-void Ring::DrawInstanced(uint32_t instanceCount)
-{
+void Ring::DrawInstanced(uint32_t instanceCount) {
     assert(dxCommon_);
 
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
@@ -133,4 +129,4 @@ void Ring::DrawInstanced(uint32_t instanceCount)
         0);
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

@@ -1,7 +1,8 @@
+#include <cstdint>
 #include "OffscreenRenderer.h"
 #include <cassert>
-#include "../../utils/Logger.h"
-#include "../../2d/texture/TextureManager.h"
+#include "../../Utils/Logger.h"
+#include "../../Graphics2D/Texture/TextureManager.h"
 #include <algorithm>
 #include <cmath>
 
@@ -9,7 +10,7 @@
 #include "../../../externals/imgui/imgui.h"
 #endif
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 namespace {
     // 衝撃波の初期半径・厚み・強さと、終了時の効果を保つ範囲。
@@ -31,16 +32,14 @@ namespace {
     const float kExtraHeartbeatRate = 0.75f;
 }
 
-void OffscreenRenderer::ClearScene(const Vector4& color)
-{
+void OffscreenRenderer::ClearScene(const Vector4& color) {
     // シーン画像のリソースと描画先ハンドルは描画クラスの内部で扱う。
     if (!dxCommon_ || !renderTexture_) { return; }
     const float clearColor[] = { color.x, color.y, color.z, color.w };
     dxCommon_->GetCommandList()->ClearRenderTargetView(renderTexture_->GetRTVHandle(), clearColor, 0, nullptr);
 }
 
-void OffscreenRenderer::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
-{
+void OffscreenRenderer::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
     dxCommon_ = dxCommon;
     srvManager_ = srvManager;
 
@@ -154,8 +153,7 @@ void OffscreenRenderer::Initialize(DirectXCommon* dxCommon, SrvManager* srvManag
     InitializePostEffects();
 }
 
-void OffscreenRenderer::PreDrawScene()
-{
+void OffscreenRenderer::PreDrawScene() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
     assert(commandList);
     assert(renderTexture_);
@@ -177,8 +175,7 @@ void OffscreenRenderer::PreDrawScene()
         srvManager_->GetDescriptorHeap());
 }
 
-void OffscreenRenderer::BeginBloomMask()
-{
+void OffscreenRenderer::BeginBloomMask() {
     // 深度を消さず、通常画面の壁やキャラクターに隠れた光を描かないようにする。
     auto* list = dxCommon_->GetCommandList();
     const auto rtv = bloomEmissionTexture_->GetRTVHandle();
@@ -192,22 +189,20 @@ void OffscreenRenderer::BeginBloomMask()
     list->RSSetScissorRects(1, &scissor);
 }
 
-void OffscreenRenderer::SetPostEffectEnabled(PostEffectType type, bool enabled)
-{
+void OffscreenRenderer::SetPostEffectEnabled(PostEffectType type, bool enabled) {
     size_t index = static_cast<size_t>(type);
     if (index >= enabledPostEffects_.size()) {
         return;
     }
 
-    if (type == PostEffectType::Copy) {
+    if (type == PostEffectType::kCopy) {
         return; // Copyは何もしないエフェクトなので、複数指定の対象外にする
     }
 
     enabledPostEffects_[index] = enabled;
 }
 
-bool OffscreenRenderer::IsPostEffectEnabled(PostEffectType type) const
-{
+bool OffscreenRenderer::IsPostEffectEnabled(PostEffectType type) const {
     size_t index = static_cast<size_t>(type);
     if (index >= enabledPostEffects_.size()) {
         return false;
@@ -216,21 +211,18 @@ bool OffscreenRenderer::IsPostEffectEnabled(PostEffectType type) const
     return enabledPostEffects_[index];
 }
 
-void OffscreenRenderer::SetVignetteIntensity(float intensity)
-{
+void OffscreenRenderer::SetVignetteIntensity(float intensity) {
     if (!vignetteData_) {
         return;
     }
 
     vignetteData_->intensity = std::clamp(intensity, 0.0f, 1.0f); // ビネットの濃さを0から1に収める
 }
-void OffscreenRenderer::SetLowHealthWarning(float amount)
-{
+void OffscreenRenderer::SetLowHealthWarning(float amount) {
     lowHealthTarget_ = std::clamp(amount,0.0f,1.0f);
 }
 
-void OffscreenRenderer::StartDamageNoise(float strength, float duration)
-{
+void OffscreenRenderer::StartDamageNoise(float strength, float duration) {
     if (!vignetteData_) { return; }
     // 実際にダメージを受けたフレームから最大強度で表示する。
     damageNoiseStrength_ = std::clamp(strength,0.0f,1.0f);
@@ -239,8 +231,7 @@ void OffscreenRenderer::StartDamageNoise(float strength, float duration)
     vignetteData_->damageNoise = damageNoiseStrength_;
 }
 
-void OffscreenRenderer::ResetDamageFeedback()
-{
+void OffscreenRenderer::ResetDamageFeedback() {
     // タイトル・復帰・ゲームオーバーへ、赤い縁や被弾ノイズを持ち越さない。
     lowHealthTarget_ = 0.0f;
     damageNoiseRemaining_ = 0.0f;
@@ -251,8 +242,7 @@ void OffscreenRenderer::ResetDamageFeedback()
     }
 }
 
-void OffscreenRenderer::SetDeathBlur(float progress)
-{
+void OffscreenRenderer::SetDeathBlur(float progress) {
     if (!deathBlurData_) { return; }
     progress = std::clamp(progress,0.0f,1.0f);
     deathBlurData_->radius = progress * kDeathBlurRadius;
@@ -260,16 +250,14 @@ void OffscreenRenderer::SetDeathBlur(float progress)
     deathBlurData_->vignette = progress * kDeathBlurVignette;
 }
 
-void OffscreenRenderer::ResetDeathSceneCapture()
-{
+void OffscreenRenderer::ResetDeathSceneCapture() {
     // 画像の状態遷移は保持し、次の死亡で古い背景を表示しないようにする。
     deathCaptureRequested_ = false;
     hasDeathCapture_ = false;
     SetDeathBlur(0.0f);
 }
 
-void OffscreenRenderer::CaptureDeathScene()
-{
+void OffscreenRenderer::CaptureDeathScene() {
     if (!deathCaptureRequested_) { return; }
     auto* list = dxCommon_->GetCommandList();
     D3D12_RESOURCE_BARRIER barriers[2]{};
@@ -292,11 +280,10 @@ void OffscreenRenderer::CaptureDeathScene()
     deathSceneState_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     hasDeathCapture_ = true;
     deathCaptureRequested_ = false;
-    Logger::Log("[DeathSequence] Scene captured.");
+    logger::Log("[DeathSequence] Scene captured.");
 }
 
-void OffscreenRenderer::DrawDeathBackground()
-{
+void OffscreenRenderer::DrawDeathBackground() {
     if (!hasDeathCapture_) { return; }
     auto* list = dxCommon_->GetCommandList();
     const auto rtv = renderTexture_->GetRTVHandle();
@@ -306,16 +293,15 @@ void OffscreenRenderer::DrawDeathBackground()
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ID3D12DescriptorHeap* heaps[]{srvManager_->GetDescriptorHeap()};
     list->SetDescriptorHeaps(1,heaps);
-    srvManager_->SetGraphicsRootDescriptorTable(PostEffectBinding::kColorTexture, deathSceneTexture_->GetSRVIndex());
-    list->SetGraphicsRootConstantBufferView(PostEffectBinding::kBlur, deathBlurResource_->GetGPUVirtualAddress());
-    list->DrawInstanced(PostEffectBinding::kFullscreenTriangleVertexCount, 1, 0, 0);
+    srvManager_->SetGraphicsRootDescriptorTable(postEffectBinding::kColorTexture, deathSceneTexture_->GetSRVIndex());
+    list->SetGraphicsRootConstantBufferView(postEffectBinding::kBlur, deathBlurResource_->GetGPUVirtualAddress());
+    list->DrawInstanced(postEffectBinding::kFullscreenTriangleVertexCount, 1, 0, 0);
     // 後から描く文字と赤い筋には、このぼかしを適用しない。
     const auto dsv = dxCommon_->GetDSVHandle();
     list->OMSetRenderTargets(1,&rtv,FALSE,&dsv);
 }
 
-void OffscreenRenderer::DrawToBackBuffer()
-{
+void OffscreenRenderer::DrawToBackBuffer() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
     assert(commandList);
     assert(renderTexture_);
@@ -342,18 +328,18 @@ void OffscreenRenderer::DrawToBackBuffer()
     scissorRect.right = WinApp::kClientWidth;
     scissorRect.bottom = WinApp::kClientHeight;
 
-    std::array<PostEffectType, static_cast<size_t>(PostEffectType::Count)> activeEffects{};
+    std::array<PostEffectType, static_cast<size_t>(PostEffectType::kCount)> activeEffects{};
     size_t activeEffectCount = 0;
 
     // 光は元の色から抽出し、その後に白黒化・ビネット・衝撃波を重ねる。
-    if (IsPostEffectEnabled(PostEffectType::Bloom) || postEffectType_ == PostEffectType::Bloom) {
-        activeEffects[activeEffectCount++] = PostEffectType::Bloom;
+    if (IsPostEffectEnabled(PostEffectType::kBloom) || postEffectType_ == PostEffectType::kBloom) {
+        activeEffects[activeEffectCount++] = PostEffectType::kBloom;
     }
     for (size_t index = 1; index < enabledPostEffects_.size(); ++index) {
-        if (index == static_cast<size_t>(PostEffectType::Bloom)) { continue; }
+        if (index == static_cast<size_t>(PostEffectType::kBloom)) { continue; }
         // Bloomと併用していても、死亡時などの主エフェクトを適用する。
         // 構え中の暗い縁が無効でも、瀕死の赤い縁と被弾ノイズは描画する。
-        const bool damageFeedback = index == static_cast<size_t>(PostEffectType::Vignette) &&
+        const bool damageFeedback = index == static_cast<size_t>(PostEffectType::kVignette) &&
             vignetteData_ && (vignetteData_->lowHealth > 0.0f || vignetteData_->damageNoise > 0.0f);
         if (enabledPostEffects_[index] || postEffectType_ == static_cast<PostEffectType>(index) || damageFeedback) {
             activeEffects[activeEffectCount] = static_cast<PostEffectType>(index);
@@ -374,7 +360,7 @@ void OffscreenRenderer::DrawToBackBuffer()
         }
     }
 
-    auto TransitionResource = [&](ID3D12Resource* resource, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
+    auto transitionResource = [&](ID3D12Resource* resource, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
         if (before == after) {
             return;
         }
@@ -392,7 +378,7 @@ void OffscreenRenderer::DrawToBackBuffer()
 
 
     // 実行する処理は基底型から呼び、Bloomを含めた描画方法の違いを隠す。
-    auto DrawPostEffectPass = [&](PostEffectType type, uint32_t inputSrvIndex, D3D12_CPU_DESCRIPTOR_HANDLE output) {
+    auto drawPostEffectPass = [&](PostEffectType type, uint32_t inputSrvIndex, D3D12_CPU_DESCRIPTOR_HANDLE output) {
         const auto& effect = postEffects_.at(static_cast<size_t>(type));
         const PostEffectDrawContext context{commandList,srvManager_,inputSrvIndex,
             bloomEmissionTexture_->GetSRVIndex(),depthSrvIndex_,
@@ -403,17 +389,17 @@ void OffscreenRenderer::DrawToBackBuffer()
 
     if (needsDepthTexture) {
         // DepthOutlineがある時だけ深度をシェーダーから読めるようにする
-        TransitionResource(depthResource, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        transitionResource(depthResource, D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     }
 
     D3D12_RESOURCE_STATES sceneTextureState = D3D12_RESOURCE_STATE_RENDER_TARGET;
     D3D12_RESOURCE_STATES workTextureState = D3D12_RESOURCE_STATE_RENDER_TARGET;
 
-    TransitionResource(processedRenderTexture_->GetResource(), processedTextureState_, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    transitionResource(processedRenderTexture_->GetResource(), processedTextureState_, D3D12_RESOURCE_STATE_RENDER_TARGET);
     processedTextureState_ = D3D12_RESOURCE_STATE_RENDER_TARGET;
     if (IsBloomEnabled()) {
         // 指定した対象だけが描かれた画像を、Bloomの入力として読める状態へ切り替える。
-        TransitionResource(bloomEmissionTexture_->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET,
+        transitionResource(bloomEmissionTexture_->GetResource(), D3D12_RESOURCE_STATE_RENDER_TARGET,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     }
 
@@ -424,11 +410,11 @@ void OffscreenRenderer::DrawToBackBuffer()
         D3D12_RESOURCE_STATES& inputState = readSceneTexture ? sceneTextureState : workTextureState;
 
         // 入力側をPixelShaderから読める状態にする
-        TransitionResource(inputTexture->GetResource(), inputState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        transitionResource(inputTexture->GetResource(), inputState, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         inputState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
 
         if (isLastPass) {
-            DrawPostEffectPass(activeEffects[index], inputTexture->GetSRVIndex(), processedRenderTexture_->GetRTVHandle());
+            drawPostEffectPass(activeEffects[index], inputTexture->GetSRVIndex(), processedRenderTexture_->GetRTVHandle());
             continue;
         }
 
@@ -436,22 +422,22 @@ void OffscreenRenderer::DrawToBackBuffer()
         D3D12_RESOURCE_STATES& outputState = readSceneTexture ? workTextureState : sceneTextureState;
 
         // 出力側をRenderTargetとして書ける状態にする
-        TransitionResource(outputTexture->GetResource(), outputState, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        transitionResource(outputTexture->GetResource(), outputState, D3D12_RESOURCE_STATE_RENDER_TARGET);
         outputState = D3D12_RESOURCE_STATE_RENDER_TARGET;
 
-        DrawPostEffectPass(activeEffects[index], inputTexture->GetSRVIndex(), outputTexture->GetRTVHandle());
+        drawPostEffectPass(activeEffects[index], inputTexture->GetSRVIndex(), outputTexture->GetRTVHandle());
     }
 
-    TransitionResource(renderTexture_->GetResource(), sceneTextureState, D3D12_RESOURCE_STATE_RENDER_TARGET);
-    TransitionResource(workRenderTexture_->GetResource(), workTextureState, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    transitionResource(renderTexture_->GetResource(), sceneTextureState, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    transitionResource(workRenderTexture_->GetResource(), workTextureState, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
     // 加工済み画像を通常画面へコピーし、ImGuiからも安全に読める状態で保持する。
-    TransitionResource(processedRenderTexture_->GetResource(), processedTextureState_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    transitionResource(processedRenderTexture_->GetResource(), processedTextureState_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     processedTextureState_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-    DrawPostEffectPass(PostEffectType::Copy, processedRenderTexture_->GetSRVIndex(), backBufferRTVHandle);
+    drawPostEffectPass(PostEffectType::kCopy, processedRenderTexture_->GetSRVIndex(), backBufferRTVHandle);
     if (IsBloomEnabled()) {
         // 次のフレームで指定した光だけを描き直せるように戻す。
-        TransitionResource(bloomEmissionTexture_->GetResource(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+        transitionResource(bloomEmissionTexture_->GetResource(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
             D3D12_RESOURCE_STATE_RENDER_TARGET);
     }
 
@@ -459,11 +445,10 @@ void OffscreenRenderer::DrawToBackBuffer()
     screenShatter_->Draw();
 
     if (needsDepthTexture) {
-        TransitionResource(depthResource, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        transitionResource(depthResource, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
     }
 }
-void OffscreenRenderer::CreateRootSignature()
-{
+void OffscreenRenderer::CreateRootSignature() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     D3D12_DESCRIPTOR_RANGE textureRange{};
@@ -484,41 +469,41 @@ void OffscreenRenderer::CreateRootSignature()
     maskRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
     maskRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    D3D12_ROOT_PARAMETER rootParameters[PostEffectBinding::kParameterCount]{};
-    rootParameters[PostEffectBinding::kColorTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[PostEffectBinding::kColorTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[PostEffectBinding::kColorTexture].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[PostEffectBinding::kColorTexture].DescriptorTable.pDescriptorRanges = &textureRange;
+    D3D12_ROOT_PARAMETER rootParameters[postEffectBinding::kParameterCount]{};
+    rootParameters[postEffectBinding::kColorTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[postEffectBinding::kColorTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[postEffectBinding::kColorTexture].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[postEffectBinding::kColorTexture].DescriptorTable.pDescriptorRanges = &textureRange;
 
-    rootParameters[PostEffectBinding::kDepthTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[PostEffectBinding::kDepthTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[PostEffectBinding::kDepthTexture].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[PostEffectBinding::kDepthTexture].DescriptorTable.pDescriptorRanges = &depthRange;
+    rootParameters[postEffectBinding::kDepthTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[postEffectBinding::kDepthTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[postEffectBinding::kDepthTexture].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[postEffectBinding::kDepthTexture].DescriptorTable.pDescriptorRanges = &depthRange;
 
-    rootParameters[PostEffectBinding::kMaskTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[PostEffectBinding::kMaskTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[PostEffectBinding::kMaskTexture].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[PostEffectBinding::kMaskTexture].DescriptorTable.pDescriptorRanges = &maskRange;
+    rootParameters[postEffectBinding::kMaskTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[postEffectBinding::kMaskTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[postEffectBinding::kMaskTexture].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[postEffectBinding::kMaskTexture].DescriptorTable.pDescriptorRanges = &maskRange;
 
-    rootParameters[PostEffectBinding::kBlur].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[PostEffectBinding::kBlur].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[PostEffectBinding::kBlur].Descriptor.ShaderRegister = PostEffectBinding::kBlur - PostEffectBinding::kBlur;
+    rootParameters[postEffectBinding::kBlur].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[postEffectBinding::kBlur].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[postEffectBinding::kBlur].Descriptor.ShaderRegister = postEffectBinding::kBlur - postEffectBinding::kBlur;
 
-    rootParameters[PostEffectBinding::kDissolve].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[PostEffectBinding::kDissolve].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[PostEffectBinding::kDissolve].Descriptor.ShaderRegister = PostEffectBinding::kDissolve - PostEffectBinding::kBlur;
+    rootParameters[postEffectBinding::kDissolve].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[postEffectBinding::kDissolve].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[postEffectBinding::kDissolve].Descriptor.ShaderRegister = postEffectBinding::kDissolve - postEffectBinding::kBlur;
 
-    rootParameters[PostEffectBinding::kRandomNoise].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[PostEffectBinding::kRandomNoise].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[PostEffectBinding::kRandomNoise].Descriptor.ShaderRegister = PostEffectBinding::kRandomNoise - PostEffectBinding::kBlur;
+    rootParameters[postEffectBinding::kRandomNoise].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[postEffectBinding::kRandomNoise].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[postEffectBinding::kRandomNoise].Descriptor.ShaderRegister = postEffectBinding::kRandomNoise - postEffectBinding::kBlur;
 
-    rootParameters[PostEffectBinding::kShockwave].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[PostEffectBinding::kShockwave].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[PostEffectBinding::kShockwave].Descriptor.ShaderRegister = PostEffectBinding::kShockwave - PostEffectBinding::kBlur;
+    rootParameters[postEffectBinding::kShockwave].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[postEffectBinding::kShockwave].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[postEffectBinding::kShockwave].Descriptor.ShaderRegister = postEffectBinding::kShockwave - postEffectBinding::kBlur;
 
-    rootParameters[PostEffectBinding::kVignette].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[PostEffectBinding::kVignette].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[PostEffectBinding::kVignette].Descriptor.ShaderRegister = PostEffectBinding::kVignette - PostEffectBinding::kBlur;
+    rootParameters[postEffectBinding::kVignette].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[postEffectBinding::kVignette].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[postEffectBinding::kVignette].Descriptor.ShaderRegister = postEffectBinding::kVignette - postEffectBinding::kBlur;
 
 
     D3D12_STATIC_SAMPLER_DESC staticSamplers[2]{};
@@ -572,8 +557,7 @@ void OffscreenRenderer::CreateRootSignature()
 }
 
 
-void OffscreenRenderer::CreateGraphicsPipelineState()
-{
+void OffscreenRenderer::CreateGraphicsPipelineState() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     auto vertexShaderBlob = dxCommon_->CompileShader(
@@ -772,8 +756,7 @@ void OffscreenRenderer::CreateGraphicsPipelineState()
     assert(SUCCEEDED(hr));
 
 }
-void OffscreenRenderer::Update(float deltaTime, const Vector2& mousePosition, bool isMouseRightPressed)
-{
+void OffscreenRenderer::Update(float deltaTime, const Vector2& mousePosition, bool isMouseRightPressed) {
     if (vignetteData_) {
         // ポーズ中は時間を止め、HPが変わったときは赤い縁を滑らかに切り替える。
         vignetteData_->lowHealth += (lowHealthTarget_-vignetteData_->lowHealth)*
@@ -811,7 +794,7 @@ void OffscreenRenderer::Update(float deltaTime, const Vector2& mousePosition, bo
 
         if (progress >= 1.0f) {
             isShockwavePlaying_ = false;
-            enabledPostEffects_[static_cast<size_t>(PostEffectType::Shockwave)] = false; // 再生が終わった衝撃波だけ無効にする
+            enabledPostEffects_[static_cast<size_t>(PostEffectType::kShockwave)] = false; // 再生が終わった衝撃波だけ無効にする
         }
     }
 
@@ -842,27 +825,24 @@ void OffscreenRenderer::Update(float deltaTime, const Vector2& mousePosition, bo
 }
 
 
-void OffscreenRenderer::StartDissolve()
-{
+void OffscreenRenderer::StartDissolve() {
     dissolveElapsedTime_ = 0.0f;
     dissolveData_->threshold = 0.0f;
     isDissolvePlaying_ = true;
 }
-void OffscreenRenderer::StartShockwave(const Vector2& centerUV)
-{
+void OffscreenRenderer::StartShockwave(const Vector2& centerUV) {
     // 通常設定の最大サイズで衝撃波を出す
     StartShockwave(centerUV, shockwaveMaxRadius_);
 }
 
-void OffscreenRenderer::StartShockwave(const Vector2& centerUV, float maxRadius)
-{
+void OffscreenRenderer::StartShockwave(const Vector2& centerUV, float maxRadius) {
     if (!shockwaveData_) {
         return;
     }
 
     shockwaveElapsedTime_ = 0.0f;
     isShockwavePlaying_ = true;
-    enabledPostEffects_[static_cast<size_t>(PostEffectType::Shockwave)] = true; // 他のポストエフェクトを残したまま衝撃波を重ねる
+    enabledPostEffects_[static_cast<size_t>(PostEffectType::kShockwave)] = true; // 他のポストエフェクトを残したまま衝撃波を重ねる
 
     currentShockwaveMaxRadius_ = std::max(maxRadius, 0.01f); // この1回の衝撃波だけに使う最大サイズを保存する
 
@@ -878,12 +858,11 @@ void OffscreenRenderer::StartShockwave(const Vector2& centerUV, float maxRadius)
     shockwaveData_->whiteWave = shockwaveWhiteWaveEnabled_ ? 1.0f : 0.0f;
 }
 
-void OffscreenRenderer::StopShockwave()
-{
+void OffscreenRenderer::StopShockwave() {
     isShockwavePlaying_ = false;
-    enabledPostEffects_[static_cast<size_t>(PostEffectType::Shockwave)] = false;
-    if (postEffectType_ == PostEffectType::Shockwave) {
-        postEffectType_ = PostEffectType::Copy;
+    enabledPostEffects_[static_cast<size_t>(PostEffectType::kShockwave)] = false;
+    if (postEffectType_ == PostEffectType::kShockwave) {
+        postEffectType_ = PostEffectType::kCopy;
     }
     if (shockwaveData_) {
         // 歪みと白い波が残らないように強さと進行度をリセットする
@@ -891,8 +870,7 @@ void OffscreenRenderer::StopShockwave()
         shockwaveData_->progress = 1.0f;
     }
 }
-void OffscreenRenderer::SetDissolveElapsedTime(float seconds)
-{
+void OffscreenRenderer::SetDissolveElapsedTime(float seconds) {
     float duration = std::max(dissolveDuration_, kMinDissolveDuration);
 
     // 迴ｾ蝨ｨ遘呈焚縺・0 譛ｪ貅繧・怙螟ｧ遘呈焚雜・∴縺ｫ縺ｪ繧峨↑縺・ｈ縺・↓縺吶ｋ
@@ -905,8 +883,7 @@ void OffscreenRenderer::SetDissolveElapsedTime(float seconds)
     isDissolvePlaying_ = dissolveElapsedTime_ < duration;
 }
 
-void OffscreenRenderer::DrawImGui()
-{
+void OffscreenRenderer::DrawImGui() {
 #ifdef USE_IMGUI
     ImGui::Begin("Post Effect");
 
@@ -927,18 +904,18 @@ void OffscreenRenderer::DrawImGui()
     };
 
     ImGui::Text("Enabled Effects");
-    for (int index = 1; index < IM_ARRAYSIZE(items); ++index) {
+    for (std::int32_t index = 1; index < IM_ARRAYSIZE(items); ++index) {
         bool enabled = enabledPostEffects_[index];
         if (ImGui::Checkbox(items[index], &enabled)) {
             enabledPostEffects_[index] = enabled; // チェックしたポストエフェクトを同時に適用する
         }
     }
 
-    const bool isDissolveSelected = IsPostEffectEnabled(PostEffectType::Dissolve) || postEffectType_ == PostEffectType::Dissolve;
-    const bool isRandomNoiseSelected = IsPostEffectEnabled(PostEffectType::RandomNoise) || postEffectType_ == PostEffectType::RandomNoise;
-    const bool isShockwaveSelected = IsPostEffectEnabled(PostEffectType::Shockwave) || postEffectType_ == PostEffectType::Shockwave;
+    const bool isDissolveSelected = IsPostEffectEnabled(PostEffectType::kDissolve) || postEffectType_ == PostEffectType::kDissolve;
+    const bool isRandomNoiseSelected = IsPostEffectEnabled(PostEffectType::kRandomNoise) || postEffectType_ == PostEffectType::kRandomNoise;
+    const bool isShockwaveSelected = IsPostEffectEnabled(PostEffectType::kShockwave) || postEffectType_ == PostEffectType::kShockwave;
 
-    if (IsPostEffectEnabled(PostEffectType::Bloom) || postEffectType_ == PostEffectType::Bloom) {
+    if (IsPostEffectEnabled(PostEffectType::kBloom) || postEffectType_ == PostEffectType::kBloom) {
         // 弾の光り方を実画面で調整できるよう、抽出・強さ・広がりを編集する。
         // 内部データではなくコピーを編集し、専用関数から反映する。
         auto parameters = bloom_->GetSettings();
@@ -990,8 +967,7 @@ void OffscreenRenderer::DrawImGui()
     ImGui::End();
 #endif
 }
-void OffscreenRenderer::DrawDebugGameViewImGui()
-{
+void OffscreenRenderer::DrawDebugGameViewImGui() {
 #ifdef USE_IMGUI
     if (!processedRenderTexture_) {
         return;
@@ -1080,28 +1056,28 @@ void OffscreenRenderer::InitializePostEffects() {
         bool requiresDepth;
     };
     const Registration registrations[] = {
-        {PostEffectType::Copy,copyPipelineState_.Get(),radialBlurResource_.Get(),false},
-        {PostEffectType::Grayscale,grayscalePipelineState_.Get(),radialBlurResource_.Get(),false},
-        {PostEffectType::Sepia,sepiaPipelineState_.Get(),radialBlurResource_.Get(),false},
-        {PostEffectType::Vignette,vignettePipelineState_.Get(),radialBlurResource_.Get(),false},
-        {PostEffectType::BoxFilter,boxFilterPipelineState_.Get(),radialBlurResource_.Get(),false},
-        {PostEffectType::GaussianFilter,gaussianFilterPipelineState_.Get(),radialBlurResource_.Get(),false},
-        {PostEffectType::RadialBlur,radialBlurPipelineState_.Get(),radialBlurResource_.Get(),false},
-        {PostEffectType::Dissolve,dissolvePipelineState_.Get(),radialBlurResource_.Get(),false},
-        {PostEffectType::RandomNoise,randomNoisePipelineState_.Get(),radialBlurResource_.Get(),false},
-        {PostEffectType::Shockwave,shockwavePipelineState_.Get(),radialBlurResource_.Get(),false},
-        {PostEffectType::DepthOutline,depthOutlinePipelineState_.Get(),radialBlurResource_.Get(),true},
-        {PostEffectType::DeathBlur,deathBlurPipelineState_.Get(),deathBlurResource_.Get(),false},
+        {PostEffectType::kCopy,copyPipelineState_.Get(),radialBlurResource_.Get(),false},
+        {PostEffectType::kGrayscale,grayscalePipelineState_.Get(),radialBlurResource_.Get(),false},
+        {PostEffectType::kSepia,sepiaPipelineState_.Get(),radialBlurResource_.Get(),false},
+        {PostEffectType::kVignette,vignettePipelineState_.Get(),radialBlurResource_.Get(),false},
+        {PostEffectType::kBoxFilter,boxFilterPipelineState_.Get(),radialBlurResource_.Get(),false},
+        {PostEffectType::kGaussianFilter,gaussianFilterPipelineState_.Get(),radialBlurResource_.Get(),false},
+        {PostEffectType::kRadialBlur,radialBlurPipelineState_.Get(),radialBlurResource_.Get(),false},
+        {PostEffectType::kDissolve,dissolvePipelineState_.Get(),radialBlurResource_.Get(),false},
+        {PostEffectType::kRandomNoise,randomNoisePipelineState_.Get(),radialBlurResource_.Get(),false},
+        {PostEffectType::kShockwave,shockwavePipelineState_.Get(),radialBlurResource_.Get(),false},
+        {PostEffectType::kDepthOutline,depthOutlinePipelineState_.Get(),radialBlurResource_.Get(),true},
+        {PostEffectType::kDeathBlur,deathBlurPipelineState_.Get(),deathBlurResource_.Get(),false},
     };
     for (const auto& registration : registrations) {
-        const std::array<D3D12_GPU_VIRTUAL_ADDRESS, PostEffectBinding::kConstantBufferCount> constants{
+        const std::array<D3D12_GPU_VIRTUAL_ADDRESS, postEffectBinding::kConstantBufferCount> constants{
             registration.blur->GetGPUVirtualAddress(),dissolveResource_->GetGPUVirtualAddress(),
             randomNoiseResource_->GetGPUVirtualAddress(),shockwaveResource_->GetGPUVirtualAddress(),
             vignetteResource_->GetGPUVirtualAddress()};
         postEffects_[static_cast<size_t>(registration.type)] = std::make_unique<SinglePassPostEffect>(
             rootSignature_.Get(),registration.pipeline,constants,registration.requiresDepth);
     }
-    postEffects_[static_cast<size_t>(PostEffectType::Bloom)] = std::make_unique<BloomPostEffect>(*bloom_);
+    postEffects_[static_cast<size_t>(PostEffectType::kBloom)] = std::make_unique<BloomPostEffect>(*bloom_);
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

@@ -52,7 +52,7 @@ JSON出力後はゲーム側でも同じモデルを表示し、ドアのBOXを�
 プレイヤーの視認・追跡と銃声への警戒は発電機への移動より優先します。
 レベル再読み込みで稼働音・敵の移動状態・ドアの開閉状態も初期化します。
 
-起動時間は `project/game/generator/GeneratorActivation.h` の `kActivationSeconds`、
+起動時間は `project/Game/Generator/GeneratorActivation.h` の `kActivationSeconds`、
 操作距離は `GamePlayScene.cpp` の `kGeneratorInteractionRange` で変更できます。
 日本語UI画像は `tools/build_generator_ui.ps1` で再生成できます。
 

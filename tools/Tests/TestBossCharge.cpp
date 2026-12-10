@@ -1,15 +1,15 @@
-#include "../../project/game/boss/BossCharge.h"
+#include <cstdint>
+#include "../../project/Game/Boss/BossCharge.h"
 #include <cassert>
 #include <iostream>
 
 // 予告時間・回避・壁・終点の命中を、ゲームと同じ突進処理で確認する。
-int main()
-{
+int main() {
     BossCharge charge;
     assert(charge.Begin({ 0, 3, 0 }, { 0, 1, 20 }, 3.3f, nullptr));
-    const CG2Engine::Vector3 end = charge.GetEnd();
+    const cg2Engine::Vector3 end = charge.GetEnd();
     assert(std::abs(end.z - 22.0f) < 0.001f);
-    for (int frame = 0; frame < 60; ++frame) {
+    for (std::int32_t frame = 0; frame < 60; ++frame) {
         assert(charge.IsWindingUp());
         assert(!charge.TryHit({ { 0, 1, 0 }, 1 }));
         charge.Update();
@@ -32,18 +32,18 @@ int main()
     const std::vector<LevelColliderData> walls{ { "BOX", { 0, 1, 10 }, { 20, 2, 0.2f }, true } };
     assert(charge.Begin({ 0, 3, 0 }, { 0, 1, 20 }, 3.3f, &walls));
     assert(charge.GetEnd().z < 6.6f && charge.GetEnd().z > 6.4f);
-    for (int frame = 0; frame < 60; ++frame) { charge.Update(); }
+    for (std::int32_t frame = 0; frame < 60; ++frame) { charge.Update(); }
     while (!charge.IsFinished()) { charge.Update(); }
     assert(charge.GetPosition().z < 6.6f);
 
     // 狭い当たり判定でも、1フレームの途中で通過した相手を拾う。
     assert(charge.Begin({ 0, 0, 0 }, { 0, 0, 3 }, 0.05f, nullptr));
-    for (int frame = 0; frame < 60; ++frame) { charge.Update(); }
+    for (std::int32_t frame = 0; frame < 60; ++frame) { charge.Update(); }
     charge.Update();
     assert(charge.TryHit({ { 0, 0, 0.3f }, 0.05f }));
     // 最後の移動フレームは命中し、次の硬直フレームには持ち越さない。
     assert(charge.Begin({ 0, 0, 0 }, { 0, 0, 3 }, 0.05f, nullptr));
-    for (int frame = 0; frame < 60; ++frame) { charge.Update(); }
+    for (std::int32_t frame = 0; frame < 60; ++frame) { charge.Update(); }
     while (!charge.IsFinished()) { charge.Update(); }
     assert(charge.TryHit({ charge.GetEnd(), 0.05f }));
     charge.BeginFrame();

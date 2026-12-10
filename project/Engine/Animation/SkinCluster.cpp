@@ -1,23 +1,23 @@
+#include <cstdint>
 #include "SkinCluster.h"
 
 #include <algorithm>
 #include <cassert>
 #include <cstring>
 
-#include "../base/directX/DirectXCommon.h"
-#include "../base/srv/SrvManager.h"
+#include "../Base/DirectX/DirectXCommon.h"
+#include "../Base/Srv/SrvManager.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 namespace {
 
     // Matrix4x4 の転置行列を作る
-    Matrix4x4 TransposeMatrix(const Matrix4x4& matrix)
-    {
+    Matrix4x4 TransposeMatrix(const Matrix4x4& matrix) {
         Matrix4x4 result{};
 
-        for (int row = 0; row < 4; ++row) {
-            for (int column = 0; column < 4; ++column) {
+        for (std::int32_t row = 0; row < 4; ++row) {
+            for (std::int32_t column = 0; column < 4; ++column) {
                 result.m[row][column] = matrix.m[column][row];
             }
         }
@@ -27,8 +27,7 @@ namespace {
 
 }
 
-uint32_t GetSkinClusterVertexCount(const ModelData& modelData)
-{
+uint32_t GetSkinClusterVertexCount(const ModelData& modelData) {
     uint32_t vertexCount = 0;
 
     // すべての mesh の頂点数を合計する
@@ -43,8 +42,7 @@ SkinCluster CreateSkinCluster(
     DirectXCommon* dxCommon,
     SrvManager* srvManager,
     const Skeleton& skeleton,
-    const ModelData& modelData)
-{
+    const ModelData& modelData) {
     assert(dxCommon);
     assert(srvManager);
     assert(!skeleton.joints.empty());
@@ -209,8 +207,7 @@ SkinCluster CreateSkinCluster(
     return skinCluster;
 }
 
-void UpdateSkinCluster(SkinCluster& skinCluster, const Skeleton& skeleton)
-{
+void UpdateSkinCluster(SkinCluster& skinCluster, const Skeleton& skeleton) {
     assert(skeleton.joints.size() <= skinCluster.inverseBindPoseMatrices.size());
     assert(skeleton.joints.size() <= skinCluster.mappedPalette.size());
 
@@ -230,4 +227,4 @@ void UpdateSkinCluster(SkinCluster& skinCluster, const Skeleton& skeleton)
     }
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

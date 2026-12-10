@@ -1,9 +1,8 @@
 #include "ParticleCommon.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void ParticleCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
-{
+void ParticleCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
     dxCommon_ = dxCommon;
     srvManager_ = srvManager;
 
@@ -18,14 +17,13 @@ void ParticleCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
 
 }
 
-void ParticleCommon::CommonDrawSetting(ParticleBlendMode blendMode)
-{
+void ParticleCommon::CommonDrawSetting(ParticleBlendMode blendMode) {
     auto* commandList = dxCommon_->GetCommandList();
 
     commandList->SetGraphicsRootSignature(rootSignature_.Get());
 
     // エフェクトの用途に応じて加算合成と通常アルファ合成を切り替える
-    if (blendMode == ParticleBlendMode::Alpha) {
+    if (blendMode == ParticleBlendMode::kAlpha) {
         commandList->SetPipelineState(alphaPipelineState_.Get());
     } else {
         commandList->SetPipelineState(pipelineState_.Get());
@@ -39,14 +37,12 @@ void ParticleCommon::CommonDrawSetting(ParticleBlendMode blendMode)
 
 
 
-void ParticleCommon::CommonBloomDrawSetting()
-{
-    CommonDrawSetting(ParticleBlendMode::Additive);
+void ParticleCommon::CommonBloomDrawSetting() {
+    CommonDrawSetting(ParticleBlendMode::kAdditive);
     dxCommon_->GetCommandList()->SetPipelineState(bloomPipelineState_.Get());
 }
 
-void ParticleCommon::CreateRootSignature()
-{
+void ParticleCommon::CreateRootSignature() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     D3D12_DESCRIPTOR_RANGE ranges[2]{};
@@ -116,8 +112,7 @@ void ParticleCommon::CreateRootSignature()
 
 
 
-void ParticleCommon::CreateGraphicsPipelineState()
-{
+void ParticleCommon::CreateGraphicsPipelineState() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     // --- インプットレイアウト（3Dモデル用） ---
@@ -207,8 +202,7 @@ void ParticleCommon::CreateGraphicsPipelineState()
 }
 
 // Particle 初期化用 ComputeShader の設定を commandList に入れる
-void ParticleCommon::InitializeParticleComputeSetting()
-{
+void ParticleCommon::InitializeParticleComputeSetting() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     commandList->SetComputeRootSignature(initializeParticleComputeRootSignature_.Get());
@@ -219,8 +213,7 @@ void ParticleCommon::InitializeParticleComputeSetting()
     commandList->SetDescriptorHeaps(1, heaps);
 }
 
-void ParticleCommon::CreateInitializeParticleComputeRootSignature()
-{
+void ParticleCommon::CreateInitializeParticleComputeRootSignature() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     D3D12_DESCRIPTOR_RANGE particleRange{};
@@ -241,25 +234,25 @@ void ParticleCommon::CreateInitializeParticleComputeRootSignature()
     freeListRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
     freeListRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    D3D12_ROOT_PARAMETER rootParameters[ParticleInitializeBinding::kSlotCount]{};
+    D3D12_ROOT_PARAMETER rootParameters[particleInitializeBinding::kSlotCount]{};
 
     // u0 : Particle
-    rootParameters[ParticleInitializeBinding::kParticles].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[ParticleInitializeBinding::kParticles].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleInitializeBinding::kParticles].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[ParticleInitializeBinding::kParticles].DescriptorTable.pDescriptorRanges = &particleRange;
+    rootParameters[particleInitializeBinding::kParticles].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[particleInitializeBinding::kParticles].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleInitializeBinding::kParticles].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[particleInitializeBinding::kParticles].DescriptorTable.pDescriptorRanges = &particleRange;
 
     // u1 : FreeListIndex
-    rootParameters[ParticleInitializeBinding::kFreeListIndex].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[ParticleInitializeBinding::kFreeListIndex].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleInitializeBinding::kFreeListIndex].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[ParticleInitializeBinding::kFreeListIndex].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
+    rootParameters[particleInitializeBinding::kFreeListIndex].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[particleInitializeBinding::kFreeListIndex].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleInitializeBinding::kFreeListIndex].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[particleInitializeBinding::kFreeListIndex].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
 
     // u2 : FreeList
-    rootParameters[ParticleInitializeBinding::kFreeList].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[ParticleInitializeBinding::kFreeList].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleInitializeBinding::kFreeList].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[ParticleInitializeBinding::kFreeList].DescriptorTable.pDescriptorRanges = &freeListRange;
+    rootParameters[particleInitializeBinding::kFreeList].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[particleInitializeBinding::kFreeList].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleInitializeBinding::kFreeList].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[particleInitializeBinding::kFreeList].DescriptorTable.pDescriptorRanges = &freeListRange;
 
     D3D12_ROOT_SIGNATURE_DESC desc{};
     desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
@@ -292,8 +285,7 @@ void ParticleCommon::CreateInitializeParticleComputeRootSignature()
 
 
 // Particle 初期化用 ComputeShader の PipelineState を作る
-void ParticleCommon::CreateInitializeParticleComputePipelineState()
-{
+void ParticleCommon::CreateInitializeParticleComputePipelineState() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     auto cs = dxCommon_->CompileShader(
@@ -311,8 +303,7 @@ void ParticleCommon::CreateInitializeParticleComputePipelineState()
 }
 
 // 毎フレームのParticle発生用ComputeShaderを設定する
-void ParticleCommon::InitializeEmitParticleComputeSetting()
-{
+void ParticleCommon::InitializeEmitParticleComputeSetting() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     commandList->SetComputeRootSignature(emitParticleComputeRootSignature_.Get());
@@ -324,8 +315,7 @@ void ParticleCommon::InitializeEmitParticleComputeSetting()
 }
 
 // Particle発生用ComputeShaderのRootSignatureを作る
-void ParticleCommon::CreateEmitParticleComputeRootSignature()
-{
+void ParticleCommon::CreateEmitParticleComputeRootSignature() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     D3D12_DESCRIPTOR_RANGE particleRange{};
@@ -346,35 +336,35 @@ void ParticleCommon::CreateEmitParticleComputeRootSignature()
     freeListRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
     freeListRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    D3D12_ROOT_PARAMETER rootParameters[ParticleEmitBinding::kSlotCount]{};
+    D3D12_ROOT_PARAMETER rootParameters[particleEmitBinding::kSlotCount]{};
 
     // b0 : Emitter
-    rootParameters[ParticleEmitBinding::kEmitter].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[ParticleEmitBinding::kEmitter].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleEmitBinding::kEmitter].Descriptor.ShaderRegister = 0;
+    rootParameters[particleEmitBinding::kEmitter].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[particleEmitBinding::kEmitter].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleEmitBinding::kEmitter].Descriptor.ShaderRegister = 0;
 
     // b1 : PerFrame
-    rootParameters[ParticleEmitBinding::kFrame].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[ParticleEmitBinding::kFrame].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleEmitBinding::kFrame].Descriptor.ShaderRegister = 1;
+    rootParameters[particleEmitBinding::kFrame].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[particleEmitBinding::kFrame].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleEmitBinding::kFrame].Descriptor.ShaderRegister = 1;
 
     // u0 : Particle
-    rootParameters[ParticleEmitBinding::kParticles].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[ParticleEmitBinding::kParticles].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleEmitBinding::kParticles].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[ParticleEmitBinding::kParticles].DescriptorTable.pDescriptorRanges = &particleRange;
+    rootParameters[particleEmitBinding::kParticles].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[particleEmitBinding::kParticles].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleEmitBinding::kParticles].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[particleEmitBinding::kParticles].DescriptorTable.pDescriptorRanges = &particleRange;
 
     // u1 : FreeListIndex
-    rootParameters[ParticleEmitBinding::kFreeListIndex].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[ParticleEmitBinding::kFreeListIndex].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleEmitBinding::kFreeListIndex].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[ParticleEmitBinding::kFreeListIndex].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
+    rootParameters[particleEmitBinding::kFreeListIndex].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[particleEmitBinding::kFreeListIndex].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleEmitBinding::kFreeListIndex].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[particleEmitBinding::kFreeListIndex].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
 
     // u2 : FreeList
-    rootParameters[ParticleEmitBinding::kFreeList].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[ParticleEmitBinding::kFreeList].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleEmitBinding::kFreeList].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[ParticleEmitBinding::kFreeList].DescriptorTable.pDescriptorRanges = &freeListRange;
+    rootParameters[particleEmitBinding::kFreeList].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[particleEmitBinding::kFreeList].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleEmitBinding::kFreeList].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[particleEmitBinding::kFreeList].DescriptorTable.pDescriptorRanges = &freeListRange;
 
 
     D3D12_ROOT_SIGNATURE_DESC desc{};
@@ -407,8 +397,7 @@ void ParticleCommon::CreateEmitParticleComputeRootSignature()
 }
 
 // Particle発生用ComputeShaderのPipelineStateを作る
-void ParticleCommon::CreateEmitParticleComputePipelineState()
-{
+void ParticleCommon::CreateEmitParticleComputePipelineState() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     auto cs = dxCommon_->CompileShader(
@@ -426,8 +415,7 @@ void ParticleCommon::CreateEmitParticleComputePipelineState()
 }
 
 // 毎フレームのParticle更新用ComputeShaderを設定する
-void ParticleCommon::InitializeUpdateParticleComputeSetting()
-{
+void ParticleCommon::InitializeUpdateParticleComputeSetting() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     commandList->SetComputeRootSignature(updateParticleComputeRootSignature_.Get());
@@ -438,8 +426,7 @@ void ParticleCommon::InitializeUpdateParticleComputeSetting()
     commandList->SetDescriptorHeaps(1, heaps);
 }
 
-void ParticleCommon::CreateUpdateParticleComputeRootSignature()
-{
+void ParticleCommon::CreateUpdateParticleComputeRootSignature() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     D3D12_DESCRIPTOR_RANGE particleRange{};
@@ -460,30 +447,30 @@ void ParticleCommon::CreateUpdateParticleComputeRootSignature()
     freeListRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
     freeListRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    D3D12_ROOT_PARAMETER rootParameters[ParticleUpdateBinding::kSlotCount]{};
+    D3D12_ROOT_PARAMETER rootParameters[particleUpdateBinding::kSlotCount]{};
 
     // b0 : PerFrame
-    rootParameters[ParticleUpdateBinding::kFrame].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[ParticleUpdateBinding::kFrame].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleUpdateBinding::kFrame].Descriptor.ShaderRegister = 0;
+    rootParameters[particleUpdateBinding::kFrame].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[particleUpdateBinding::kFrame].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleUpdateBinding::kFrame].Descriptor.ShaderRegister = 0;
 
     // u0 : Particle
-    rootParameters[ParticleUpdateBinding::kParticles].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[ParticleUpdateBinding::kParticles].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleUpdateBinding::kParticles].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[ParticleUpdateBinding::kParticles].DescriptorTable.pDescriptorRanges = &particleRange;
+    rootParameters[particleUpdateBinding::kParticles].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[particleUpdateBinding::kParticles].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleUpdateBinding::kParticles].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[particleUpdateBinding::kParticles].DescriptorTable.pDescriptorRanges = &particleRange;
 
     // u1 : FreeListIndex
-    rootParameters[ParticleUpdateBinding::kFreeListIndex].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[ParticleUpdateBinding::kFreeListIndex].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleUpdateBinding::kFreeListIndex].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[ParticleUpdateBinding::kFreeListIndex].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
+    rootParameters[particleUpdateBinding::kFreeListIndex].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[particleUpdateBinding::kFreeListIndex].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleUpdateBinding::kFreeListIndex].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[particleUpdateBinding::kFreeListIndex].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
 
     // u2 : FreeList
-    rootParameters[ParticleUpdateBinding::kFreeList].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[ParticleUpdateBinding::kFreeList].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[ParticleUpdateBinding::kFreeList].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[ParticleUpdateBinding::kFreeList].DescriptorTable.pDescriptorRanges = &freeListRange;
+    rootParameters[particleUpdateBinding::kFreeList].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[particleUpdateBinding::kFreeList].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[particleUpdateBinding::kFreeList].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[particleUpdateBinding::kFreeList].DescriptorTable.pDescriptorRanges = &freeListRange;
 
     D3D12_ROOT_SIGNATURE_DESC desc{};
     desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
@@ -515,8 +502,7 @@ void ParticleCommon::CreateUpdateParticleComputeRootSignature()
 }
 
 // Particle更新用ComputeShaderのPipelineStateを作る
-void ParticleCommon::CreateUpdateParticleComputePipelineState()
-{
+void ParticleCommon::CreateUpdateParticleComputePipelineState() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     auto cs = dxCommon_->CompileShader(
@@ -533,4 +519,4 @@ void ParticleCommon::CreateUpdateParticleComputePipelineState()
     assert(SUCCEEDED(hr));
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

@@ -5,10 +5,9 @@
 #include <cmath>
 #include <numbers>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void Cylinder::Initialize(DirectXCommon* dxCommon)
-{
+void Cylinder::Initialize(DirectXCommon* dxCommon) {
     // // 引数でもらった DirectXCommon を保存する
     dxCommon_ = dxCommon;
     assert(dxCommon_);
@@ -20,8 +19,7 @@ void Cylinder::Initialize(DirectXCommon* dxCommon)
     CreateVertexBuffer();
 }
 
-void Cylinder::CreateVertexData()
-{
+void Cylinder::CreateVertexData() {
     // // 以前の頂点データを消して作り直す
     vertices_.clear();
 
@@ -93,8 +91,7 @@ void Cylinder::CreateVertexData()
     }
 }
 
-void Cylinder::CreateVertexBuffer()
-{
+void Cylinder::CreateVertexBuffer() {
     assert(dxCommon_);
     assert(!vertices_.empty());
 
@@ -115,8 +112,7 @@ void Cylinder::CreateVertexBuffer()
     vertexBufferView_.StrideInBytes = sizeof(VertexData);
 }
 
-void Cylinder::DrawInstanced(uint32_t instanceCount)
-{
+void Cylinder::DrawInstanced(uint32_t instanceCount) {
     assert(dxCommon_);
 
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
@@ -136,4 +132,4 @@ void Cylinder::DrawInstanced(uint32_t instanceCount)
         0);
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

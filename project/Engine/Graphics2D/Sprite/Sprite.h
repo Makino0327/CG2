@@ -2,11 +2,11 @@
 #include <d3d12.h>
 #include <wrl.h>
 #include <cstdint>
-#include "../engine/math/Math.h"
+#include "../../Math/Math.h"
 
-#include "../texture/TextureManager.h"
+#include "../Texture/TextureManager.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 class SpriteCommon;
 
@@ -30,12 +30,11 @@ struct Material {
 
 // 変換行列構造体
 struct TransformationMatrix {
-	Matrix4x4 WVP;
-	Matrix4x4 World;
+	Matrix4x4 wvp;
+	Matrix4x4 world;
 };
 
-class Sprite
-{
+class Sprite {
 public:
 	// テクスチャのパスを参照で受け取り、スプライトを初期化する。
 	void Initialize(SpriteCommon* spriteCommon, ID3D12Resource* directionalLightResource, const std::string& textureFilePath);
@@ -47,7 +46,7 @@ public:
 	// getter
 	const Vector2& GetPosition() const { return position_; }
 	float GetRotation() const { return rotation_; }
-	const Vector4& GetColor() const { return materialData->color; }
+	const Vector4& GetColor() const { return materialData_->color; }
 	const Vector2& GetSize() const { return size_; }
 	const Vector2& GetAnchorPoint() const { return anchorPoint_; }
 	bool GetFlipX() const { return isFlipX_; }
@@ -60,7 +59,7 @@ public:
 	// setter
 	void SetPosition(const Vector2& position) { position_ = position; }
 	void SetRotation(float rotation) { rotation_ = rotation; }
-	void SetColor(const Vector4& color) { materialData->color = color; }
+	void SetColor(const Vector4& color) { materialData_->color = color; }
 	void SetSize(const Vector2& size) { size_ = size; }
 	void SetAnchorPoint(const Vector2& anchorPoint) { anchorPoint_ = anchorPoint; }
 	void SetFlipX(bool isFlipX) { isFlipX_ = isFlipX; }
@@ -82,27 +81,27 @@ private:
 	ID3D12Resource* directionalLightResource_ = nullptr;
 
 	// バッファリソース（VertexBuffer / IndexBuffer）
-	Microsoft::WRL::ComPtr<ID3D12Resource> vertexResource;
-	Microsoft::WRL::ComPtr<ID3D12Resource> indexResource;
+	Microsoft::WRL::ComPtr<ID3D12Resource> vertexResource_;
+	Microsoft::WRL::ComPtr<ID3D12Resource> indexResource_;
 
 	// バッファリソース内のデータを指すポインタ
-	VertexData* vertexData = nullptr;
-	uint32_t* indexData = nullptr;
+	VertexData* vertexData_ = nullptr;
+	uint32_t* indexData_ = nullptr;
 
 	// バッファリソースの使い道を補足するバッファビュー
-	D3D12_VERTEX_BUFFER_VIEW vertexBufferView{};
-	D3D12_INDEX_BUFFER_VIEW  indexBufferView{};
+	D3D12_VERTEX_BUFFER_VIEW vertexBufferView_{};
+	D3D12_INDEX_BUFFER_VIEW  indexBufferView_{};
 
 	// バッファリソース（ConstantBuffer）
-	Microsoft::WRL::ComPtr<ID3D12Resource> materialResource;
+	Microsoft::WRL::ComPtr<ID3D12Resource> materialResource_;
 
 	// バッファリソース内のデータを指すポインタ
-	Material* materialData = nullptr;
+	Material* materialData_ = nullptr;
 
 	// バッファリソース（ConstantBuffer）
-	Microsoft::WRL::ComPtr<ID3D12Resource> transformationMatrixResource;
+	Microsoft::WRL::ComPtr<ID3D12Resource> transformationMatrixResource_;
 	// バッファリソース内のデータを指すポインタ
-	TransformationMatrix* transformationMatrixData = nullptr;
+	TransformationMatrix* transformationMatrixData_ = nullptr;
 
 	// テクスチャ番号
 	uint32_t textureIndex_ = 0;
@@ -135,4 +134,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

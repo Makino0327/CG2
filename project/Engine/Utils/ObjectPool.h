@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 // 必要な個数まで生成し、使用を終えたオブジェクトを破棄せず再利用する。
 // 同じスレッドで使うプール。描画などの初期化は生成時の関数へ任せる。
@@ -98,4 +98,4 @@ private:
     std::shared_ptr<Storage> storage_;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

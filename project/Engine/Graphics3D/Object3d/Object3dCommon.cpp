@@ -1,16 +1,15 @@
+#include <cstdint>
 #include "Object3dCommon.h"
 #include "Object3dBindings.h"
-#include "../../2d/texture/TextureManager.h"
+#include "../../Graphics2D/Texture/TextureManager.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void Object3dCommon::RetireSkinCluster(SkinCluster&& skinCluster)
-{
+void Object3dCommon::RetireSkinCluster(SkinCluster&& skinCluster) {
     retiredSkinClusters_.push_back(std::move(skinCluster));
 }
 
-void Object3dCommon::ReleaseRetiredSkinClusters()
-{
+void Object3dCommon::ReleaseRetiredSkinClusters() {
     // 前のフレームはPostDrawでGPUの完了を待っているため、ここで解放しても参照は残らない。
     for (const SkinCluster& skinCluster : retiredSkinClusters_) {
         if (!srvManager_) { break; }
@@ -22,13 +21,11 @@ void Object3dCommon::ReleaseRetiredSkinClusters()
     retiredResources_.clear();
 }
 
-void Object3dCommon::RetireResource(Microsoft::WRL::ComPtr<ID3D12Resource> resource)
-{
+void Object3dCommon::RetireResource(Microsoft::WRL::ComPtr<ID3D12Resource> resource) {
     if (resource) { retiredResources_.push_back(std::move(resource)); }
 }
 
-void Object3dCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
-{
+void Object3dCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
     // DirectXCommon を保存する
     dxCommon_ = dxCommon;
 
@@ -54,8 +51,7 @@ void Object3dCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
 }
 
 
-void Object3dCommon::CommonDrawSetting()
-{
+void Object3dCommon::CommonDrawSetting() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     commandList->SetGraphicsRootSignature(rootSignature_.Get());
@@ -72,12 +68,11 @@ void Object3dCommon::CommonDrawSetting()
 
     // 床、壁、キャラクター、薬莢へ同じ銃口の点光源を渡す。
     commandList->SetGraphicsRootConstantBufferView(
-        Object3dBinding::kMuzzleLight, muzzleLightResource_->GetGPUVirtualAddress());
+        object3dBinding::kMuzzleLight, muzzleLightResource_->GetGPUVirtualAddress());
 }
 
 void Object3dCommon::SetMuzzleLight(
-    const Vector3& position, const Vector3& color, float radius, float intensity)
-{
+    const Vector3& position, const Vector3& color, float radius, float intensity) {
     assert(muzzleLightData_);
     muzzleLightData_->position = position;
     muzzleLightData_->color = color;
@@ -85,30 +80,26 @@ void Object3dCommon::SetMuzzleLight(
     muzzleLightData_->intensity = intensity;
 }
 
-void Object3dCommon::ClearMuzzleLight()
-{
+void Object3dCommon::ClearMuzzleLight() {
     // 共通描画の設定が別のシーンへ持ち越されないよう、強度だけゼロに戻す。
     assert(muzzleLightData_);
     muzzleLightData_->intensity = 0.0f;
 }
 
-void Object3dCommon::BeginShadowPass(const Vector3& focus)
-{
+void Object3dCommon::BeginShadowPass(const Vector3& focus) {
     // カメラの周辺を毎フレーム更新し、動くモデルの形に影を合わせる。
     isShadowPass_ = true;
     shadowMap_.Begin(focus);
 }
 
-void Object3dCommon::EndShadowPass()
-{
+void Object3dCommon::EndShadowPass() {
     // 次の通常描画では、完成した深度画像を読み取る。
     shadowMap_.End();
     isShadowPass_ = false;
 }
 
 
-void Object3dCommon::CreateRootSignature()
-{
+void Object3dCommon::CreateRootSignature() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     // --- SRVテーブル（t0） ---
@@ -142,66 +133,66 @@ void Object3dCommon::CreateRootSignature()
 
 
     // --- RootParameter ---
-    D3D12_ROOT_PARAMETER rootParameters[Object3dBinding::kSlotCount]{};
+    D3D12_ROOT_PARAMETER rootParameters[object3dBinding::kSlotCount]{};
 
 
     // b0 : Material
-    rootParameters[Object3dBinding::kMaterial].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[Object3dBinding::kMaterial].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[Object3dBinding::kMaterial].Descriptor.ShaderRegister = 0;
+    rootParameters[object3dBinding::kMaterial].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[object3dBinding::kMaterial].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[object3dBinding::kMaterial].Descriptor.ShaderRegister = 0;
 
     // b1 : Light
-    rootParameters[Object3dBinding::kDirectionalLight].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[Object3dBinding::kDirectionalLight].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[Object3dBinding::kDirectionalLight].Descriptor.ShaderRegister = 1;
+    rootParameters[object3dBinding::kDirectionalLight].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[object3dBinding::kDirectionalLight].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[object3dBinding::kDirectionalLight].Descriptor.ShaderRegister = 1;
 
     // b2 : Transform (VS)
-    rootParameters[Object3dBinding::kTransform].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[Object3dBinding::kTransform].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
-    rootParameters[Object3dBinding::kTransform].Descriptor.ShaderRegister = 2;
+    rootParameters[object3dBinding::kTransform].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[object3dBinding::kTransform].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+    rootParameters[object3dBinding::kTransform].Descriptor.ShaderRegister = 2;
 
     // b3 : Camera
-    rootParameters[Object3dBinding::kCamera].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[Object3dBinding::kCamera].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[Object3dBinding::kCamera].Descriptor.ShaderRegister = 3;
+    rootParameters[object3dBinding::kCamera].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[object3dBinding::kCamera].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[object3dBinding::kCamera].Descriptor.ShaderRegister = 3;
 
     // t0 : Texture
         // t0 : MatrixPalette (VS)
-    rootParameters[Object3dBinding::kVertexPalette].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[Object3dBinding::kVertexPalette].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
-    rootParameters[Object3dBinding::kVertexPalette].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[Object3dBinding::kVertexPalette].DescriptorTable.pDescriptorRanges = &paletteDescriptorRange;
+    rootParameters[object3dBinding::kVertexPalette].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[object3dBinding::kVertexPalette].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+    rootParameters[object3dBinding::kVertexPalette].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[object3dBinding::kVertexPalette].DescriptorTable.pDescriptorRanges = &paletteDescriptorRange;
 
     // t1 : Texture (PS)
-    rootParameters[Object3dBinding::kModelTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[Object3dBinding::kModelTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[Object3dBinding::kModelTexture].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[Object3dBinding::kModelTexture].DescriptorTable.pDescriptorRanges = &textureDescriptorRange;
+    rootParameters[object3dBinding::kModelTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[object3dBinding::kModelTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[object3dBinding::kModelTexture].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[object3dBinding::kModelTexture].DescriptorTable.pDescriptorRanges = &textureDescriptorRange;
 
     // t2 : EnvironmentTexture (PS)
-    rootParameters[Object3dBinding::kEnvironment].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[Object3dBinding::kEnvironment].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[Object3dBinding::kEnvironment].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[Object3dBinding::kEnvironment].DescriptorTable.pDescriptorRanges = &environmentDescriptorRange;
+    rootParameters[object3dBinding::kEnvironment].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[object3dBinding::kEnvironment].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[object3dBinding::kEnvironment].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[object3dBinding::kEnvironment].DescriptorTable.pDescriptorRanges = &environmentDescriptorRange;
 
     // b4 : オブジェクト単位のディゾルブ設定
-    rootParameters[Object3dBinding::kDissolve].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[Object3dBinding::kDissolve].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[Object3dBinding::kDissolve].Descriptor.ShaderRegister = 4;
+    rootParameters[object3dBinding::kDissolve].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[object3dBinding::kDissolve].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[object3dBinding::kDissolve].Descriptor.ShaderRegister = 4;
 
     // b5 : 影描画と通常描画で共有する光の行列・影の濃さ。
-    rootParameters[Object3dBinding::kShadowParameters].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[Object3dBinding::kShadowParameters].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[Object3dBinding::kShadowParameters].Descriptor.ShaderRegister = 5;
-    rootParameters[Object3dBinding::kShadowMap].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[Object3dBinding::kShadowMap].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[Object3dBinding::kShadowMap].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[Object3dBinding::kShadowMap].DescriptorTable.pDescriptorRanges = &shadowDescriptorRange;
+    rootParameters[object3dBinding::kShadowParameters].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[object3dBinding::kShadowParameters].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[object3dBinding::kShadowParameters].Descriptor.ShaderRegister = 5;
+    rootParameters[object3dBinding::kShadowMap].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[object3dBinding::kShadowMap].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[object3dBinding::kShadowMap].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[object3dBinding::kShadowMap].DescriptorTable.pDescriptorRanges = &shadowDescriptorRange;
 
     // b6 : 発射炎の位置、色、届く距離、明るさ。
-    rootParameters[Object3dBinding::kMuzzleLight].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[Object3dBinding::kMuzzleLight].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[Object3dBinding::kMuzzleLight].Descriptor.ShaderRegister = 6;
+    rootParameters[object3dBinding::kMuzzleLight].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[object3dBinding::kMuzzleLight].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[object3dBinding::kMuzzleLight].Descriptor.ShaderRegister = 6;
 
 
     // --- Sampler ---
@@ -255,8 +246,7 @@ void Object3dCommon::CreateRootSignature()
 }
 
 
-void Object3dCommon::CreateGraphicsPipelineState()
-{
+void Object3dCommon::CreateGraphicsPipelineState() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     // --- インプットレイアウト（3Dモデル用） ---
@@ -337,7 +327,7 @@ void Object3dCommon::CreateGraphicsPipelineState()
     desc.BlendState.RenderTarget[0].BlendEnable = FALSE;
     desc.RasterizerState.DepthClipEnable = TRUE;
     // 影を自身の面に描いてしまうのを防ぐために加える深度バイアス。
-    constexpr int kShadowDepthBias = 1000;
+    constexpr std::int32_t kShadowDepthBias = 1000;
     constexpr float kShadowSlopeDepthBias = 1.5f;
     desc.RasterizerState.DepthBias = kShadowDepthBias;
     desc.RasterizerState.SlopeScaledDepthBias = kShadowSlopeDepthBias;
@@ -347,8 +337,7 @@ void Object3dCommon::CreateGraphicsPipelineState()
 }
 
 // ComputeShader 用の設定を commandList に入れる
-void Object3dCommon::SkinningComputeSetting()
-{
+void Object3dCommon::SkinningComputeSetting() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     commandList->SetComputeRootSignature(skinningComputeRootSignature_.Get());
@@ -362,8 +351,7 @@ void Object3dCommon::SkinningComputeSetting()
 }
 
 // ComputeShader 用の RootSignature を作る
-void Object3dCommon::CreateSkinningComputeRootSignature()
-{
+void Object3dCommon::CreateSkinningComputeRootSignature() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     // t0 : MatrixPalette
@@ -394,36 +382,36 @@ void Object3dCommon::CreateSkinningComputeRootSignature()
     outputVertexRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
     outputVertexRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    D3D12_ROOT_PARAMETER rootParameters[SkinningBinding::kSlotCount]{};
+    D3D12_ROOT_PARAMETER rootParameters[skinningBinding::kSlotCount]{};
 
     // t0
-    rootParameters[SkinningBinding::kMatrixPalette].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[SkinningBinding::kMatrixPalette].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[SkinningBinding::kMatrixPalette].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[SkinningBinding::kMatrixPalette].DescriptorTable.pDescriptorRanges = &matrixPaletteRange;
+    rootParameters[skinningBinding::kMatrixPalette].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[skinningBinding::kMatrixPalette].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[skinningBinding::kMatrixPalette].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[skinningBinding::kMatrixPalette].DescriptorTable.pDescriptorRanges = &matrixPaletteRange;
 
     // t1
-    rootParameters[SkinningBinding::kInputVertices].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[SkinningBinding::kInputVertices].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[SkinningBinding::kInputVertices].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[SkinningBinding::kInputVertices].DescriptorTable.pDescriptorRanges = &inputVertexRange;
+    rootParameters[skinningBinding::kInputVertices].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[skinningBinding::kInputVertices].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[skinningBinding::kInputVertices].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[skinningBinding::kInputVertices].DescriptorTable.pDescriptorRanges = &inputVertexRange;
 
     // t2
-    rootParameters[SkinningBinding::kInfluences].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[SkinningBinding::kInfluences].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[SkinningBinding::kInfluences].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[SkinningBinding::kInfluences].DescriptorTable.pDescriptorRanges = &influenceRange;
+    rootParameters[skinningBinding::kInfluences].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[skinningBinding::kInfluences].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[skinningBinding::kInfluences].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[skinningBinding::kInfluences].DescriptorTable.pDescriptorRanges = &influenceRange;
 
     // u0
-    rootParameters[SkinningBinding::kOutputVertices].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[SkinningBinding::kOutputVertices].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[SkinningBinding::kOutputVertices].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[SkinningBinding::kOutputVertices].DescriptorTable.pDescriptorRanges = &outputVertexRange;
+    rootParameters[skinningBinding::kOutputVertices].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[skinningBinding::kOutputVertices].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[skinningBinding::kOutputVertices].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[skinningBinding::kOutputVertices].DescriptorTable.pDescriptorRanges = &outputVertexRange;
 
     // b0
-    rootParameters[SkinningBinding::kInformation].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[SkinningBinding::kInformation].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[SkinningBinding::kInformation].Descriptor.ShaderRegister = 0;
+    rootParameters[skinningBinding::kInformation].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[skinningBinding::kInformation].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[skinningBinding::kInformation].Descriptor.ShaderRegister = 0;
 
     D3D12_ROOT_SIGNATURE_DESC desc{};
     desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
@@ -457,8 +445,7 @@ void Object3dCommon::CreateSkinningComputeRootSignature()
 }
 
 // ComputeShader 用の PipelineState を作る
-void Object3dCommon::CreateSkinningComputePipelineState()
-{
+void Object3dCommon::CreateSkinningComputePipelineState() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     // ComputeShader をコンパイルする
@@ -476,4 +463,4 @@ void Object3dCommon::CreateSkinningComputePipelineState()
     assert(SUCCEEDED(hr));
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

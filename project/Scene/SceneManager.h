@@ -2,10 +2,9 @@
 #include "BaseScene.h"
 #include <memory>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class SceneManager
-{
+class SceneManager {
 public:
     // 現在のシーンのポーズ状態を、アプリ共通の更新処理へ伝える。
     bool IsPaused() const { return scene_ && scene_->IsPaused(); }
@@ -52,4 +51,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

@@ -1,3 +1,4 @@
+#include <cstdint>
 #include "DebugSkeletonRenderer.h"
 #include <numbers>
 
@@ -7,31 +8,27 @@
 #include "../../../externals/imgui/imgui.h"
 #endif
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 namespace {
 
-bool ContainsText(const std::string& text, const char* keyword)
-{
+bool ContainsText(const std::string& text, const char* keyword) {
     return text.find(keyword) != std::string::npos;
 }
 
 } // namespace
 
-void DebugSkeletonRenderer::Initialize(DirectXCommon* dxCommon, Line3DCommon* line3dCommon)
-{
+void DebugSkeletonRenderer::Initialize(DirectXCommon* dxCommon, Line3DCommon* line3dCommon) {
     // 線描画クラスを初期化する
     debugLine_.Initialize(dxCommon, line3dCommon);
 }
 
-void DebugSkeletonRenderer::Draw()
-{
+void DebugSkeletonRenderer::Draw() {
     // Buildで作った骨線と関節点を描画する
     debugLine_.Draw();
 }
 
-void DebugSkeletonRenderer::DrawJointLabels()
-{
+void DebugSkeletonRenderer::DrawJointLabels() {
 #ifdef USE_IMGUI
     ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImDrawList* drawList = ImGui::GetForegroundDrawList(viewport);
@@ -61,8 +58,7 @@ void DebugSkeletonRenderer::DrawJointLabels()
 #endif
 }
 
-Vector3 DebugSkeletonRenderer::ExtractTranslation(const Matrix4x4& matrix) const
-{
+Vector3 DebugSkeletonRenderer::ExtractTranslation(const Matrix4x4& matrix) const {
     Vector3 result;
 
     // 行列の平行移動成分を取り出す
@@ -73,15 +69,14 @@ Vector3 DebugSkeletonRenderer::ExtractTranslation(const Matrix4x4& matrix) const
     return result;
 }
 
-void DebugSkeletonRenderer::AddWireSphere(const Vector3& center, float radius, const Vector4& color)
-{
+void DebugSkeletonRenderer::AddWireSphere(const Vector3& center, float radius, const Vector4& color) {
     // 点として見せたいので分割数は少なめにする
-    const int kSubdivision = 8;
+    const std::int32_t kSubdivision = 8;
     const float kPi = std::numbers::pi_v<float>;
 
     // 3つの平面に小さい円を描いて関節点に見せる
-    for (int axis = 0; axis < 3; ++axis) {
-        for (int i = 0; i < kSubdivision; ++i) {
+    for (std::int32_t axis = 0; axis < 3; ++axis) {
+        for (std::int32_t i = 0; i < kSubdivision; ++i) {
             float theta0 = (2.0f * kPi * static_cast<float>(i)) / static_cast<float>(kSubdivision);
             float theta1 = (2.0f * kPi * static_cast<float>(i + 1)) / static_cast<float>(kSubdivision);
 
@@ -113,8 +108,7 @@ void DebugSkeletonRenderer::AddWireSphere(const Vector3& center, float radius, c
     }
 }
 
-bool DebugSkeletonRenderer::ShouldDrawJointLabel(const std::string& jointName) const
-{
+bool DebugSkeletonRenderer::ShouldDrawJointLabel(const std::string& jointName) const {
     // Endボーンや指は数が多く読みにくいので表示しない
     if (ContainsText(jointName, "_End") ||
         ContainsText(jointName, "Thumb") ||
@@ -139,8 +133,7 @@ bool DebugSkeletonRenderer::ShouldDrawJointLabel(const std::string& jointName) c
         ContainsText(jointName, "Foot");
 }
 
-std::string DebugSkeletonRenderer::MakeDisplayName(const std::string& jointName) const
-{
+std::string DebugSkeletonRenderer::MakeDisplayName(const std::string& jointName) const {
     // mixamorig: のような接頭辞を消して短く表示する
     const size_t colonPos = jointName.find(':');
     if (colonPos != std::string::npos && colonPos + 1 < jointName.size()) {
@@ -150,8 +143,7 @@ std::string DebugSkeletonRenderer::MakeDisplayName(const std::string& jointName)
     return jointName;
 }
 
-bool DebugSkeletonRenderer::ProjectToScreen(const Vector3& worldPosition, Vector2& screenPosition) const
-{
+bool DebugSkeletonRenderer::ProjectToScreen(const Vector3& worldPosition, Vector2& screenPosition) const {
 #ifdef USE_IMGUI
     float clipX =
         worldPosition.x * viewProjectionMatrix_.m[0][0] +
@@ -201,8 +193,7 @@ bool DebugSkeletonRenderer::ProjectToScreen(const Vector3& worldPosition, Vector
 void DebugSkeletonRenderer::Build(
     const Skeleton& skeleton,
     const Matrix4x4& worldMatrix,
-    const Matrix4x4& viewProjectionMatrix)
-{
+    const Matrix4x4& viewProjectionMatrix) {
     debugLine_.Reset();
     jointLabels_.clear();
     viewProjectionMatrix_ = viewProjectionMatrix;
@@ -236,18 +227,16 @@ void DebugSkeletonRenderer::Build(
     debugLine_.Upload();
 }
 
-void DebugSkeletonRenderer::SetJointRadius(float radius)
-{
+void DebugSkeletonRenderer::SetJointRadius(float radius) {
     // 0以下にならないようにする
     if (radius > 0.0f) {
         jointRadius_ = radius;
     }
 }
-void DebugSkeletonRenderer::SetScreenRect(const Vector2& topLeft, const Vector2& size)
-{
+void DebugSkeletonRenderer::SetScreenRect(const Vector2& topLeft, const Vector2& size) {
     // ImGuiのGame View画像がある範囲を保存する
     screenTopLeft_ = topLeft;
     screenSize_ = size;
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

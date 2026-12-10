@@ -2,10 +2,9 @@
 #include <cassert>
 #include <cstring>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void DebugLine3D::Initialize(DirectXCommon* dxCommon, Line3DCommon* line3dCommon)
-{
+void DebugLine3D::Initialize(DirectXCommon* dxCommon, Line3DCommon* line3dCommon) {
     assert(dxCommon);
     assert(line3dCommon);
 
@@ -25,19 +24,17 @@ void DebugLine3D::Initialize(DirectXCommon* dxCommon, Line3DCommon* line3dCommon
         reinterpret_cast<void**>(&transformationMatrixData_));
 
     // 初期値として単位行列を入れる
-    transformationMatrixData_->WVP = MakeIdentity4x4();
-    transformationMatrixData_->World = MakeIdentity4x4();
+    transformationMatrixData_->wvp = MakeIdentity4x4();
+    transformationMatrixData_->world = MakeIdentity4x4();
 }
 
 
-void DebugLine3D::Reset()
-{
+void DebugLine3D::Reset() {
     // 前フレームの線分を消す
     vertices_.clear();
 }
 
-void DebugLine3D::AddLine(const Vector3& start, const Vector3& end, const Vector4& color)
-{
+void DebugLine3D::AddLine(const Vector3& start, const Vector3& end, const Vector4& color) {
     DebugLineVertex v0;
     DebugLineVertex v1;
 
@@ -60,8 +57,7 @@ void DebugLine3D::AddLine(const Vector3& start, const Vector3& end, const Vector
     vertices_.push_back(v1);
 }
 
-void DebugLine3D::Upload()
-{
+void DebugLine3D::Upload() {
     if (vertices_.empty()) {
         // 描く線が無ければ何もしない
         return;
@@ -98,8 +94,7 @@ void DebugLine3D::Upload()
     vertexBufferView_.StrideInBytes = sizeof(DebugLineVertex);
 }
 
-void DebugLine3D::Draw(bool depthTest)
-{
+void DebugLine3D::Draw(bool depthTest) {
     if (vertices_.empty()) {
         // 描く線が無ければ何もしない
         return;
@@ -125,15 +120,14 @@ void DebugLine3D::Draw(bool depthTest)
     // 線分頂点数ぶん描画する
     commandList->DrawInstanced(static_cast<UINT>(vertices_.size()), 1, 0, 0);
 }
-void DebugLine3D::SetWVP(const Matrix4x4& worldMatrix, const Matrix4x4& viewProjectionMatrix)
-{
+void DebugLine3D::SetWVP(const Matrix4x4& worldMatrix, const Matrix4x4& viewProjectionMatrix) {
     assert(transformationMatrixData_);
 
     // ワールド行列を保存する
-    transformationMatrixData_->World = worldMatrix;
+    transformationMatrixData_->world = worldMatrix;
 
     // WVP を計算して保存する
-    transformationMatrixData_->WVP = Multiply(worldMatrix, viewProjectionMatrix);
+    transformationMatrixData_->wvp = Multiply(worldMatrix, viewProjectionMatrix);
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

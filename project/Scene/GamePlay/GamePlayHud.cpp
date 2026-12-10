@@ -1,24 +1,25 @@
-﻿#include "GamePlayScene.h"
+﻿#include <cstdint>
+#include "GamePlayScene.h"
 
 #include <algorithm>
 #include <string>
 
-#include "../../engine/2d/sprite/Sprite.h"
-#include "../../engine/2d/sprite/SpriteCommon.h"
-#include "../../engine/2d/texture/TextureManager.h"
-#include "../../engine/3d/obj3d/Object3d.h"
-#include "../../engine/base/DirectX/DirectXCommon.h"
-#include "../../engine/base/winapp/WinApp.h"
+#include "../../Engine/Graphics2D/Sprite/Sprite.h"
+#include "../../Engine/Graphics2D/Sprite/SpriteCommon.h"
+#include "../../Engine/Graphics2D/Texture/TextureManager.h"
+#include "../../Engine/Graphics3D/Object3d/Object3d.h"
+#include "../../Engine/Base/DirectX/DirectXCommon.h"
+#include "../../Engine/Base/WinApp/WinApp.h"
 
 // 初期化時と表示中で同じHUDの色を参照する。
-const CG2Engine::Vector4 GamePlayScene::kAmmoPanelColor{ 0.0f, 0.0f, 0.0f, 0.35f };
-const CG2Engine::Vector4 GamePlayScene::kBossHealthBarColor{ 0.95f, 0.05f, 0.03f, 0.95f };
+const cg2Engine::Vector4 GamePlayScene::kAmmoPanelColor{ 0.0f, 0.0f, 0.0f, 0.35f };
+const cg2Engine::Vector4 GamePlayScene::kBossHealthBarColor{ 0.95f, 0.05f, 0.03f, 0.95f };
 
 namespace {
     // 画面に配置するスプライトやモデルの大きさ・色・姿勢。
-    const CG2Engine::Vector4 kBossHpBackgroundSpriteColor{ 0.0f, 0.0f, 0.0f, 0.0f };
-    const CG2Engine::Vector4 kBossHpFrameSpriteColor{ 1.0f, 1.0f, 1.0f, 0.0f };
-    const CG2Engine::Vector4 kObjectivePanelColor{ 0.02f, 0.025f, 0.03f, 0.78f };
+    const cg2Engine::Vector4 kBossHpBackgroundSpriteColor{ 0.0f, 0.0f, 0.0f, 0.0f };
+    const cg2Engine::Vector4 kBossHpFrameSpriteColor{ 1.0f, 1.0f, 1.0f, 0.0f };
+    const cg2Engine::Vector4 kObjectivePanelColor{ 0.02f, 0.025f, 0.03f, 0.78f };
 
     // 弾薬パネル内での弾アイコンの位置と表示の追従速度。
     const float kAmmoPanelLeft = 32.0f;
@@ -46,20 +47,20 @@ namespace {
     const float kObjectiveCountTop = 122.0f;
 
     // 数字アトラスの最後のセルは区切り記号のスラッシュ。
-    const CG2Engine::Vector2 kObjectiveGlyphSize{ 16.0f, 32.0f };
-    const CG2Engine::Vector2 kObjectivePanelPosition{ 20.0f, 88.0f };
-    const CG2Engine::Vector2 kObjectiveLabelPosition{ 36.0f, 94.0f };
-    constexpr CG2Engine::Vector2 kObjectiveLabelTextureSize{ 640.0f, 128.0f };
-    const CG2Engine::Vector2 kObjectiveLabelSize{ 320.0f, 64.0f };
+    const cg2Engine::Vector2 kObjectiveGlyphSize{ 16.0f, 32.0f };
+    const cg2Engine::Vector2 kObjectivePanelPosition{ 20.0f, 88.0f };
+    const cg2Engine::Vector2 kObjectiveLabelPosition{ 36.0f, 94.0f };
+    constexpr cg2Engine::Vector2 kObjectiveLabelTextureSize{ 640.0f, 128.0f };
+    const cg2Engine::Vector2 kObjectiveLabelSize{ 320.0f, 64.0f };
 
 
     // 残弾の見た目と武器名の画像行を、Player::AttackMode の銃の順に並べる。
     struct AmmoUiStyle {
-        CG2Engine::Vector2 bulletSize;
-        CG2Engine::Vector2 gap;
-        int bulletsPerRow; // 0 のときは弾倉の上限に合わせる。
+        cg2Engine::Vector2 bulletSize;
+        cg2Engine::Vector2 gap;
+        std::int32_t bulletsPerRow; // 0 のときは弾倉の上限に合わせる。
         float labelRow;
-        CG2Engine::Vector4 ammoColor;
+        cg2Engine::Vector4 ammoColor;
     };
 
     constexpr std::array<AmmoUiStyle, 3> kAmmoUiStyles{{
@@ -70,10 +71,10 @@ namespace {
 
     // 残弾UIの並び方をまとめた情報
     struct AmmoUiLayout {
-        CG2Engine::Vector2 bulletSize{};
+        cg2Engine::Vector2 bulletSize{};
         float gapX = 0.0f;
         float gapY = 0.0f;
-        int bulletsPerRow = 1;
+        std::int32_t bulletsPerRow = 1;
         float startX = 0.0f;
         float startY = 0.0f;
     };
@@ -81,19 +82,18 @@ namespace {
     // 弾番号(0が最後に撃つ弾)と現在の残弾数から描画位置を求める
     // 下段(一段目)が先に消費され、撃つたびに下段の弾は出口(右端)へ詰まる
     // 上段(2段目)は列を保ったまま待機し、下段を撃ち切ると真下へ落ちて下段になる
-    CG2Engine::Vector2 GetAmmoBulletPosition(
-        const AmmoUiLayout& layout, int currentAmmo, int bulletIndex)
-    {
+    cg2Engine::Vector2 GetAmmoBulletPosition(
+        const AmmoUiLayout& layout, std::int32_t currentAmmo, std::int32_t bulletIndex) {
         // 下段の弾数を求める(あふれた分だけ上段が満杯で残る)
-        int bottomCount = currentAmmo;
-        int topCount = 0;
+        std::int32_t bottomCount = currentAmmo;
+        std::int32_t topCount = 0;
         if (currentAmmo > layout.bulletsPerRow) {
             topCount = layout.bulletsPerRow;
             bottomCount = currentAmmo - layout.bulletsPerRow;
         }
 
-        int row = 0;
-        int column = 0;
+        std::int32_t row = 0;
+        std::int32_t column = 0;
         if (bulletIndex < topCount) {
             // 上段は左端から列を固定して並ぶ
             row = 1;
@@ -112,32 +112,31 @@ namespace {
 }
 
 // 選択中の武器に合わせて、残弾の並びと発射・リロード時の表示を更新する。
-void GamePlayScene::UpdateAmmoUiSprites()
-{
+void GamePlayScene::UpdateAmmoUiSprites() {
     if (!player_) {
         return;
     }
 
     // 近距離攻撃中でも、弾UIは選択中の銃を表示する
     const Player::AttackMode attackMode = player_->GetSelectedGunMode();
-    const int maxAmmo = player_->GetCurrentMaxAmmo();
-    const int currentAmmo = player_->GetCurrentAmmo();
+    const std::int32_t maxAmmo = player_->GetCurrentMaxAmmo();
+    const std::int32_t currentAmmo = player_->GetCurrentAmmo();
 
     // 選択中の銃の設定を使って、共通の描画処理へ渡す配置を決める。
     const auto& style = kAmmoUiStyles.at(static_cast<size_t>(attackMode));
-    const int bulletsPerRow = style.bulletsPerRow > 0 ? style.bulletsPerRow : std::max(1, maxAmmo);
+    const std::int32_t bulletsPerRow = style.bulletsPerRow > 0 ? style.bulletsPerRow : std::max(1, maxAmmo);
     const AmmoUiLayout layout{
         style.bulletSize, style.gap.x, style.gap.y, bulletsPerRow,
-        kAmmoPanelLeft, static_cast<float>(CG2Engine::WinApp::kClientHeight) - kAmmoPanelBottomOffset
+        kAmmoPanelLeft, static_cast<float>(cg2Engine::WinApp::kClientHeight) - kAmmoPanelBottomOffset
     };
-    const CG2Engine::Vector4& ammoColor = style.ammoColor;
+    const cg2Engine::Vector4& ammoColor = style.ammoColor;
 
     // 武器が替わったら並びが変わるので、アニメーションせず即座に整列させる
     const bool layoutChanged =
         (attackMode != ammoUiPrevMode_) || (maxAmmo != ammoUiPrevMaxAmmo_);
     if (layoutChanged) {
-        for (int index = 0;
-             index < currentAmmo && index < static_cast<int>(ammoBulletAnims_.size());
+        for (std::int32_t index = 0;
+             index < currentAmmo && index < static_cast<std::int32_t>(ammoBulletAnims_.size());
              ++index) {
             ammoBulletAnims_[index].position =
                 GetAmmoBulletPosition(layout, currentAmmo, index);
@@ -149,25 +148,25 @@ void GamePlayScene::UpdateAmmoUiSprites()
         }
     } else if (currentAmmo < ammoUiPrevAmmo_) {
         // 撃った弾は出口(下段の右端)の位置から前へ飛び出して消える
-        const CG2Engine::Vector2 exitPosition =
+        const cg2Engine::Vector2 exitPosition =
             GetAmmoBulletPosition(layout, ammoUiPrevAmmo_, ammoUiPrevAmmo_ - 1);
-        const CG2Engine::Vector2 exitCenter = {
+        const cg2Engine::Vector2 exitCenter = {
             exitPosition.x + layout.bulletSize.x * 0.5f,
             exitPosition.y
         };
-        for (int shot = 0; shot < ammoUiPrevAmmo_ - currentAmmo; ++shot) {
+        for (std::int32_t shot = 0; shot < ammoUiPrevAmmo_ - currentAmmo; ++shot) {
             SpawnAmmoFireEffect(exitCenter, layout.bulletSize);
         }
     } else if (currentAmmo > ammoUiPrevAmmo_) {
         // リロードで増えた弾は左端の外から順番に入ってくる
         // 残っていた弾は出口側のスロットに居座り、新しい弾を奥へ詰める
-        const int addedCount = currentAmmo - ammoUiPrevAmmo_;
-        for (int index = ammoUiPrevAmmo_ - 1; index >= 0; --index) {
+        const std::int32_t addedCount = currentAmmo - ammoUiPrevAmmo_;
+        for (std::int32_t index = ammoUiPrevAmmo_ - 1; index >= 0; --index) {
             ammoBulletAnims_[index + addedCount] = ammoBulletAnims_[index];
         }
         const float entryX = layout.startX - layout.bulletSize.x - kAmmoBulletEntryDistance;
-        for (int index = 0; index < addedCount; ++index) {
-            const CG2Engine::Vector2 target =
+        for (std::int32_t index = 0; index < addedCount; ++index) {
+            const cg2Engine::Vector2 target =
                 GetAmmoBulletPosition(layout, currentAmmo, index);
             ammoBulletAnims_[index].position = { entryX, target.y };
             ammoBulletAnims_[index].alpha = 0.0f;
@@ -184,14 +183,14 @@ void GamePlayScene::UpdateAmmoUiSprites()
     // UI全体の後ろへ黒い半透明パネルを敷いて見えやすくする
     if (ammoBackgroundSprite_) {
         const float padding = 10.0f;
-        const int rowCount =
+        const std::int32_t rowCount =
             (maxAmmo + layout.bulletsPerRow - 1) / layout.bulletsPerRow;
         float width =
             static_cast<float>(layout.bulletsPerRow) *
                 (layout.bulletSize.x + layout.gapX) -
             layout.gapX + padding * 2.0f;
         // 予備弾を表示する武器は、表示する桁数に合わせて背景を右へ伸ばす。
-        const int reserveAmmo = player_->GetCurrentReserveAmmo();
+        const std::int32_t reserveAmmo = player_->GetCurrentReserveAmmo();
         if (reserveAmmo >= 0) {
             const float glyphCount = static_cast<float>(std::to_string(reserveAmmo).size() + (currentAmmo == 0 ? 2 : 1));
             width += padding + glyphCount * reserveAmmoSprites_.front()->GetSize().x;
@@ -224,21 +223,21 @@ void GamePlayScene::UpdateAmmoUiSprites()
 
     // 残っている弾を目標スロットへ滑らかに寄せる
     for (size_t index = 0; index < ammoSprites_.size(); ++index) {
-        CG2Engine::Sprite* sprite = ammoSprites_[index].get();
+        cg2Engine::Sprite* sprite = ammoSprites_[index].get();
         if (!sprite) {
             continue;
         }
 
         // 使わないSpriteは透明にして描画に出ないようにする
-        if (static_cast<int>(index) >= currentAmmo) {
+        if (static_cast<std::int32_t>(index) >= currentAmmo) {
             sprite->SetColor({ ammoColor.x, ammoColor.y, ammoColor.z, 0.0f });
             sprite->Update();
             continue;
         }
 
         AmmoBulletAnim& anim = ammoBulletAnims_[index];
-        const CG2Engine::Vector2 target =
-            GetAmmoBulletPosition(layout, currentAmmo, static_cast<int>(index));
+        const cg2Engine::Vector2 target =
+            GetAmmoBulletPosition(layout, currentAmmo, static_cast<std::int32_t>(index));
 
         // リロード直後の弾は時間差を消化してから入ってくる
         if (anim.delay > 0.0f) {
@@ -259,8 +258,7 @@ void GamePlayScene::UpdateAmmoUiSprites()
 }
 
 // 空いている演出枠を使い、発射で減った弾が飛び出す演出を開始する。
-void GamePlayScene::SpawnAmmoFireEffect(const CG2Engine::Vector2& center, const CG2Engine::Vector2& size)
-{
+void GamePlayScene::SpawnAmmoFireEffect(const cg2Engine::Vector2& center, const cg2Engine::Vector2& size) {
     // 空いている演出スロットを1つだけ使う
     for (AmmoFireEffect& effect : ammoFireEffects_) {
         if (effect.active) {
@@ -275,8 +273,7 @@ void GamePlayScene::SpawnAmmoFireEffect(const CG2Engine::Vector2& center, const 
 }
 
 // 発射演出の位置と透明度を更新し、再生時間を過ぎた演出を終了する。
-void GamePlayScene::UpdateAmmoFireEffects()
-{
+void GamePlayScene::UpdateAmmoFireEffects() {
     // 発射演出の全体フレーム数
     constexpr float kDuration = 10.0f;
 
@@ -284,7 +281,7 @@ void GamePlayScene::UpdateAmmoFireEffects()
          index < ammoFireEffects_.size() && index < ammoFireEffectSprites_.size();
          ++index) {
         AmmoFireEffect& effect = ammoFireEffects_[index];
-        CG2Engine::Sprite* sprite = ammoFireEffectSprites_[index].get();
+        cg2Engine::Sprite* sprite = ammoFireEffectSprites_[index].get();
         if (!sprite) {
             continue;
         }
@@ -306,7 +303,7 @@ void GamePlayScene::UpdateAmmoFireEffects()
         const float pop = 1.0f - (1.0f - t) * (1.0f - t);
 
         // サイズは変えずにそのまま真上へ勢いよく飛ばす
-        const CG2Engine::Vector2 position = {
+        const cg2Engine::Vector2 position = {
             effect.position.x,
             effect.position.y - kAmmoEffectRise * pop
         };
@@ -322,13 +319,12 @@ void GamePlayScene::UpdateAmmoFireEffects()
 }
 
 // 武器名、残弾、予備弾、リロード状態と発射演出を描画する。
-void GamePlayScene::DrawAmmoUiSprites()
-{
+void GamePlayScene::DrawAmmoUiSprites() {
     if (!player_) {
         return;
     }
 
-    const int currentAmmo = player_->GetCurrentAmmo();
+    const std::int32_t currentAmmo = player_->GetCurrentAmmo();
 
     // 奥から順に、背景パネル → 残弾 → 発射演出の順で重ねる
     if (ammoBackgroundSprite_) {
@@ -336,8 +332,8 @@ void GamePlayScene::DrawAmmoUiSprites()
         weaponNameSprite_->Draw();
         if (player_->IsReloading()) { reloadLabelSprite_->Draw(); }
     }
-    for (int index = 0;
-         index < currentAmmo && index < static_cast<int>(ammoSprites_.size());
+    for (std::int32_t index = 0;
+         index < currentAmmo && index < static_cast<std::int32_t>(ammoSprites_.size());
          ++index) {
         if (ammoSprites_[index]) {
             ammoSprites_[index]->Draw();
@@ -351,18 +347,18 @@ void GamePlayScene::DrawAmmoUiSprites()
         }
     }
     // スラッシュの後に予備弾数を表示し、弾倉が空のときは左にも0を出す。
-    const int reserveAmmo = player_->GetCurrentReserveAmmo();
+    const std::int32_t reserveAmmo = player_->GetCurrentReserveAmmo();
     if (reserveAmmo >= 0 && ammoBackgroundSprite_) {
         const std::string reserveText = (currentAmmo == 0 ? "0/" : "/") + std::to_string(reserveAmmo);
-        const CG2Engine::Vector2& glyphSize = reserveAmmoSprites_.front()->GetSize();
-        const CG2Engine::Vector2& panelPosition = ammoBackgroundSprite_->GetPosition();
-        const CG2Engine::Vector2& panelSize = ammoBackgroundSprite_->GetSize();
+        const cg2Engine::Vector2& glyphSize = reserveAmmoSprites_.front()->GetSize();
+        const cg2Engine::Vector2& panelPosition = ammoBackgroundSprite_->GetPosition();
+        const cg2Engine::Vector2& panelSize = ammoBackgroundSprite_->GetSize();
         float x = panelPosition.x + panelSize.x - kAmmoReservePadding - glyphSize.x * static_cast<float>(reserveText.size());
         const float headerHeight = weaponNameSprite_->GetSize().y + kAmmoPanelHeaderPadding;
         const float y = panelPosition.y + headerHeight + (panelSize.y - headerHeight - glyphSize.y) * 0.5f;
         for (size_t index = 0; index < reserveText.size(); ++index) {
             auto& sprite = reserveAmmoSprites_[index];
-            const int glyph = reserveText[index] == '/' ? kCountSlashGlyph : reserveText[index] - '0';
+            const std::int32_t glyph = reserveText[index] == '/' ? kCountSlashGlyph : reserveText[index] - '0';
             sprite->SetTextureLeftTop({ kCountGlyphTextureSize.x * static_cast<float>(glyph), 0.0f });
             sprite->SetPosition({ x, y });
             sprite->Update();
@@ -373,8 +369,7 @@ void GamePlayScene::DrawAmmoUiSprites()
 }
 
 // 手榴弾のモデルと残数を描画し、無制限の場合は残数の代わりに無限記号を表示する。
-void GamePlayScene::DrawGrenadeUi()
-{
+void GamePlayScene::DrawGrenadeUi() {
     // 読み込みが完了しているときだけ、モデルと数字をまとめて描く。
     if (!player_ || !ammoBackgroundSprite_ || !grenadeUiModel_ ||
         !grenadeCountSprites_[0] || !grenadeCountSprites_[1]) {
@@ -382,7 +377,7 @@ void GamePlayScene::DrawGrenadeUi()
     }
 
     // 銃ごとに弾の段数が変わっても、武器名の上へ追従させる。
-    const CG2Engine::Vector2& panelPosition = ammoBackgroundSprite_->GetPosition();
+    const cg2Engine::Vector2& panelPosition = ammoBackgroundSprite_->GetPosition();
     const float left = panelPosition.x + kGrenadePanelLeftOffset;
     const float top = panelPosition.y - kGrenadePanelTopOffset;
     constexpr float kIconSize = 48.0f;
@@ -404,20 +399,20 @@ void GamePlayScene::DrawGrenadeUi()
     // 後続の数字や案内は、通常どおり画面全体の座標で描く。
     const D3D12_VIEWPORT fullViewport{
         0.0f, 0.0f,
-        static_cast<float>(CG2Engine::WinApp::kClientWidth),
-        static_cast<float>(CG2Engine::WinApp::kClientHeight), 0.0f, 1.0f
+        static_cast<float>(cg2Engine::WinApp::kClientWidth),
+        static_cast<float>(cg2Engine::WinApp::kClientHeight), 0.0f, 1.0f
     };
     commandList->RSSetViewports(1, &fullViewport);
 
     // 通常プレイはxと残数、チュートリアルはxと無限記号を表示する。
     const bool unlimited = player_->HasUnlimitedGrenades();
-    const int count = std::clamp(player_->GetGrenadeCount(), 0, 3);
-    constexpr int kMultiplyGlyph = 11;
-    constexpr int kInfinityGlyph = 12;
-    const int glyphs[] = { kMultiplyGlyph, unlimited ? kInfinityGlyph : count };
-    const CG2Engine::Vector4 color = unlimited || count > 0
-        ? CG2Engine::Vector4{ 1.0f, 1.0f, 1.0f, 1.0f }
-        : CG2Engine::Vector4{ 0.5f, 0.5f, 0.5f, 1.0f };
+    const std::int32_t count = std::clamp(player_->GetGrenadeCount(), 0, 3);
+    constexpr std::int32_t kMultiplyGlyph = 11;
+    constexpr std::int32_t kInfinityGlyph = 12;
+    const std::int32_t glyphs[] = { kMultiplyGlyph, unlimited ? kInfinityGlyph : count };
+    const cg2Engine::Vector4 color = unlimited || count > 0
+        ? cg2Engine::Vector4{ 1.0f, 1.0f, 1.0f, 1.0f }
+        : cg2Engine::Vector4{ 0.5f, 0.5f, 0.5f, 1.0f };
     for (size_t index = 0; index < grenadeCountSprites_.size(); ++index) {
         auto& sprite = grenadeCountSprites_[index];
         sprite->SetTextureLeftTop({ kCountGlyphTextureSize.x * static_cast<float>(glyphs[index]), 0.0f });
@@ -429,13 +424,12 @@ void GamePlayScene::DrawGrenadeUi()
 }
 
 // ボスの残りHPに合わせてバーの長さを更新し、対象がいなければバーを隠す。
-void GamePlayScene::UpdateBossHpUiSprites()
-{
+void GamePlayScene::UpdateBossHpUiSprites() {
     constexpr float kBarWidth = 520.0f;
     constexpr float kBarHeight = 24.0f;
     constexpr float kFramePadding = 4.0f;
-    const CG2Engine::Vector2 barPosition = {
-        static_cast<float>(CG2Engine::WinApp::kClientWidth) * 0.5f,
+    const cg2Engine::Vector2 barPosition = {
+        static_cast<float>(cg2Engine::WinApp::kClientWidth) * 0.5f,
         28.0f
     };
 
@@ -506,8 +500,7 @@ void GamePlayScene::UpdateBossHpUiSprites()
 }
 
 // ボスのHPバーを外枠、背景、残りHPの順に描画する。
-void GamePlayScene::DrawBossHpUiSprites()
-{
+void GamePlayScene::DrawBossHpUiSprites() {
     if (bosses_.empty()) {
         return;
     }
@@ -525,15 +518,14 @@ void GamePlayScene::DrawBossHpUiSprites()
 }
 
 // 現在の目標を表示するパネルとラベルの画像を用意する。
-void GamePlayScene::InitializeGuideUi()
-{
+void GamePlayScene::InitializeGuideUi() {
     // 数字画像は描画前に読み込む。描画中の初回読み込みはコマンドリストをリセットし、
     // 描画先や深度バッファの設定を失うため、数字Spriteの作成時にはキャッシュを使う
-    CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/hud/count_glyphs.png");
+    cg2Engine::TextureManager::GetInstance()->LoadTexture("Resources/hud/count_glyphs.png");
 
     // 日本語は事前生成した透過画像を使い、実行環境のフォントに依存させない
     auto createSprite = [this](const char* texture) {
-        auto sprite = std::make_unique<CG2Engine::Sprite>();
+        auto sprite = std::make_unique<cg2Engine::Sprite>();
         sprite->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), texture);
         sprite->SetAnchorPoint({ 0.0f, 0.0f });
         return sprite;
@@ -551,8 +543,7 @@ void GamePlayScene::InitializeGuideUi()
 }
 
 // 発電機の起動台数やワープへの案内など、現在の目標を表示する。
-void GamePlayScene::DrawGuideUi()
-{
+void GamePlayScene::DrawGuideUi() {
     // 死亡演出中とデバッグカメラ中は、操作できない案内を隠す
     if (!player_ || player_->IsDead() || (GetContext().isDebugMode && *GetContext().isDebugMode)) {
         return;
@@ -567,7 +558,7 @@ void GamePlayScene::DrawGuideUi()
     // 起動途中は数に含めず、メーターが満タンになった発電機だけを数える
     const size_t activeCount = static_cast<size_t>(std::count_if(generators_.begin(), generators_.end(),
         [](const GeneratorData& generator) {
-            return generator.activation.GetState() == GeneratorActivation::State::Active;
+            return generator.activation.GetState() == GeneratorActivation::State::kActive;
         }));
     const bool allActive = !generators_.empty() && activeCount == generators_.size();
     const bool showPortal = allActive ||
@@ -593,7 +584,7 @@ void GamePlayScene::DrawGuideUi()
     if (objectiveCountSprites_.size() != countText.size()) {
         objectiveCountSprites_.clear();
         for (size_t index = 0; index < countText.size(); ++index) {
-            auto digit = std::make_unique<CG2Engine::Sprite>();
+            auto digit = std::make_unique<cg2Engine::Sprite>();
             digit->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/hud/count_glyphs.png");
             digit->SetTextureSize(kCountGlyphTextureSize);
             digit->SetSize(kObjectiveGlyphSize);
@@ -603,7 +594,7 @@ void GamePlayScene::DrawGuideUi()
     }
     for (size_t index = 0; index < countText.size(); ++index) {
         // 画像は数字0〜9とスラッシュの順に横へ並べてある
-        const int glyph = countText[index] == '/' ? kCountSlashGlyph : countText[index] - '0';
+        const std::int32_t glyph = countText[index] == '/' ? kCountSlashGlyph : countText[index] - '0';
         auto& digit = objectiveCountSprites_[index];
         digit->SetTextureLeftTop({ static_cast<float>(glyph) * kCountGlyphTextureSize.x, 0.0f });
         digit->SetPosition({ kObjectiveCountLeft + static_cast<float>(index) * kObjectiveGlyphSize.x, kObjectiveCountTop });

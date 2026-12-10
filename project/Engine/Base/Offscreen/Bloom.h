@@ -1,12 +1,12 @@
 #pragma once
 #include "../DirectX/DirectXCommon.h"
-#include "../srv/SrvManager.h"
-#include "../renderTexture/RenderTexture.h"
+#include "../Srv/SrvManager.h"
+#include "../RenderTexture/RenderTexture.h"
 #include <memory>
 #include <algorithm>
 #include <cmath>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 // 個別指定された発光用画像をぼかし、元の画面へ光を加えるBloom処理。
 class Bloom {
@@ -64,4 +64,4 @@ private:
     Parameters parameters_{};
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

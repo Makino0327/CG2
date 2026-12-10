@@ -2,13 +2,12 @@
 #include <map>
 #include <string>
 #include <vector>
-#include "../../math/Math.h"
-#include "../../2d/sprite/Sprite.h"
+#include "../../Math/Math.h"
+#include "../../Graphics2D/Sprite/Sprite.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-struct MaterialData
-{
+struct MaterialData {
     std::string textureFilePath;
     uint32_t textureIndex = 0;
     Vector4 baseColor = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -69,4 +68,4 @@ struct ModelData {
     std::map<std::string, JointWeightData> skinClusterData;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

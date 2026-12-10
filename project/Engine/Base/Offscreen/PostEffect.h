@@ -2,12 +2,12 @@
 #include <array>
 #include <wrl.h>
 #include <d3d12.h>
-#include "../srv/SrvManager.h"
+#include "../Srv/SrvManager.h"
 #include "Bloom.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-namespace PostEffectBinding {
+namespace postEffectBinding {
     // ポストエフェクトのルートシグネチャと描画コマンドが同じ順序を共有する。
     enum Parameter : UINT {
         kColorTexture, kDepthTexture, kMaskTexture,
@@ -41,7 +41,7 @@ public:
 class SinglePassPostEffect final : public IPostEffect {
 public:
     SinglePassPostEffect(ID3D12RootSignature* root, ID3D12PipelineState* pipeline,
-        const std::array<D3D12_GPU_VIRTUAL_ADDRESS, PostEffectBinding::kConstantBufferCount>& constants, bool requiresDepth)
+        const std::array<D3D12_GPU_VIRTUAL_ADDRESS, postEffectBinding::kConstantBufferCount>& constants, bool requiresDepth)
         : root_(root), pipeline_(pipeline), constants_(constants), requiresDepth_(requiresDepth) {}
     bool RequiresDepthTexture() const override { return requiresDepth_; }
     void Draw(const PostEffectDrawContext& context) override {
@@ -56,18 +56,18 @@ public:
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         ID3D12DescriptorHeap* heaps[] = {context.srvManager->GetDescriptorHeap()};
         list->SetDescriptorHeaps(1, heaps);
-        context.srvManager->SetGraphicsRootDescriptorTable(PostEffectBinding::kColorTexture, context.inputSrvIndex);
-        context.srvManager->SetGraphicsRootDescriptorTable(PostEffectBinding::kDepthTexture, context.depthSrvIndex);
-        context.srvManager->SetGraphicsRootDescriptorTable(PostEffectBinding::kMaskTexture, context.maskSrvIndex);
+        context.srvManager->SetGraphicsRootDescriptorTable(postEffectBinding::kColorTexture, context.inputSrvIndex);
+        context.srvManager->SetGraphicsRootDescriptorTable(postEffectBinding::kDepthTexture, context.depthSrvIndex);
+        context.srvManager->SetGraphicsRootDescriptorTable(postEffectBinding::kMaskTexture, context.maskSrvIndex);
         for (uint32_t index = 0; index < constants_.size(); ++index) {
-            list->SetGraphicsRootConstantBufferView(PostEffectBinding::kBlur + index, constants_[index]);
+            list->SetGraphicsRootConstantBufferView(postEffectBinding::kBlur + index, constants_[index]);
         }
-        list->DrawInstanced(PostEffectBinding::kFullscreenTriangleVertexCount, 1, 0, 0);
+        list->DrawInstanced(postEffectBinding::kFullscreenTriangleVertexCount, 1, 0, 0);
     }
 private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_;
-    std::array<D3D12_GPU_VIRTUAL_ADDRESS, PostEffectBinding::kConstantBufferCount> constants_;
+    std::array<D3D12_GPU_VIRTUAL_ADDRESS, postEffectBinding::kConstantBufferCount> constants_;
     bool requiresDepth_;
 };
 
@@ -83,4 +83,4 @@ private:
     Bloom& bloom_;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

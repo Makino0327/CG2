@@ -1,7 +1,8 @@
+#include <cstdint>
 #include "Math.h"
 #include <cmath>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 Matrix4x4 MakeIdentity4x4() {
 	Matrix4x4 result = {};
@@ -14,8 +15,7 @@ Matrix4x4 MakeIdentity4x4() {
 	return result;
 }
 
-Matrix4x4 MakeAffineMatrix(const Vector3& scale, const Vector3& rotate, const Vector3& translate)
-{
+Matrix4x4 MakeAffineMatrix(const Vector3& scale, const Vector3& rotate, const Vector3& translate) {
 	Matrix4x4 matrix = {};
 	float cosX = cosf(rotate.x);
 	float sinX = sinf(rotate.x);
@@ -73,9 +73,9 @@ Matrix4x4 MakeOrthographicMatrix(float left, float top, float right, float botto
 
 Matrix4x4 Multiply(const Matrix4x4& a, const Matrix4x4& b) {
 	Matrix4x4 r{};
-	for (int row = 0; row < 4; ++row) {
-		for (int col = 0; col < 4; ++col) {
-			for (int k = 0; k < 4; ++k) {
+	for (std::int32_t row = 0; row < 4; ++row) {
+		for (std::int32_t col = 0; col < 4; ++col) {
+			for (std::int32_t k = 0; k < 4; ++k) {
 				r.m[row][col] += a.m[row][k] * b.m[k][col];
 			}
 		}
@@ -83,8 +83,7 @@ Matrix4x4 Multiply(const Matrix4x4& a, const Matrix4x4& b) {
 	return r;
 }
 
-Matrix4x4 Inverse(const Matrix4x4& m)
-{
+Matrix4x4 Inverse(const Matrix4x4& m) {
 	Matrix4x4 result;
 	float* inv = &result.m[0][0];
 	const float* mat = &m.m[0][0];
@@ -204,15 +203,13 @@ Matrix4x4 Inverse(const Matrix4x4& m)
 		mat[8] * mat[2] * mat[5];
 
 	float det = mat[0] * invOut[0] + mat[1] * invOut[4] + mat[2] * invOut[8] + mat[3] * invOut[12];
-	if (det == 0.0f)
-	{
+	if (det == 0.0f) {
 		// 逆行列なし（特異行列）
 		return MakeIdentity4x4(); // または assert, エラーログ等
 	}
 
 	float invDet = 1.0f / det;
-	for (int i = 0; i < 16; ++i)
-	{
+	for (std::int32_t i = 0; i < 16; ++i) {
 		inv[i] = invOut[i] * invDet;
 	}
 
@@ -277,8 +274,7 @@ Vector3 AddVector(const Vector3& v, float scalar) {
 	};
 }
 
-Matrix4x4 MakeRotateYMatrix(float radian)
-{
+Matrix4x4 MakeRotateYMatrix(float radian) {
 	Matrix4x4 result = MakeIdentity4x4();
 
 	float c = std::cos(radian);
@@ -354,8 +350,7 @@ Quaternion Slerp(const Quaternion& q0, const Quaternion& q1, float t) {
 	return Normalize(result);
 }
 
-Matrix4x4 MakeRotateMatrix(const Quaternion& quaternion)
-{
+Matrix4x4 MakeRotateMatrix(const Quaternion& quaternion) {
 	// 正規化した Quaternion から回転行列を作る
 	Quaternion q = Normalize(quaternion);
 
@@ -376,8 +371,7 @@ Matrix4x4 MakeRotateMatrix(const Quaternion& quaternion)
 	return matrix;
 }
 
-Matrix4x4 MakeAffineMatrix(const Vector3& scale, const Quaternion& rotate, const Vector3& translate)
-{
+Matrix4x4 MakeAffineMatrix(const Vector3& scale, const Quaternion& rotate, const Vector3& translate) {
 	// scale, rotate, translate からアフィン行列を作る
 	Matrix4x4 scaleMatrix = MakeScaleMatrix(scale);
 	Matrix4x4 rotateMatrix = MakeRotateMatrix(rotate);
@@ -386,4 +380,4 @@ Matrix4x4 MakeAffineMatrix(const Vector3& scale, const Quaternion& rotate, const
 	return Multiply(Multiply(scaleMatrix, rotateMatrix), translateMatrix);
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

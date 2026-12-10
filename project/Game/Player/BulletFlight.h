@@ -1,12 +1,11 @@
 #pragma once
-#include "../../engine/math/Math.h"
+#include "../../Engine/Math/Math.h"
 #include <cmath>
 #include <optional>
 
 // 弾の移動と高さへの到達を共通化し、ゲームと再現テストで同じ軌道を使う。
-inline void AdvanceBulletFlight(CG2Engine::Vector3& position, CG2Engine::Vector3& velocity,
-    const std::optional<float>& flightHeight)
-{
+inline void AdvanceBulletFlight(cg2Engine::Vector3& position, cg2Engine::Vector3& velocity,
+    const std::optional<float>& flightHeight) {
     position = { position.x+velocity.x, position.y+velocity.y, position.z+velocity.z };
     if (!flightHeight || !((velocity.y < 0.0f && position.y <= *flightHeight) ||
         (velocity.y > 0.0f && position.y >= *flightHeight))) { return; }

@@ -1,13 +1,12 @@
 #pragma once
-#include "../obj3d/Object3dCommon.h"
-#include "../../base/DirectX/DirectXCommon.h"
+#include "../Object3d/Object3dCommon.h"
+#include "../../Base/DirectX/DirectXCommon.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 class SrvManager;
 
-class ModelCommon
-{
+class ModelCommon {
 public:
 	// 初期化
 	void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager);
@@ -26,4 +25,4 @@ public:
 	
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

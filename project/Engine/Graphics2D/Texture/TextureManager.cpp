@@ -1,15 +1,14 @@
 #include "TextureManager.h"
 
-#include "../../base/DirectX/DirectXCommon.h"
-#include "../../utils/Logger.h"
+#include "../../Base/DirectX/DirectXCommon.h"
+#include "../../Utils/Logger.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-std::unique_ptr<TextureManager> TextureManager::instance_ = nullptr;
-//uint32_t TextureManager::kSRVIndexTop = 1; // 0 は ImGui 用に予約
+std::unique_ptr<TextureManager> TextureManager::sInstance = nullptr;
+//uint32_t TextureManager::sSrvIndexTop = 1; // 0 は ImGui 用に予約
 
-void TextureManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
-{
+void TextureManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
 	dxCommon_ = dxCommon;
     srvManager_= srvManager;
 	// SRV数の数と同数
@@ -18,21 +17,18 @@ void TextureManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
 
 }
 
-TextureManager* TextureManager::GetInstance()
-{
-    if (!instance_) {
-        instance_ = std::make_unique<TextureManager>();
+TextureManager* TextureManager::GetInstance() {
+    if (!sInstance) {
+        sInstance = std::make_unique<TextureManager>();
     }
-    return instance_.get();
+    return sInstance.get();
 }
 
-void TextureManager::Finalize()
-{
-    instance_.reset();
+void TextureManager::Finalize() {
+    sInstance.reset();
 }
 
-DirectX::ScratchImage TextureManager::LoadTexture(const std::string& filePath)
-{
+DirectX::ScratchImage TextureManager::LoadTexture(const std::string& filePath) {
 	if (textureDatas_.contains(filePath)) {
 		// 読み込み済みなら重複して読まない
 		return DirectX::ScratchImage{};
@@ -46,7 +42,7 @@ DirectX::ScratchImage TextureManager::LoadTexture(const std::string& filePath)
     DirectX::ScratchImage image{};
     std::wstring filePathW(filePath.begin(), filePath.end());
 
-    Logger::Log("Attempting to load texture: " + filePath);
+    logger::Log("Attempting to load texture: " + filePath);
 
     HRESULT hr = S_OK;
 
@@ -67,7 +63,7 @@ DirectX::ScratchImage TextureManager::LoadTexture(const std::string& filePath)
     }
 
     if (FAILED(hr)) {
-        Logger::Log("Failed to load texture: " + filePath);
+        logger::Log("Failed to load texture: " + filePath);
         return DirectX::ScratchImage{};
     }
 
@@ -97,7 +93,7 @@ DirectX::ScratchImage TextureManager::LoadTexture(const std::string& filePath)
             mipImages);
         if (FAILED(hr)) {
             // 生成に失敗しても落とさず、元画像(ミップなし)で続行する
-            Logger::Log("GenerateMipMaps failed, use original image: " + filePath);
+            logger::Log("GenerateMipMaps failed, use original image: " + filePath);
             mipImages = std::move(image);
         }
     }
@@ -149,32 +145,28 @@ DirectX::ScratchImage TextureManager::LoadTexture(const std::string& filePath)
     return mipImages;
 }
 
-uint32_t TextureManager::GetTextureIndexByFilePath(const std::string& filePath)
-{
+uint32_t TextureManager::GetTextureIndexByFilePath(const std::string& filePath) {
     auto it = std::find(textureOrder_.begin(), textureOrder_.end(), filePath);
     assert(it != textureOrder_.end());
     return static_cast<uint32_t>(std::distance(textureOrder_.begin(), it));
 }
 
-uint32_t TextureManager::GetSrvIndex(const std::string& filePath)
-{
+uint32_t TextureManager::GetSrvIndex(const std::string& filePath) {
     auto it = textureDatas_.find(filePath);
     assert(it != textureDatas_.end());
     return it->second.srvIndex;
 }
 
-D3D12_GPU_DESCRIPTOR_HANDLE TextureManager::GetSrvHandleGPU(const std::string& filePath)
-{
+D3D12_GPU_DESCRIPTOR_HANDLE TextureManager::GetSrvHandleGPU(const std::string& filePath) {
     auto it = textureDatas_.find(filePath);
     assert(it != textureDatas_.end());
     return it->second.srvHandleGPU;
 }
 
-const DirectX::TexMetadata& TextureManager::GetMetaData(const std::string& filePath)
-{
+const DirectX::TexMetadata& TextureManager::GetMetaData(const std::string& filePath) {
     auto it = textureDatas_.find(filePath);
     assert(it != textureDatas_.end());
     return it->second.metadata;
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

@@ -1,28 +1,29 @@
+#include <cstdint>
 #include "TitleScene.h"
 #include <numbers>
-#include "../../engine/utils/FrameTiming.h"
+#include "../../Engine/Utils/FrameTiming.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <thread>
-#include "../../engine/3d/obj3d/Object3d.h"
-#include "../../engine/3d/obj3d/Object3dCommon.h"
-#include "../../engine/3d/model/ModelManager.h"
-#include "../../engine/2d/sprite/Sprite.h"
-#include "../../engine/2d/sprite/SpriteCommon.h"
-#include "../../engine/particle/Particle.h"
-#include "../../engine/input/Input.h"
-#include "../../engine/base/offscreen/OffscreenRenderer.h"
-#include "../../engine/base/winapp/WinApp.h"
-#include "../../game/camera/Camera.h"
-#include "../../game/enemy/Enemy.h"
-#include "../../game/player/PlayerBullet.h"
-#include "../../game/player/PlayerMuzzle.h"
-#include "../../game/player/HeldWeapon.h"
-#include "../../game/common/AnimationBranch.h"
-#include "../../game/player/ShootingBloom.h"
+#include "../../Engine/Graphics3D/Object3d/Object3d.h"
+#include "../../Engine/Graphics3D/Object3d/Object3dCommon.h"
+#include "../../Engine/Graphics3D/Model/ModelManager.h"
+#include "../../Engine/Graphics2D/Sprite/Sprite.h"
+#include "../../Engine/Graphics2D/Sprite/SpriteCommon.h"
+#include "../../Engine/Particle/Particle.h"
+#include "../../Engine/Input/Input.h"
+#include "../../Engine/Base/Offscreen/OffscreenRenderer.h"
+#include "../../Engine/Base/WinApp/WinApp.h"
+#include "../../Game/Camera/Camera.h"
+#include "../../Game/Enemy/Enemy.h"
+#include "../../Game/Player/PlayerBullet.h"
+#include "../../Game/Player/PlayerMuzzle.h"
+#include "../../Game/Player/HeldWeapon.h"
+#include "../../Game/Common/AnimationBranch.h"
+#include "../../Game/Player/ShootingBloom.h"
 #include "../SceneManager.h"
-#include "../gameplay/GamePlayScene.h"
+#include "../GamePlay/GamePlayScene.h"
 
 namespace {
     // デモの旋回・追跡で方向がゼロに近い場合の判定。
@@ -38,7 +39,7 @@ namespace {
     constexpr size_t kTitleFragmentCapacity = 256;
     constexpr size_t kTitleBulletPrewarmCount = 32;
     constexpr size_t kTitleFragmentPrewarmCount = 28;
-    constexpr int kTitleShotgunIntervalFrames = 46;
+    constexpr std::int32_t kTitleShotgunIntervalFrames = 46;
 
     static_assert(kTitleBulletPrewarmCount <= kTitleBulletCapacity);
     static_assert(kTitleFragmentPrewarmCount <= kTitleFragmentCapacity);
@@ -49,7 +50,7 @@ namespace {
     const float kTitleRevealFrames = 48.0f;
     const float kTitleLogoSettleFrames = 72.0f;
     const float kTitleLogoInitialScaleGain = 0.018f;
-    const int kTitlePowerCycleFrames = 480;
+    const std::int32_t kTitlePowerCycleFrames = 480;
     const float kTitleDipOpacity = 0.84f;
     const float kTitleBaseOpacity = 0.97f;
     const float kTitleOpacityVariation = 0.03f;
@@ -66,28 +67,28 @@ namespace {
     const float kTitleMaxShotSpeedScale = 1.08f;
 
     // ロゴは中央位置を基準に、拡大中も中央からずれないようにする。
-    const CG2Engine::Vector2 kTitleLogoCenter{ 640.0f, 236.0f };
-    const CG2Engine::Vector2 kTitleLogoSize{ 900.0f, 132.0f };
-    const CG2Engine::Vector2 kTitleLogoPosition{
+    const cg2Engine::Vector2 kTitleLogoCenter{ 640.0f, 236.0f };
+    const cg2Engine::Vector2 kTitleLogoSize{ 900.0f, 132.0f };
+    const cg2Engine::Vector2 kTitleLogoPosition{
         kTitleLogoCenter.x - kTitleLogoSize.x * 0.5f,
         kTitleLogoCenter.y - kTitleLogoSize.y * 0.5f
     };
-    constexpr int kTitlePowerDipFrames[] = { 401, 402, 409 };
-    const CG2Engine::Vector2 kTitleMistFrontPosition{ -120.0f, 350.0f };
-    const CG2Engine::Vector2 kTitleMistBackPosition{ -180.0f, 80.0f };
-    const CG2Engine::Vector2 kTitleButtonLabelSize{ 240.0f, 36.0f };
+    constexpr std::int32_t kTitlePowerDipFrames[] = { 401, 402, 409 };
+    const cg2Engine::Vector2 kTitleMistFrontPosition{ -120.0f, 350.0f };
+    const cg2Engine::Vector2 kTitleMistBackPosition{ -180.0f, 80.0f };
+    const cg2Engine::Vector2 kTitleButtonLabelSize{ 240.0f, 36.0f };
     const float kTitleButtonLabelX = 520.0f;
     const float kTitleButtonLabelYOffset = 2.0f;
     const float kTitleUnderlineYOffset = 40.0f;
-    const CG2Engine::Vector3 kTitleMenuIndicatorRgb{ 0.61f, 0.14f, 0.14f };
-    const CG2Engine::Vector3 kTitleMenuUnderlineRgb{ 0.70f, 0.63f, 0.61f };
+    const cg2Engine::Vector3 kTitleMenuIndicatorRgb{ 0.61f, 0.14f, 0.14f };
+    const cg2Engine::Vector3 kTitleMenuUnderlineRgb{ 0.70f, 0.63f, 0.61f };
 
     // プレイヤーの位置と、武器を切り替える時間（60FPSで6秒）
-    constexpr CG2Engine::Vector3 kPlayerPosition{ 0.0f, 1.0f, 0.0f };
+    constexpr cg2Engine::Vector3 kPlayerPosition{ 0.0f, 1.0f, 0.0f };
     // 描画と銃口の座標変換で、同じ大きさと足元補正を使う。
-    constexpr CG2Engine::Vector3 kPlayerScale{ 2.4f, 2.4f, 2.4f };
-    constexpr CG2Engine::Vector3 kPlayerModelOffset{ 0.0f, 2.0f / 3.0f - 1.0f / kPlayerScale.y, 0.0f };
-    constexpr int kWeaponDuration = 360;
+    constexpr cg2Engine::Vector3 kPlayerScale{ 2.4f, 2.4f, 2.4f };
+    constexpr cg2Engine::Vector3 kPlayerModelOffset{ 0.0f, 2.0f / 3.0f - 1.0f / kPlayerScale.y, 0.0f };
+    constexpr std::int32_t kWeaponDuration = 360;
     constexpr float kPi = 3.14159265f;
     // 横長のロゴの下へ、余白を取って文字だけのメニューを並べる
     constexpr float kButtonX = 500.0f;
@@ -97,7 +98,7 @@ namespace {
     // メニューの並び。表示順と選択番号をそろえる
     enum MenuButton { kMenuStart, kMenuTutorial, kMenuQuit, kMenuCount };
     // 読み込み完了後、約1.5秒かけて黒画面からタイトル全体を浮かび上がらせる。
-    constexpr int kTitleFadeFrames = 90;
+    constexpr std::int32_t kTitleFadeFrames = 90;
 
     // 演出の始まりと終わりを滑らかにする補間曲線
     float SmoothStep01(float value) {
@@ -106,9 +107,9 @@ namespace {
     }
 
     // 敵の数は少し増やしつつ、1体ずつの撃破演出は見せる
-    constexpr int kMaxEnemies = 9;
-    constexpr int kInitialEnemies = 5;
-    constexpr int kSpawnInterval = 65;
+    constexpr std::int32_t kMaxEnemies = 9;
+    constexpr std::int32_t kInitialEnemies = 5;
+    constexpr std::int32_t kSpawnInterval = 65;
     // 出現位置は画面に映る床の範囲より外側にして、歩いて入ってくるようにする
     constexpr float kEnemySpawnRadiusMin = 34.0f;
     constexpr float kEnemySpawnRadiusMax = 42.0f;
@@ -130,15 +131,15 @@ namespace {
 
     // 本編Playerと同じ射撃パラメータ
     constexpr float kBulletSpeed = 1.4f;
-    constexpr int kAssaultFireInterval = 6;
+    constexpr std::int32_t kAssaultFireInterval = 6;
     constexpr float kAssaultSpreadIncrease = 0.008f;
     constexpr float kAssaultMaxSpreadAngle = 0.08f;
-    constexpr int kShotgunPelletCount = 5;
+    constexpr std::int32_t kShotgunPelletCount = 5;
     constexpr float kShotgunSpreadAngle = 0.34f;
     constexpr float kShotgunRandomSpreadAngle = 0.08f;
 
     // 本編と同じ、ワールド座標から衝撃波用の画面UVへの変換
-    bool TryConvertWorldToScreenUV(const CG2Engine::Vector3& p, const CG2Engine::Matrix4x4& m, CG2Engine::Vector2& outUV) {
+    bool TryConvertWorldToScreenUV(const cg2Engine::Vector3& p, const cg2Engine::Matrix4x4& m, cg2Engine::Vector2& outUV) {
         const float clipX = p.x*m.m[0][0]+p.y*m.m[1][0]+p.z*m.m[2][0]+m.m[3][0];
         const float clipY = p.x*m.m[0][1]+p.y*m.m[1][1]+p.z*m.m[2][1]+m.m[3][1];
         const float clipW = p.x*m.m[0][3]+p.y*m.m[1][3]+p.z*m.m[2][3]+m.m[3][3];
@@ -200,64 +201,64 @@ public:
     }
     void Update(TitleScene& owner) const override {
         ++owner.transitionFrame_;
-        const int breakFrame = static_cast<int>(std::ceil((CG2Engine::ScreenShatter::kBulletFlightTime + CG2Engine::ScreenShatter::kBreakDelay)  * CG2Engine::FrameTiming::kFramesPerSecond));
+        const std::int32_t breakFrame = static_cast<std::int32_t>(std::ceil((cg2Engine::ScreenShatter::kBulletFlightTime + cg2Engine::ScreenShatter::kBreakDelay)  * cg2Engine::frameTiming::kFramesPerSecond));
         const float scanFrame = static_cast<float>(std::max(0, owner.transitionFrame_ - breakFrame));
         owner.transitionScan_.Update(scanFrame, static_cast<float>(owner.transitionFrame_ >= breakFrame));
     }
 };
 
 template<class T>
-const TitleScene::State& TitleScene::GetState() { static const T state; return state; }
+const TitleScene::State& TitleScene::GetState() { static const T sTate; return sTate; }
 void TitleScene::ChangeState(const State& state) { state_ = &state; }
 bool TitleScene::IsStarting() const { return state_->IsStarting(); }
 TitleScene::TitleScene() : state_(&GetState<AppearingState>()), bulletPool_(kTitleBulletCapacity),
-    fragmentPool_(std::make_shared<CG2Engine::ObjectPool<CG2Engine::Object3d>>(kTitleFragmentCapacity)) {}
+    fragmentPool_(std::make_shared<cg2Engine::ObjectPool<cg2Engine::Object3d>>(kTitleFragmentCapacity)) {}
 TitleScene::~TitleScene() = default;
 
-std::unique_ptr<CG2Engine::Object3d> TitleScene::CreateObject(const char* model, const CG2Engine::Vector3& position,
-    const CG2Engine::Vector3& scale, const CG2Engine::Vector4& color) {
+std::unique_ptr<cg2Engine::Object3d> TitleScene::CreateObject(const char* model, const cg2Engine::Vector3& position,
+    const cg2Engine::Vector3& scale, const cg2Engine::Vector4& color) {
     // タイトル用オブジェクトの共通設定をまとめる
-    auto object = std::make_unique<CG2Engine::Object3d>();
+    auto object = std::make_unique<cg2Engine::Object3d>();
     object->Initialize(GetContext().object3dCommon);
     object->SetCamera(GetContext().camera);
     object->SetModel(model);
     object->SetTranslate(position);
     object->SetScale(scale);
     object->SetColor(color);
-    object->SetLightingType(CG2Engine::LightingType::None);
+    object->SetLightingType(cg2Engine::LightingType::kNone);
     object->Update();
     return object;
 }
 
-CG2Engine::Sprite* TitleScene::CreateUiRect(const CG2Engine::Vector2& position, const CG2Engine::Vector2& size, const CG2Engine::Vector4& color) {
+cg2Engine::Sprite* TitleScene::CreateUiRect(const cg2Engine::Vector2& position, const cg2Engine::Vector2& size, const cg2Engine::Vector4& color) {
     // 白いテクスチャへ色を付け、背景と枠線を作る
-    CG2Engine::Sprite* sprite = CreateUiTexture("Resources/white1x1.png",position,size);
+    cg2Engine::Sprite* sprite = CreateUiTexture("Resources/white1x1.png",position,size);
     sprite->SetColor(color);
     return sprite;
 }
 
-CG2Engine::Sprite* TitleScene::CreateUiTexture(const char* path, const CG2Engine::Vector2& position, const CG2Engine::Vector2& size) {
+cg2Engine::Sprite* TitleScene::CreateUiTexture(const char* path, const cg2Engine::Vector2& position, const cg2Engine::Vector2& size) {
     // 実行時のフォント読み込みを避け、生成済みの画像をそのまま配置する
-    auto sprite = std::make_unique<CG2Engine::Sprite>();
+    auto sprite = std::make_unique<cg2Engine::Sprite>();
     sprite->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), path);
     sprite->SetPosition(position);
     sprite->SetSize(size);
     sprite->Update();
-    CG2Engine::Sprite* result = sprite.get();
+    cg2Engine::Sprite* result = sprite.get();
     uiSprites_.push_back(std::move(sprite));
     return result;
 }
 
-CG2Engine::Sprite* TitleScene::CreateUiLabel(int row, const CG2Engine::Vector2& position, const CG2Engine::Vector2& size) {
+cg2Engine::Sprite* TitleScene::CreateUiLabel(std::int32_t row, const cg2Engine::Vector2& position, const cg2Engine::Vector2& size) {
     // 文字画像の指定行を切り出す。日本語フォントの実行時読み込みは不要
-    auto sprite = std::make_unique<CG2Engine::Sprite>();
+    auto sprite = std::make_unique<cg2Engine::Sprite>();
     sprite->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/title/menu_labels.png");
     sprite->SetTextureLeftTop({ row == 2 ? 0.0f : 256.0f, static_cast<float>(row * 64) });
     sprite->SetTextureSize({ row == 2 ? 1024.0f : 512.0f, 64.0f });
     sprite->SetPosition(position);
     sprite->SetSize(size);
     sprite->Update();
-    CG2Engine::Sprite* result = sprite.get();
+    cg2Engine::Sprite* result = sprite.get();
     uiSprites_.push_back(std::move(sprite));
     return result;
 }
@@ -296,7 +297,7 @@ void TitleScene::InitializeTitle() {
     selectedButton_ = 0;
     buttonSelection_.fill(0.0f);
     ChangeState(GetState<AppearingState>());
-    weapon_ = DemoWeapon::AssaultRifle;
+    weapon_ = DemoWeapon::kAssaultRifle;
     playerYaw_ = 0.0f;
     assaultContinuousShotCount_ = 0;
 
@@ -309,18 +310,18 @@ void TitleScene::InitializeTitle() {
     if (GetContext().offscreenRenderer) {
         // 前のシーンの死亡・構え演出をタイトルへ持ち越さない
         GetContext().offscreenRenderer->ResetDamageFeedback();
-        GetContext().offscreenRenderer->SetPostEffectType(CG2Engine::PostEffectType::Copy);
-        for (int effect = 0; effect < static_cast<int>(CG2Engine::PostEffectType::Count); ++effect) {
-            GetContext().offscreenRenderer->SetPostEffectEnabled(static_cast<CG2Engine::PostEffectType>(effect), false);
+        GetContext().offscreenRenderer->SetPostEffectType(cg2Engine::PostEffectType::kCopy);
+        for (std::int32_t effect = 0; effect < static_cast<std::int32_t>(cg2Engine::PostEffectType::kCount); ++effect) {
+            GetContext().offscreenRenderer->SetPostEffectEnabled(static_cast<cg2Engine::PostEffectType>(effect), false);
         }
         // 背景の弾と発射炎を光らせる。ロゴやメニューはこの処理の後に描画する。
-        GetContext().offscreenRenderer->SetPostEffectEnabled(CG2Engine::PostEffectType::Bloom, true);
+        GetContext().offscreenRenderer->SetPostEffectEnabled(cg2Engine::PostEffectType::kBloom, true);
         // 本編と同じ銃の衝撃波サイズにする
         GetContext().offscreenRenderer->SetShockwaveMaxRadius(0.10f);
     }
 
     // 本編と同じモデルを使い、見た目の雰囲気をつなげる
-    auto models = CG2Engine::ModelManager::GetInstance();
+    auto models = cg2Engine::ModelManager::GetInstance();
     // plane.obj はパーティクルの板ポリに使うので必ず読み込む(無いとエフェクトが描画されない)
     for (const char* model : { "cube.obj", "plane.obj", "player_modular/Swat.gltf", "enemy/enemy.obj", "bullet/bullet.obj" }) {
         models->LoadModel(model);
@@ -329,8 +330,8 @@ void TitleScene::InitializeTitle() {
     // マーカーだけは別のモデルとして保持し、共有マテリアルの赤が床へ反映されるのを防ぐ。
     models->LoadModel("./cube.obj");
     originalCubeTextureIndex_ = models->FindModel("cube.obj")->GetModelData().material.textureIndex;
-    directionalLightResource_ = GetContext().dxCommon->CreateBufferResource(sizeof(CG2Engine::DirectionalLight));
-    CG2Engine::DirectionalLight* light = nullptr;
+    directionalLightResource_ = GetContext().dxCommon->CreateBufferResource(sizeof(cg2Engine::DirectionalLight));
+    cg2Engine::DirectionalLight* light = nullptr;
     directionalLightResource_->Map(0, nullptr, reinterpret_cast<void**>(&light));
     light->color = { 1, 1, 1, 1 };
     light->direction = { 0, -1, 0 };
@@ -338,27 +339,27 @@ void TitleScene::InitializeTitle() {
 
     // 本編(testScene.json の Floor)と同じ床: cube.obj を (0,-1,0) に 50x1x50 で置く。上面は y=0
     scenery_.push_back(CreateObject("cube.obj", { 0.0f,-1.0f,0.0f }, { 50.0f,1.0f,50.0f }, { 1,1,1,1 }));
-    scenery_.back()->SetLightingType(CG2Engine::LightingType::HalfLambert);
+    scenery_.back()->SetLightingType(cg2Engine::LightingType::kHalfLambert);
     // 本編と同じプレイヤーモデルを、同じ大きさ・色・ライティングで表示する。
     playerObject_ = CreateObject("player_modular/Swat.gltf", kPlayerPosition, kPlayerScale, { 1,1,1,1 });
-    playerObject_->SetLightingType(CG2Engine::LightingType::HalfLambert);
+    playerObject_->SetLightingType(cg2Engine::LightingType::kHalfLambert);
     // 骨のデバッグ表示を非表示にする。
     playerObject_->SetSkeletonVisible(false);
     // 本編と同じ補正を使い、足元を床の高さに合わせる。
     playerObject_->SetModelOffset(kPlayerModelOffset);
     // 本編と同じライフル・ショットガンのモデルを読み込み、右手首の骨に取り付ける。
-    auto* weaponModels = CG2Engine::ModelManager::GetInstance();
-    for (const char* model : { HeldWeapon::kAssaultRifle.model, HeldWeapon::kShotgun.model, HeldWeapon::kShotgunPumpModel }) {
+    auto* weaponModels = cg2Engine::ModelManager::GetInstance();
+    for (const char* model : { heldWeapon::kAssaultRifle.model, heldWeapon::kShotgun.model, heldWeapon::kShotgunPumpModel }) {
         weaponModels->LoadModel(model);
     }
     const auto createWeapon = [this](const char* model) {
         auto weapon = CreateObject(model, kPlayerPosition, { 1,1,1 }, { 1,1,1,1 });
-        weapon->SetLightingType(CG2Engine::LightingType::HalfLambert);
+        weapon->SetLightingType(cg2Engine::LightingType::kHalfLambert);
         return weapon;
     };
-    heldRifle_ = createWeapon(HeldWeapon::kAssaultRifle.model);
-    heldShotgun_ = createWeapon(HeldWeapon::kShotgun.model);
-    heldShotgunPump_ = createWeapon(HeldWeapon::kShotgunPumpModel);
+    heldRifle_ = createWeapon(heldWeapon::kAssaultRifle.model);
+    heldShotgun_ = createWeapon(heldWeapon::kShotgun.model);
+    heldShotgunPump_ = createWeapon(heldWeapon::kShotgunPumpModel);
     const auto& joints = playerObject_->GetSkeleton().jointMap;
     const auto wrist = joints.find("Wrist.R");
     rightWristJoint_ = wrist == joints.end() ? -1 : wrist->second;
@@ -366,10 +367,10 @@ void TitleScene::InitializeTitle() {
 
     // 本編の武器ごとの構えと反動を読み込む。反動は上半身だけに重ねる。
     const std::string animationDirectory = "Resources/player_modular";
-    rifleAim_ = CG2Engine::LoadAnimationFile(animationDirectory, "SwatRifle.gltf", 0);
-    rifleShoot_ = CG2Engine::LoadAnimationFile(animationDirectory, "SwatRifle.gltf", 1);
-    shotgunAim_ = CG2Engine::LoadAnimationFile(animationDirectory, "SwatShotgun.gltf", 0);
-    shotgunShoot_ = CG2Engine::LoadAnimationFile(animationDirectory, "SwatShotgun.gltf", 1);
+    rifleAim_ = cg2Engine::LoadAnimationFile(animationDirectory, "SwatRifle.gltf", 0);
+    rifleShoot_ = cg2Engine::LoadAnimationFile(animationDirectory, "SwatRifle.gltf", 1);
+    shotgunAim_ = cg2Engine::LoadAnimationFile(animationDirectory, "SwatShotgun.gltf", 0);
+    shotgunShoot_ = cg2Engine::LoadAnimationFile(animationDirectory, "SwatShotgun.gltf", 1);
     KeepAnimationBranch(rifleShoot_, playerObject_->GetSkeleton(), "Abdomen");
     KeepAnimationBranch(shotgunShoot_, playerObject_->GetSkeleton(), "Abdomen");
     SetDemoWeaponPose(false);
@@ -384,26 +385,26 @@ void TitleScene::InitializeTitle() {
     floorColliders_.push_back({ "BOX", { 0.0f,-1.0f,0.0f }, { 100.0f,2.0f,100.0f }, true });
 
     // 本編と同じ構成のパーティクル。弾の軌跡・発射炎は加算、血しぶきは通常アルファ
-    particleSystem_ = std::make_unique<CG2Engine::ParticleSystem>();
-    particleSystem_->Initialize(GetContext().dxCommon, GetContext().particleCommon, GetContext().camera, GetContext().srvManager, CG2Engine::ParticleType::CircleBurst);
-    bloodParticleSystem_ = std::make_unique<CG2Engine::ParticleSystem>();
-    bloodParticleSystem_->Initialize(GetContext().dxCommon, GetContext().particleCommon, GetContext().camera, GetContext().srvManager, CG2Engine::ParticleType::CircleBurst);
-    bloodParticleSystem_->SetBlendMode(CG2Engine::ParticleBlendMode::Alpha);
+    particleSystem_ = std::make_unique<cg2Engine::ParticleSystem>();
+    particleSystem_->Initialize(GetContext().dxCommon, GetContext().particleCommon, GetContext().camera, GetContext().srvManager, cg2Engine::ParticleType::kCircleBurst);
+    bloodParticleSystem_ = std::make_unique<cg2Engine::ParticleSystem>();
+    bloodParticleSystem_->Initialize(GetContext().dxCommon, GetContext().particleCommon, GetContext().camera, GetContext().srvManager, cg2Engine::ParticleType::kCircleBurst);
+    bloodParticleSystem_->SetBlendMode(cg2Engine::ParticleBlendMode::kAlpha);
     enemies_.clear();
     bullets_.clear();
     bulletPool_.Reset();
     bullets_.reserve(bulletPool_.GetCapacity());
     // 表示前に弾を準備し、背景の連射で生成と解放を繰り返さないようにする。
     bulletPool_.Prewarm(kTitleBulletPrewarmCount, [this](PlayerBullet& bullet) { bullet.PrepareResources(GetContext().object3dCommon); });
-    fragmentPool_->Prewarm(kTitleFragmentPrewarmCount, [this](CG2Engine::Object3d& object) { object.Initialize(GetContext().object3dCommon); });
-    for (int i = 0; i < kInitialEnemies; ++i) { SpawnEnemy(kEnemySpawnRadiusMin + static_cast<float>(i) * 2.0f); }
+    fragmentPool_->Prewarm(kTitleFragmentPrewarmCount, [this](cg2Engine::Object3d& object) { object.Initialize(GetContext().object3dCommon); });
+    for (std::int32_t i = 0; i < kInitialEnemies; ++i) { SpawnEnemy(kEnemySpawnRadiusMin + static_cast<float>(i) * 2.0f); }
     spawnTimer_ = kSpawnInterval;
     CreateMenu();
     // 読み込み中の黒画面とつながるよう、初期状態ではタイトルを完全に覆う。
-    titleFade_ = std::make_unique<CG2Engine::Sprite>();
+    titleFade_ = std::make_unique<cg2Engine::Sprite>();
     titleFade_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/white2x2.png");
     titleFade_->SetPosition({ 0.0f, 0.0f });
-    titleFade_->SetSize({ static_cast<float>(CG2Engine::WinApp::kClientWidth), static_cast<float>(CG2Engine::WinApp::kClientHeight) });
+    titleFade_->SetSize({ static_cast<float>(cg2Engine::WinApp::kClientWidth), static_cast<float>(cg2Engine::WinApp::kClientHeight) });
     titleFade_->SetColor({ 0.0f, 0.0f, 0.0f, 1.0f });
     titleFade_->Update();
     transitionScan_.Initialize(GetContext().spriteCommon, directionalLightResource_.Get());
@@ -413,7 +414,7 @@ void TitleScene::InitializeTitle() {
 
 void TitleScene::CreateMenu() {
     // 背景の四辺を暗く落とし、赤白のロゴと中央の戦闘へ視線を集める
-    titleShade_ = CreateUiTexture("Resources/title/title_shade.png", { 0,0 }, { CG2Engine::WinApp::kClientWidth, CG2Engine::WinApp::kClientHeight });
+    titleShade_ = CreateUiTexture("Resources/title/title_shade.png", { 0,0 }, { cg2Engine::WinApp::kClientWidth, cg2Engine::WinApp::kClientHeight });
     titleMist_[0] = CreateUiTexture("Resources/title/title_haze.png", kTitleMistFrontPosition, { 1520,300 });
     titleMist_[1] = CreateUiTexture("Resources/title/title_haze.png", kTitleMistBackPosition, { 1520,250 });
     titleMist_[0]->SetColor({ 0.70f,0.78f,0.80f,0.22f });
@@ -421,7 +422,7 @@ void TitleScene::CreateMenu() {
     titleLogo_ = CreateUiTexture("Resources/title/title_logo.png", kTitleLogoPosition, kTitleLogoSize);
 
     // 箱や金属枠は描かず、文字・細い下線・小さな赤い印だけで選択を表す
-    for (int i = 0; i < kMenuCount; ++i) {
+    for (std::int32_t i = 0; i < kMenuCount; ++i) {
         const float y = kButtonY[i];
         buttonHitAreas_[i] = CreateUiRect({ kButtonX,y }, { kButtonWidth,kButtonHeight }, { 0,0,0,0 });
         // チュートリアルの文字だけ別の画像。スタートと終了は menu_labels.png の0行目と1行目
@@ -447,12 +448,12 @@ void TitleScene::CreateMenu() {
 
 void TitleScene::UpdateMenu() {
     // マウスを動かしたときだけ選択を変え、キーボード操作と競合させない
-    const CG2Engine::Vector2 mouse = GetContext().input->GetMousePosition();
-    const CG2Engine::Vector2 delta = GetContext().input->GetMouseDelta();
-    int hovered = -1;
-    for (int i = 0; i < kMenuCount; ++i) {
+    const cg2Engine::Vector2 mouse = GetContext().input->GetMousePosition();
+    const cg2Engine::Vector2 delta = GetContext().input->GetMouseDelta();
+    std::int32_t hovered = -1;
+    for (std::int32_t i = 0; i < kMenuCount; ++i) {
         // 文字の周囲に透明な入力範囲を設け、クリックしやすくする
-        const CG2Engine::Vector2 position = buttonHitAreas_[i]->GetPosition();
+        const cg2Engine::Vector2 position = buttonHitAreas_[i]->GetPosition();
         if (mouse.x >= position.x && mouse.x <= position.x+kButtonWidth &&
             mouse.y >= position.y && mouse.y <= position.y+kButtonHeight) { hovered = i; }
     }
@@ -486,7 +487,7 @@ void TitleScene::UpdateMenuAnimation() {
     for (const auto& visual : menuVisuals_) {
         const float fade = visual.sprite == titleShade_ ? 1.0f : SmoothStep01((age-visual.delay)/kTitleRevealFrames);
         visual.sprite->SetPosition(visual.position);
-        CG2Engine::Vector4 color = visual.color;
+        cg2Engine::Vector4 color = visual.color;
         color.w *= fade;
         visual.sprite->SetColor(color);
     }
@@ -497,9 +498,9 @@ void TitleScene::UpdateMenuAnimation() {
     titleLogo_->SetSize({ kTitleLogoSize.x * scale, kTitleLogoSize.y * scale });
     titleLogo_->SetPosition({ kTitleLogoCenter.x - kTitleLogoSize.x * 0.5f * scale,
         kTitleLogoCenter.y - kTitleLogoSize.y * 0.5f * scale });
-    const int powerCycle = frame_%kTitlePowerCycleFrames;
+    const std::int32_t powerCycle = frame_%kTitlePowerCycleFrames;
     const bool voltageDip = std::find(std::begin(kTitlePowerDipFrames), std::end(kTitlePowerDipFrames), powerCycle) != std::end(kTitlePowerDipFrames);
-    CG2Engine::Vector4 logoColor = titleLogo_->GetColor();
+    cg2Engine::Vector4 logoColor = titleLogo_->GetColor();
     logoColor.w *= voltageDip ? kTitleDipOpacity : kTitleBaseOpacity+kTitleOpacityVariation*std::sin(age*kTitleOpacityFrequency);
     titleLogo_->SetColor(logoColor);
 
@@ -507,14 +508,14 @@ void TitleScene::UpdateMenuAnimation() {
     titleMist_[0]->SetPosition({ kTitleMistFrontPosition.x + std::sin(age*0.003f)*70.0f,kTitleMistFrontPosition.y + std::sin(age*0.002f)*12.0f });
     titleMist_[1]->SetPosition({ kTitleMistBackPosition.x - std::sin(age*0.0022f)*90.0f,kTitleMistBackPosition.y + std::sin(age*0.0018f)*10.0f });
     for (auto* mist : titleMist_) {
-        CG2Engine::Vector4 color = mist->GetColor();
+        cg2Engine::Vector4 color = mist->GetColor();
         color.w *= 0.85f+0.15f*std::sin(age*0.008f);
         mist->SetColor(color);
     }
 
     // 選択文字を滑らかに明るくし、下線だけを中央から短く伸ばす
     const float menuFade = SmoothStep01((age-kTitleMenuDelayFrames)/kTitleRevealFrames);
-    for (int i = 0; i < kMenuCount; ++i) {
+    for (std::int32_t i = 0; i < kMenuCount; ++i) {
         const float target = i == selectedButton_ ? 1.0f : 0.0f;
         buttonSelection_[i] += (target-buttonSelection_[i])*kMenuSelectionSpeed;
         const float selected = buttonSelection_[i];
@@ -534,32 +535,32 @@ void TitleScene::UpdateMenuAnimation() {
 
 void TitleScene::SpawnEnemy(float radius) {
     // 画面に出す敵の数を絞り、1体ずつの撃破演出を見やすくする
-    if (static_cast<int>(enemies_.size()) >= kMaxEnemies) { return; }
+    if (static_cast<std::int32_t>(enemies_.size()) >= kMaxEnemies) { return; }
     const float angle = std::uniform_real_distribution<float>(-kPi,kPi)(randomEngine_);
-    const CG2Engine::Vector3 position{ std::sin(angle)*radius,kEnemyHeight,std::cos(angle)*radius*kTitleEnemyOrbitDepthScale };
+    const cg2Engine::Vector3 position{ std::sin(angle)*radius,kEnemyHeight,std::cos(angle)*radius*kTitleEnemyOrbitDepthScale };
 
     // 本編と同じEnemyを使う。中央への巡回点を与え、視界に入ったら本編AIで追跡させる
     auto enemy = std::make_unique<Enemy>();
     enemy->Initialize(GetContext().object3dCommon, GetContext().camera, position);
-    enemy->SetCorpseMode(Enemy::CorpseMode::Sink);
+    enemy->SetCorpseMode(Enemy::CorpseMode::kSink);
     enemy->SetFloorColliders(&floorColliders_);
     enemy->SetBloodParticleSystem(bloodParticleSystem_.get());
     enemy->SetFragmentPool(fragmentPool_);
     enemy->SetTargetPosition(kPlayerPosition);
-    enemy->SetWaypoints({ CG2Engine::Vector3{ 0.0f,kEnemyHeight,0.0f } });
+    enemy->SetWaypoints({ cg2Engine::Vector3{ 0.0f,kEnemyHeight,0.0f } });
     enemies_.push_back(std::move(enemy));
 }
 
-CG2Engine::Vector3 TitleScene::GetMuzzlePosition() const {
+cg2Engine::Vector3 TitleScene::GetMuzzlePosition() const {
     // 本編のプレイヤーと同じく、手に持った銃のモデルの銃口から撃つ。
     if (rightWristJoint_ < 0) { return GetPlayerMuzzlePosition(*playerObject_); }
-    const HeldWeapon::Spec& spec = weapon_ == DemoWeapon::Shotgun ? HeldWeapon::kShotgun : HeldWeapon::kAssaultRifle;
-    return HeldWeapon::GetMuzzlePosition(HeldWeapon::GetWorldMatrix(*playerObject_, rightWristJoint_, spec), spec);
+    const heldWeapon::Spec& spec = weapon_ == DemoWeapon::kShotgun ? heldWeapon::kShotgun : heldWeapon::kAssaultRifle;
+    return heldWeapon::GetMuzzlePosition(heldWeapon::GetWorldMatrix(*playerObject_, rightWristJoint_, spec), spec);
 }
 
 void TitleScene::SetDemoWeaponPose(bool blend) {
     // 武器を持ち替えたら、その武器の構えへ移る。前の武器の反動とポンプ操作は持ち越さない。
-    const CG2Engine::Animation& aim = weapon_ == DemoWeapon::Shotgun ? shotgunAim_ : rifleAim_;
+    const cg2Engine::Animation& aim = weapon_ == DemoWeapon::kShotgun ? shotgunAim_ : rifleAim_;
     playerObject_->StopAnimationOverlay();
     shotgunPump_.Cancel();
     if (blend) {
@@ -575,14 +576,14 @@ void TitleScene::SetDemoWeaponPose(bool blend) {
 void TitleScene::UpdateHeldWeapons() {
     // 骨を更新した後の右手首に、選んでいる銃を合わせる。
     if (rightWristJoint_ < 0) { return; }
-    if (weapon_ == DemoWeapon::Shotgun) {
-        const CG2Engine::Matrix4x4 shotgun = HeldWeapon::GetWorldMatrix(*playerObject_, rightWristJoint_, HeldWeapon::kShotgun);
+    if (weapon_ == DemoWeapon::kShotgun) {
+        const cg2Engine::Matrix4x4 shotgun = heldWeapon::GetWorldMatrix(*playerObject_, rightWristJoint_, heldWeapon::kShotgun);
         heldShotgun_->UpdateTransform(shotgun);
         heldShotgunPump_->UpdateTransform(
-            HeldWeapon::GetPumpMatrix(shotgun, ShotgunPump::kTravel * shotgunPump_.GetPumpAmount()));
+            heldWeapon::GetPumpMatrix(shotgun, shotgunPump::kTravel * shotgunPump_.GetPumpAmount()));
     } else {
         heldRifle_->UpdateTransform(
-            HeldWeapon::GetWorldMatrix(*playerObject_, rightWristJoint_, HeldWeapon::kAssaultRifle));
+            heldWeapon::GetWorldMatrix(*playerObject_, rightWristJoint_, heldWeapon::kAssaultRifle));
     }
 }
 
@@ -594,7 +595,7 @@ void TitleScene::DrawPlayerAndWeapon() {
         return;
     }
     playerObject_->Draw("Cube.204_");
-    if (weapon_ == DemoWeapon::Shotgun) {
+    if (weapon_ == DemoWeapon::kShotgun) {
         heldShotgun_->Draw();
         heldShotgunPump_->Draw();
     } else {
@@ -602,9 +603,9 @@ void TitleScene::DrawPlayerAndWeapon() {
     }
 }
 
-void TitleScene::FireWeapon(const CG2Engine::Vector3& direction) {
+void TitleScene::FireWeapon(const cg2Engine::Vector3& direction) {
     // 本編と同じ発射処理を武器ごとに呼び分ける
-    if (weapon_ == DemoWeapon::Shotgun) {
+    if (weapon_ == DemoWeapon::kShotgun) {
         FireShotgun(direction);
         fireTimer_ = kTitleShotgunIntervalFrames;
         // 本編と同じく、反動の後に左手でポンプを引く。
@@ -621,17 +622,17 @@ void TitleScene::FireWeapon(const CG2Engine::Vector3& direction) {
     }
 }
 
-void TitleScene::FireBullet(const CG2Engine::Vector3& baseDirection, float spreadAngle) {
+void TitleScene::FireBullet(const cg2Engine::Vector3& baseDirection, float spreadAngle) {
     // 本編と同じ弾速・ばらけ方で、描画中の銃口から1発撃つ。
-    CG2Engine::Vector3 direction = baseDirection;
+    cg2Engine::Vector3 direction = baseDirection;
     if (spreadAngle > 0.0f) {
         const float angle = std::uniform_real_distribution<float>(-spreadAngle,spreadAngle)(randomEngine_);
         const float c = std::cos(angle);
         const float s = std::sin(angle);
-        direction = CG2Engine::Normalize(CG2Engine::Vector3{ direction.x*c-direction.z*s,direction.y,direction.x*s+direction.z*c });
+        direction = cg2Engine::Normalize(cg2Engine::Vector3{ direction.x*c-direction.z*s,direction.y,direction.x*s+direction.z*c });
     }
     // 散らばりは方向だけに付け、発射位置を銃口からずらさない。
-    const CG2Engine::Vector3 firePosition = GetMuzzlePosition();
+    const cg2Engine::Vector3 firePosition = GetMuzzlePosition();
 
     auto bullet = bulletPool_.Acquire();
     if (!bullet) { return; } // 使用中の弾を上書きせず、空きが戻るまで発射を待つ。
@@ -644,25 +645,25 @@ void TitleScene::FireBullet(const CG2Engine::Vector3& baseDirection, float sprea
     EmitMuzzleFlash(firePosition, direction, false);
 }
 
-void TitleScene::FireShotgun(const CG2Engine::Vector3& baseDirection) {
+void TitleScene::FireShotgun(const cg2Engine::Vector3& baseDirection) {
     // 散弾は必要な枠がすべて空いている場合だけ、まとめて生成する。
     if (bulletPool_.GetAvailableCount() < static_cast<size_t>(kShotgunPelletCount)) { return; }
     // Player::FireShotgunと同じ5発の扇状散弾
     // 散弾も発射炎も、同じ銃口の位置を使う。
-    const CG2Engine::Vector3 firePosition = GetMuzzlePosition();
+    const cg2Engine::Vector3 firePosition = GetMuzzlePosition();
     const float centerIndex = static_cast<float>(kShotgunPelletCount-1)*0.5f;
     const float angleStep = kShotgunSpreadAngle/static_cast<float>(kShotgunPelletCount-1);
     std::uniform_real_distribution<float> randomAngle(-kShotgunRandomSpreadAngle,kShotgunRandomSpreadAngle);
     std::uniform_real_distribution<float> randomSpeed(kTitleMinShotSpeedScale,kTitleMaxShotSpeedScale);
 
-    for (int index = 0; index < kShotgunPelletCount; ++index) {
+    for (std::int32_t index = 0; index < kShotgunPelletCount; ++index) {
         const float angle = (static_cast<float>(index)-centerIndex)*angleStep+randomAngle(randomEngine_);
         const float c = std::cos(angle);
         const float s = std::sin(angle);
-        const CG2Engine::Vector3 dir = CG2Engine::Normalize(CG2Engine::Vector3{
+        const cg2Engine::Vector3 dir = cg2Engine::Normalize(cg2Engine::Vector3{
             baseDirection.x*c-baseDirection.z*s,baseDirection.y,baseDirection.x*s+baseDirection.z*c });
         // 全ての散弾を銃口から出し、扇状の広がりは進行方向だけで表現する。
-        const CG2Engine::Vector3 pelletPosition = firePosition;
+        const cg2Engine::Vector3 pelletPosition = firePosition;
         const float speed = kBulletSpeed*randomSpeed(randomEngine_);
 
         auto bullet = bulletPool_.Acquire();
@@ -677,20 +678,20 @@ void TitleScene::FireShotgun(const CG2Engine::Vector3& baseDirection) {
     EmitMuzzleFlash(firePosition, baseDirection, true);
 }
 
-void TitleScene::EmitMuzzleFlash(const CG2Engine::Vector3& firePosition, const CG2Engine::Vector3& direction, bool isShotgun) {
+void TitleScene::EmitMuzzleFlash(const cg2Engine::Vector3& firePosition, const cg2Engine::Vector3& direction, bool isShotgun) {
     // 発射ごとに、本編と同じ時間だけ周囲を照らすライトを開始する。
-    muzzleLightFrames_ = ShootingBloom::muzzleLightDurationFrames;
+    muzzleLightFrames_ = ShootingBloom::kMuzzleLightDurationFrames;
 
     if (particleSystem_) {
         ShootingBloom::EmitMuzzleFlash(*particleSystem_, firePosition, direction, isShotgun);
     }
 }
 
-void TitleScene::StartShockwave(const CG2Engine::Vector3& firePosition) {
+void TitleScene::StartShockwave(const cg2Engine::Vector3& firePosition) {
     // 本編と同じく、発射位置を画面UVへ変換して画面歪みを出す
     // 暗転中は衝撃波を出さない(フェードの上に白い波が残るため)
     if (!GetContext().offscreenRenderer || !GetContext().camera || IsStarting()) { return; }
-    CG2Engine::Vector2 uv{};
+    cg2Engine::Vector2 uv{};
     if (!TryConvertWorldToScreenUV(firePosition, GetContext().camera->GetViewProjectionMatrix(), uv)) { return; }
     GetContext().offscreenRenderer->SetShockwaveDuration(ShootingBloom::kShotShockwaveSeconds);
     GetContext().offscreenRenderer->StartShockwave(uv);
@@ -732,8 +733,8 @@ void TitleScene::ResolveEnemyOverlap() {
         if (enemies_[i]->IsDead()) { continue; }
         for (size_t j = i+1; j < enemies_.size(); ++j) {
             if (enemies_[j]->IsDead()) { continue; }
-            CG2Engine::Vector3 a = enemies_[i]->GetWorldPosition();
-            CG2Engine::Vector3 b = enemies_[j]->GetWorldPosition();
+            cg2Engine::Vector3 a = enemies_[i]->GetWorldPosition();
+            cg2Engine::Vector3 b = enemies_[j]->GetWorldPosition();
             float dx = b.x-a.x;
             float dz = b.z-a.z;
             float distanceSq = dx*dx+dz*dz;
@@ -758,7 +759,7 @@ void TitleScene::UpdateDemo() {
     // 武器は6秒ごとに循環し、切り替え後はすぐ撃てるようにする
     if (++weaponTimer_ >= kWeaponDuration) {
         weaponTimer_ = 0;
-        weapon_ = static_cast<DemoWeapon>((static_cast<int>(weapon_)+1)%2);
+        weapon_ = static_cast<DemoWeapon>((static_cast<std::int32_t>(weapon_)+1)%2);
         fireTimer_ = 0;
         assaultContinuousShotCount_ = 0;
         SetDemoWeaponPose(true);
@@ -775,7 +776,7 @@ void TitleScene::UpdateDemo() {
         enemy->Update();
         if (enemy->IsDead()) { continue; }
         // プレイヤーは被弾しないデモなので、近づいた敵は手前に留める
-        CG2Engine::Vector3 position = enemy->GetWorldPosition();
+        cg2Engine::Vector3 position = enemy->GetWorldPosition();
         const float distance = std::sqrt(position.x*position.x+position.z*position.z);
         if (distance < kEnemyStopDistance && distance > kTitleDirectionEpsilon) {
             position.x = position.x/distance*kEnemyStopDistance;
@@ -792,24 +793,24 @@ void TitleScene::UpdateDemo() {
     float nearestDistance = 10000.0f;
     for (const auto& enemy : enemies_) {
         if (enemy->IsDead()) { continue; }
-        const CG2Engine::Vector3 p = enemy->GetWorldPosition();
+        const cg2Engine::Vector3 p = enemy->GetWorldPosition();
         const float distance = std::sqrt(p.x*p.x+p.z*p.z);
         if (distance < nearestDistance) { nearestDistance = distance; nearest = enemy.get(); }
     }
     if (fireTimer_ > 0) { --fireTimer_; }
     // 最新の構え姿勢から発射できるよう、まず発射要求と狙う位置だけを保存する。
     bool fireRequested = false;
-    CG2Engine::Vector3 fireTarget{};
+    cg2Engine::Vector3 fireTarget{};
     if (nearest && nearestDistance > kTitleDirectionEpsilon) {
-        const CG2Engine::Vector3 p = nearest->GetWorldPosition();
-        const CG2Engine::Vector3 direction{ p.x/nearestDistance,0.0f,p.z/nearestDistance };
+        const cg2Engine::Vector3 p = nearest->GetWorldPosition();
+        const cg2Engine::Vector3 direction{ p.x/nearestDistance,0.0f,p.z/nearestDistance };
         // 敵の方向へ一瞬で向かず、最短回りで少しずつ向き直る
         const float targetYaw = std::atan2(direction.x,direction.z);
         const float diff = WrapAngle(targetYaw-playerYaw_);
         const float step = std::clamp(diff*kTurnRate,-kMaxTurnSpeed,kMaxTurnSpeed);
         playerYaw_ = WrapAngle(playerYaw_+step);
         // 十分に向き直ってから、今向いている方向へ撃つ
-        const float fireRange = weapon_ == DemoWeapon::Shotgun ? kTitleShotgunRange : kTitleRifleRange;
+        const float fireRange = weapon_ == DemoWeapon::kShotgun ? kTitleShotgunRange : kTitleRifleRange;
         if (fireTimer_ <= 0 && nearestDistance <= fireRange && std::fabs(diff) <= kFireAngleTolerance) {
             fireRequested = true;
             fireTarget = nearest->GetCollider().center;
@@ -831,8 +832,8 @@ void TitleScene::UpdateDemo() {
 
     if (fireRequested) {
         // 銃口が敵より高いため、銃口から敵の当たり判定の中心へ向けて撃つ。
-        const CG2Engine::Vector3 muzzle = GetMuzzlePosition();
-        FireWeapon(CG2Engine::Normalize(CG2Engine::Vector3{
+        const cg2Engine::Vector3 muzzle = GetMuzzlePosition();
+        FireWeapon(cg2Engine::Normalize(cg2Engine::Vector3{
             fireTarget.x-muzzle.x, fireTarget.y-muzzle.y, fireTarget.z-muzzle.z
         }));
     }
@@ -841,7 +842,7 @@ void TitleScene::UpdateDemo() {
     for (auto& bullet : bullets_) { bullet->Update(true); }
     CheckBulletHits();
 
-    const float dt = CG2Engine::FrameTiming::kSecondsPerFrame;
+    const float dt = cg2Engine::frameTiming::kSecondsPerFrame;
     particleSystem_->Update(dt);
     bloodParticleSystem_->Update(dt);
 }
@@ -852,7 +853,7 @@ bool TitleScene::CanLeaveScene() const {
 
 float TitleScene::GetTransitionFrame() const {
     // 読み込み待ちの間も進んだ緑の走査線を、開放側へ途切れず引き継ぐ。
-    const int breakFrame = static_cast<int>(std::ceil((CG2Engine::ScreenShatter::kBulletFlightTime+CG2Engine::ScreenShatter::kBreakDelay) * CG2Engine::FrameTiming::kFramesPerSecond));
+    const std::int32_t breakFrame = static_cast<std::int32_t>(std::ceil((cg2Engine::ScreenShatter::kBulletFlightTime+cg2Engine::ScreenShatter::kBreakDelay) * cg2Engine::frameTiming::kFramesPerSecond));
     return static_cast<float>(std::max(0, transitionFrame_-breakFrame));
 }
 
@@ -879,7 +880,7 @@ void TitleScene::Draw() {
     // 背景を描く前に、現在の銃口から本編と同じ暖色の光を当てる。
     // 開始演出中は点灯せず、保存した画面へ発射光が残らないようにする。
     if (!IsStarting() && playerObject_ && muzzleLightFrames_ > 0) {
-        const float fadeFrames = static_cast<float>(ShootingBloom::muzzleLightDurationFrames - 2);
+        const float fadeFrames = static_cast<float>(ShootingBloom::kMuzzleLightDurationFrames - 2);
         const float fade = std::clamp(static_cast<float>(muzzleLightFrames_) / fadeFrames, 0.0f, 1.0f);
         GetContext().object3dCommon->SetMuzzleLight(
             GetMuzzlePosition(), ShootingBloom::kMuzzleLightColor, ShootingBloom::GetMuzzleLightRadius(),
@@ -960,7 +961,7 @@ void TitleScene::Finalize() {
     muzzleLightFrames_ = 0; // 次のシーンへ発射光の寿命を持ち越さない。
     // デモのリソースを解放してから、ゲームプレイ側に引き渡す
     if (initialized_) {
-        CG2Engine::ModelManager::GetInstance()->FindModel("cube.obj")->SetTextureIndex(originalCubeTextureIndex_);
+        cg2Engine::ModelManager::GetInstance()->FindModel("cube.obj")->SetTextureIndex(originalCubeTextureIndex_);
     }
     transitionScan_.Reset();
     transitionFrame_ = 0;

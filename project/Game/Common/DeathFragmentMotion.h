@@ -1,6 +1,6 @@
 #pragma once
 
-namespace DeathFragmentMotion {
+namespace deathFragmentMotion {
     // 敵とボスに共通する、破片の飛び出す位置・初速・回転の範囲。
     inline constexpr float kSpawnOffset = 0.45f;
     inline constexpr float kMaxSideSpeed = 2.8f;

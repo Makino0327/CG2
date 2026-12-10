@@ -1,9 +1,8 @@
 #include "Collision.h"
-#include "../../scene/LevelLoader.h"
+#include "../../Scene/LevelLoader.h"
 
 bool Collision::TryGetGroundHeight(const std::vector<LevelColliderData>* floors,
-    float x, float z, float& groundY)
-{
+    float x, float z, float& groundY) {
     if (!floors) {
         return false;
     }

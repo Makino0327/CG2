@@ -1,16 +1,15 @@
 #pragma once
 #include <d3d12.h>
-#include "../../base/DirectX/DirectXCommon.h"
-#include "../../../game/camera/Camera.h"
-#include "../../base/srv/SrvManager.h"
-#include "../../animation/SkinCluster.h"
+#include "../../Base/DirectX/DirectXCommon.h"
+#include "../../../Game/Camera/Camera.h"
+#include "../../Base/Srv/SrvManager.h"
+#include "../../Animation/SkinCluster.h"
 #include "ShadowMap.h"
 #include <vector>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class Object3dCommon
-{
+class Object3dCommon {
 public:
     void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager);
 
@@ -81,4 +80,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

@@ -1,11 +1,10 @@
 #include "SceneManager.h"
 #include "BaseScene.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 // SceneManager.cpp の変更部分
-void SceneManager::Update()
-{
+void SceneManager::Update() {
     if (nextScene_) {
         if (!preparingNext_) {
             nextScene_->SetSceneManager(this);
@@ -36,30 +35,26 @@ void SceneManager::DrawImGui() {
     }
 }
 
-void SceneManager::Draw()
-{
+void SceneManager::Draw() {
     if (scene_) {
         scene_->Draw();
     }
 }
 
-void SceneManager::DrawBloom()
-{
+void SceneManager::DrawBloom() {
     if (scene_) { scene_->DrawBloom(); }
 }
 
-void SceneManager::DrawShadow()
-{
+void SceneManager::DrawShadow() {
     // シーンごとに指定された3Dモデルだけを、光の視点から描く。
     if (scene_) { scene_->DrawShadow(); }
 }
 
-void SceneManager::DrawOverlay()
-{
+void SceneManager::DrawOverlay() {
     // 通常の描画と同じシーンへ、前面UIの描画を渡す
     if (scene_) {
         scene_->DrawOverlay();
     }
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

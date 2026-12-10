@@ -1,4 +1,5 @@
-#include "../../project/game/tutorial/TutorialFlow.h"
+#include <cstdint>
+#include "../../project/Game/Tutorial/TutorialFlow.h"
 #include <cassert>
 #include <iostream>
 
@@ -18,25 +19,25 @@ int main() {
     // 同じ課題を二重に達成しない
     flow.CompleteStep();
     assert(flow.GetClearedStep() == 1);
-    for (int frame = 0; frame < TutorialFlow::kClearNoticeFrames; ++frame) { flow.Update(); }
+    for (std::int32_t frame = 0; frame < TutorialFlow::kClearNoticeFrames; ++frame) { flow.Update(); }
     assert(flow.GetStep() == 2);
-    assert(flow.GetNotice() == TutorialFlow::Notice::None);
+    assert(flow.GetNotice() == TutorialFlow::Notice::kNone);
     assert(flow.IsAcceptingProgress());
 
     // 失敗のお知らせは課題を進めず、時間が来たら消える
-    flow.ShowRetry(TutorialFlow::Notice::Defeated);
-    assert(flow.GetNotice() == TutorialFlow::Notice::Defeated);
-    for (int frame = 0; frame < TutorialFlow::kRetryNoticeFrames; ++frame) { flow.Update(); }
+    flow.ShowRetry(TutorialFlow::Notice::kDefeated);
+    assert(flow.GetNotice() == TutorialFlow::Notice::kDefeated);
+    for (std::int32_t frame = 0; frame < TutorialFlow::kRetryNoticeFrames; ++frame) { flow.Update(); }
     assert(flow.GetStep() == 2);
-    assert(flow.GetNotice() == TutorialFlow::Notice::None);
+    assert(flow.GetNotice() == TutorialFlow::Notice::kNone);
 
     // 6番目まで進めると、最後の課題になる
-    for (int step = 2; step <= 6; ++step) {
+    for (std::int32_t step = 2; step <= 6; ++step) {
         flow.CompleteStep();
         // クリア表示中は失敗のお知らせで上書きしない
-        flow.ShowRetry(TutorialFlow::Notice::Defeated);
-        assert(flow.GetNotice() == TutorialFlow::Notice::Clear);
-        for (int frame = 0; frame < TutorialFlow::kClearNoticeFrames; ++frame) { flow.Update(); }
+        flow.ShowRetry(TutorialFlow::Notice::kDefeated);
+        assert(flow.GetNotice() == TutorialFlow::Notice::kClear);
+        for (std::int32_t frame = 0; frame < TutorialFlow::kClearNoticeFrames; ++frame) { flow.Update(); }
     }
     assert(flow.GetStep() == 7);
     assert(flow.IsDoorOpen(6));
@@ -46,7 +47,7 @@ int main() {
     flow.Finish();
     assert(flow.IsFinished());
     assert(!flow.IsReadyToLeave());
-    for (int frame = 0; frame < TutorialFlow::kFinishFrames; ++frame) { flow.Update(); }
+    for (std::int32_t frame = 0; frame < TutorialFlow::kFinishFrames; ++frame) { flow.Update(); }
     assert(flow.IsReadyToLeave());
 
     flow.Reset();

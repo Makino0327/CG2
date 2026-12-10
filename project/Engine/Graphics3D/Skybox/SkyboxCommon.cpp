@@ -1,10 +1,9 @@
 #include "SkyboxCommon.h"
 #include <cassert>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void SkyboxCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
-{
+void SkyboxCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
     assert(dxCommon);
     assert(srvManager);
 
@@ -16,8 +15,7 @@ void SkyboxCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
 }
 
 
-void SkyboxCommon::CommonDrawSetting()
-{
+void SkyboxCommon::CommonDrawSetting() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     commandList->SetGraphicsRootSignature(rootSignature_.Get());
@@ -29,8 +27,7 @@ void SkyboxCommon::CommonDrawSetting()
     commandList->SetDescriptorHeaps(1, heaps);
 }
 
-void SkyboxCommon::CreateRootSignature()
-{
+void SkyboxCommon::CreateRootSignature() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     D3D12_DESCRIPTOR_RANGE descriptorRange{};
@@ -93,8 +90,7 @@ void SkyboxCommon::CreateRootSignature()
     assert(SUCCEEDED(hr));
 }
 
-void SkyboxCommon::CreateGraphicsPipelineState()
-{
+void SkyboxCommon::CreateGraphicsPipelineState() {
     ID3D12Device* device = dxCommon_->GetDevice();
 
     D3D12_INPUT_ELEMENT_DESC inputElementDescs[] = {
@@ -154,4 +150,4 @@ void SkyboxCommon::CreateGraphicsPipelineState()
     assert(SUCCEEDED(hr));
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

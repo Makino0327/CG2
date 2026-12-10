@@ -1,12 +1,13 @@
+#include <cstdint>
 #include "Particle.h"
 #include "../../Resources/shaders/ComputeThreadGroups.h"
 
-#include "../base/DirectX/DirectXCommon.h"
+#include "../Base/DirectX/DirectXCommon.h"
 #include "ParticleCommon.h"
-#include "../2d/texture/TextureManager.h"
-#include "../3d/model/ModelManager.h"
-#include "../../game/camera/Camera.h"
-#include "../math/Math.h"
+#include "../Graphics2D/Texture/TextureManager.h"
+#include "../Graphics3D/Model/ModelManager.h"
+#include "../../Game/Camera/Camera.h"
+#include "../Math/Math.h"
 #include <cassert>
 #include <cmath>
 #include <numbers>
@@ -15,7 +16,7 @@
 #include "../externals/imgui/imgui_impl_win32.h"
 #include "../externals/imgui/imgui_impl_dx12.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 using Microsoft::WRL::ComPtr;
 
@@ -41,21 +42,21 @@ namespace {
 // =============================
 static const ParticlePreset kParticlePresets[] = {
     {
-        ParticleType::CircleBurst,
+        ParticleType::kCircleBurst,
         "CircleBurst",
         "Resources/circle2.png",
         "plane.obj",
         { 0.0f, 0.0f, 2.0f, 2.0f, {1,1,1,1}, false }
     },
     {
-        ParticleType::Explosion,
+        ParticleType::kExplosion,
         "Explosion",
         "Resources/circle2.png",
         "plane.obj",
         { 2.0f, 4.0f, 0.3f, 0.8f, {1,0.5f,0.2f,1}, true }
     },
     {
-        ParticleType::Smoke,
+        ParticleType::kSmoke,
         "Smoke",
         "Resources/circle2.png",
         "plane.obj",
@@ -63,8 +64,7 @@ static const ParticlePreset kParticlePresets[] = {
     },
 };
 
-static const ParticlePreset& GetPreset(ParticleType type)
-{
+static const ParticlePreset& GetPreset(ParticleType type) {
     for (const auto& preset : kParticlePresets) {
         if (preset.type == type) {
             return preset;
@@ -80,8 +80,7 @@ void ParticleSystem::Initialize(
     ParticleCommon* particleCommon,
     Camera* camera,
     SrvManager* srvManager,
-    ParticleType type)
-{
+    ParticleType type) {
     dxCommon_ = dxCommon;
     particleCommon_ = particleCommon;
     camera_ = camera;
@@ -133,8 +132,8 @@ void ParticleSystem::Initialize(
         reinterpret_cast<void**>(&instancingData_));
 
     for (uint32_t i = 0; i < kNumInstance; ++i) {
-        instancingData_[i].WVP = MakeIdentity4x4();
-        instancingData_[i].World = MakeIdentity4x4();
+        instancingData_[i].wvp = MakeIdentity4x4();
+        instancingData_[i].world = MakeIdentity4x4();
         instancingData_[i].color = Vector4(1, 1, 1, 0);
     }
 
@@ -171,15 +170,14 @@ void ParticleSystem::Initialize(
 
 }
 
-void ParticleSystem::ApplyPreset(ParticleType type)
-{
+void ParticleSystem::ApplyPreset(ParticleType type) {
     currentType_ = type;
     const ParticlePreset& preset = GetPreset(type);
 
     emitterParam_ = preset.param;
     modelFileName_ = preset.modelName;
 
-    if (meshType_ == EffectMeshType::Ring) {
+    if (meshType_ == EffectMeshType::kRing) {
         textureFilePath_ = "Resources/gradationLine.png";
     } else {
         textureFilePath_ = "Resources/circle2.png";
@@ -188,7 +186,7 @@ void ParticleSystem::ApplyPreset(ParticleType type)
     TextureManager* texMan = TextureManager::GetInstance();
 
     // Ring のときは専用のグラデーションテクスチャを使う
-    if (meshType_ == EffectMeshType::Ring) {
+    if (meshType_ == EffectMeshType::kRing) {
         textureFilePath_ = "Resources/gradationLine.png";
     } else {
         textureFilePath_ = preset.texturePath;
@@ -214,8 +212,7 @@ bool ParticleSystem::Emit(
     const Vector3& velocity,
     const Vector4& color,
     float lifeTime,
-    float bloomStrength)
-{
+    float bloomStrength) {
     // 寿命がない場合や初期化前の場合は生成しない
     if (lifeTime <= 0.0f || !manualParticleData_) {
         return false;
@@ -261,8 +258,7 @@ bool ParticleSystem::Emit(
     return false;
 }
 
-void ParticleSystem::UpdateManualParticles(float deltaTime)
-{
+void ParticleSystem::UpdateManualParticles(float deltaTime) {
     if (!manualParticleData_) {
         return;
     }
@@ -309,8 +305,7 @@ void ParticleSystem::UpdateManualParticles(float deltaTime)
     }
 }
 
-void ParticleSystem::KillManualParticle(uint32_t index)
-{
+void ParticleSystem::KillManualParticle(uint32_t index) {
     ManualParticle& particle = manualParticles_[index];
 
     // 発光対象がなくなったら、Bloom用の追加描画を省略できるようにする。
@@ -336,8 +331,7 @@ void ParticleSystem::KillManualParticle(uint32_t index)
     WriteBloomParticle(index);
 }
 
-ParticleData ParticleSystem::MakeNewParticle()
-{
+ParticleData ParticleSystem::MakeNewParticle() {
     // ランダム値の分布を用意する
     std::uniform_real_distribution<float> distVel(
         -emitterParam_.velocityRange, emitterParam_.velocityRange);
@@ -362,12 +356,12 @@ ParticleData ParticleSystem::MakeNewParticle()
     p.transform.translate = emitterPosition_;
 
     switch (currentType_) {
-    case ParticleType::CircleBurst:
+    case ParticleType::kCircleBurst:
         // CircleBurst はその場に留める
         p.velocity = { 0.0f, 0.0f, 0.0f };
         break;
 
-    case ParticleType::Explosion:
+    case ParticleType::kExplosion:
         // Explosion は全方向へ強く飛ばす
         p.velocity = {
             distVel(randomEngine_) * 2.0f,
@@ -376,7 +370,7 @@ ParticleData ParticleSystem::MakeNewParticle()
         };
         break;
 
-    case ParticleType::Smoke:
+    case ParticleType::kSmoke:
         // Smoke はゆっくり上方向へ流す
         p.velocity = {
             distVel(randomEngine_) * 0.2f,
@@ -406,8 +400,7 @@ ParticleData ParticleSystem::MakeNewParticle()
     return p;
 }
 
-ParticleData ParticleSystem::MakeDeadParticle()
-{
+ParticleData ParticleSystem::MakeDeadParticle() {
     ParticleData p{};
 
     // DrawInstanced は固定数描画なので未使用個体は見えなくしておく
@@ -423,8 +416,7 @@ ParticleData ParticleSystem::MakeDeadParticle()
     return p;
 }
 
-void ParticleSystem::Update(float deltaTime)
-{
+void ParticleSystem::Update(float deltaTime) {
     if (!camera_) { return; }
 
     // Emit関数で生成した手動パーティクルを更新する
@@ -432,10 +424,10 @@ void ParticleSystem::Update(float deltaTime)
 
 
     // // Cylinder は動かさず、その場に1本だけ置く
-    if (meshType_ == EffectMeshType::Cylinder) {
+    if (meshType_ == EffectMeshType::kCylinder) {
         for (uint32_t i = 0; i < kNumInstance; ++i) {
-            instancingData_[i].World = MakeIdentity4x4();
-            instancingData_[i].WVP = MakeIdentity4x4();
+            instancingData_[i].world = MakeIdentity4x4();
+            instancingData_[i].wvp = MakeIdentity4x4();
             instancingData_[i].color = { 1.0f, 1.0f, 1.0f, 0.0f };
         }
 
@@ -458,8 +450,8 @@ void ParticleSystem::Update(float deltaTime)
         Matrix4x4 wvp = Multiply(world, viewProjection);
 
         // // 1本目だけ表示する
-        instancingData_[0].World = world;
-        instancingData_[0].WVP = wvp;
+        instancingData_[0].world = world;
+        instancingData_[0].wvp = wvp;
         instancingData_[0].color = { 1.0f, 1.0f, 1.0f, 1.0f };
 
         return;
@@ -582,8 +574,7 @@ void ParticleSystem::Update(float deltaTime)
     //}
 }
 
-void ParticleSystem::UpdateViewForDraw()
-{
+void ParticleSystem::UpdateViewForDraw() {
     if (!camera_) { return; }
 
     // 追従や揺れを反映した、描画時点のカメラ行列を使う。
@@ -591,8 +582,7 @@ void ParticleSystem::UpdateViewForDraw()
     perViewData_->billboardMatrix = camera_->GetBillboardMatrix();
 }
 
-void ParticleSystem::Draw()
-{
+void ParticleSystem::Draw() {
     UpdateViewForDraw();
     particleCommon_->CommonDrawSetting(blendMode_);
     ID3D12GraphicsCommandList* cmd = dxCommon_->GetCommandList();
@@ -628,8 +618,7 @@ void ParticleSystem::Draw()
 
 }
 
-bool ParticleSystem::IsSegmentVisible(const Vector3& start, const Vector3& end) const
-{
+bool ParticleSystem::IsSegmentVisible(const Vector3& start, const Vector3& end) const {
     if (!camera_) { return true; }
     const Matrix4x4& matrix = camera_->GetViewProjectionMatrix();
     const auto clip = [&](const Vector3& p) {
@@ -654,8 +643,7 @@ bool ParticleSystem::IsSegmentVisible(const Vector3& start, const Vector3& end) 
     return true;
 }
 
-void ParticleSystem::DrawBloom()
-{
+void ParticleSystem::DrawBloom() {
     if (!bloomParticleData_ || bloomParticleCount_ == 0) { return; }
     UpdateViewForDraw();
     // 位置・寿命・深度判定は通常描画と同じにし、指定した粒子の光だけを描く。
@@ -668,14 +656,13 @@ void ParticleSystem::DrawBloom()
     if (mesh_) { mesh_->DrawInstanced(kNumInstance); }
 }
 
-void ParticleSystem::ShowImGui(const char* windowName)
-{
+void ParticleSystem::ShowImGui(const char* windowName) {
 #ifdef USE_IMGUI
     ImGui::Begin(windowName);
 
     const char* meshItems[] = { "Plane", "Ring", "Cylinder" };
 
-    int currentMesh = static_cast<int>(meshType_);
+    std::int32_t currentMesh = static_cast<std::int32_t>(meshType_);
     if (ImGui::Combo("Mesh Type", &currentMesh, meshItems, IM_ARRAYSIZE(meshItems))) {
         // // ImGui で選んだ形状に切り替える
         SetMeshType(static_cast<EffectMeshType>(currentMesh));
@@ -689,7 +676,7 @@ void ParticleSystem::ShowImGui(const char* windowName)
     // // 放出設定を調整する
     ImGui::Checkbox("Is Emitting", &isEmitting_);
     ImGui::SliderFloat("Emit Interval", &emitterSphere_.frequency, 0.01f, 1.0f);
-    ImGui::SliderInt("Emit Count", reinterpret_cast<int*>(&emitterSphere_.count), 1, 10);
+    ImGui::SliderInt("Emit Count", reinterpret_cast<std::int32_t*>(&emitterSphere_.count), 1, 10);
 
 
     // // 速度を調整する
@@ -714,13 +701,12 @@ void ParticleSystem::ShowImGui(const char* windowName)
 }
 
 
-void ParticleSystem::SetMeshType(EffectMeshType type)
-{
+void ParticleSystem::SetMeshType(EffectMeshType type) {
     // // 新しい形状を保存する
     meshType_ = type;
 
     // // 使用するテクスチャを形状に合わせて切り替える
-    if (meshType_ == EffectMeshType::Ring || meshType_ == EffectMeshType::Cylinder) {
+    if (meshType_ == EffectMeshType::kRing || meshType_ == EffectMeshType::kCylinder) {
         textureFilePath_ = "Resources/gradationLine.png";
     } else {
         textureFilePath_ = "Resources/circle2.png";
@@ -740,8 +726,7 @@ void ParticleSystem::SetMeshType(EffectMeshType type)
     }
 }
 
-void ParticleSystem::InitializeManualParticleResource()
-{
+void ParticleSystem::InitializeManualParticleResource() {
     // CPUから毎フレーム書き込めるStructuredBufferを作る
     manualParticleResource_ =
         dxCommon_->CreateBufferResource(sizeof(ParticleCS) * kNumInstance);
@@ -773,8 +758,7 @@ void ParticleSystem::InitializeManualParticleResource()
     }
 }
 
-void ParticleSystem::InitializeBloomParticleResource()
-{
+void ParticleSystem::InitializeBloomParticleResource() {
     bloomParticleResource_ = dxCommon_->CreateBufferResource(sizeof(ParticleCS)*kNumInstance);
     const HRESULT hr = bloomParticleResource_->Map(0, nullptr, reinterpret_cast<void**>(&bloomParticleData_));
     assert(SUCCEEDED(hr));
@@ -786,8 +770,7 @@ void ParticleSystem::InitializeBloomParticleResource()
     for (uint32_t index = 0; index < kNumInstance; ++index) { WriteBloomParticle(index); }
 }
 
-void ParticleSystem::WriteBloomParticle(uint32_t index)
-{
+void ParticleSystem::WriteBloomParticle(uint32_t index) {
     if (!bloomParticleData_) { return; }
     const ManualParticle& particle = manualParticles_[index];
     ParticleCS data = particle.gpuData;
@@ -803,8 +786,7 @@ void ParticleSystem::WriteBloomParticle(uint32_t index)
 }
 
 // GPU Particle 用 Resource と View を作る
-void ParticleSystem::InitializeGPUParticleResource()
-{
+void ParticleSystem::InitializeGPUParticleResource() {
     // GPU が自由に読み書きできる Particle 配列を作る
     particleResource_ =
         dxCommon_->CreateUAVBufferResource(sizeof(ParticleCS) * kNumInstance);
@@ -835,8 +817,7 @@ void ParticleSystem::InitializeGPUParticleResource()
 }
 
 // VertexShader 用の PerView 定数バッファを作る
-void ParticleSystem::InitializePerViewResource()
-{
+void ParticleSystem::InitializePerViewResource() {
     perViewResource_ =
         dxCommon_->CreateBufferResource(sizeof(ParticlePerView));
 
@@ -850,8 +831,7 @@ void ParticleSystem::InitializePerViewResource()
 }
 
 // ComputeShader で Particle を初期化する
-void ParticleSystem::InitializeParticleCS()
-{
+void ParticleSystem::InitializeParticleCS() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     // ComputeShader 用の RootSignature と PSO を設定する
@@ -868,13 +848,13 @@ void ParticleSystem::InitializeParticleCS()
     commandList->ResourceBarrier(1, &barrierToUav);
 
     // u0 : Particleデータ
-    commandList->SetComputeRootDescriptorTable(ParticleInitializeBinding::kParticles, particleUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(particleInitializeBinding::kParticles, particleUavHandleGPU_);
 
     // u1 : FreeListの先頭Index
-    commandList->SetComputeRootDescriptorTable(ParticleInitializeBinding::kFreeListIndex, freeListIndexUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(particleInitializeBinding::kFreeListIndex, freeListIndexUavHandleGPU_);
 
     // u2 : FreeList本体
-    commandList->SetComputeRootDescriptorTable(ParticleInitializeBinding::kFreeList, freeListUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(particleInitializeBinding::kFreeList, freeListUavHandleGPU_);
 
 
     // 10 個の Particle を初期化するので 1 グループだけ起動する
@@ -902,8 +882,7 @@ void ParticleSystem::InitializeParticleCS()
 }
 
 // GPU発生用EmitterのConstantBufferを作る
-void ParticleSystem::InitializeEmitterResource()
-{
+void ParticleSystem::InitializeEmitterResource() {
     emitterResource_ = dxCommon_->CreateBufferResource(sizeof(EmitterSphere));
 
     emitterResource_->Map(
@@ -916,8 +895,7 @@ void ParticleSystem::InitializeEmitterResource()
 }
 
 // GPU発生用PerFrameのConstantBufferを作る
-void ParticleSystem::InitializePerFrameResourceForCS()
-{
+void ParticleSystem::InitializePerFrameResourceForCS() {
     perFrameResourceForCS_ = dxCommon_->CreateBufferResource(sizeof(PerFrame));
 
     perFrameResourceForCS_->Map(
@@ -930,8 +908,7 @@ void ParticleSystem::InitializePerFrameResourceForCS()
 }
 
 // GPU発生用FreeListのUAVを作る
-void ParticleSystem::InitializeFreeListResource()
-{
+void ParticleSystem::InitializeFreeListResource() {
     // FreeListの現在位置だけを保持する1要素のUAVを作る
     freeListIndexResource_ = dxCommon_->CreateUAVBufferResource(sizeof(int32_t));
 
@@ -966,8 +943,7 @@ void ParticleSystem::InitializeFreeListResource()
 }
 
 // 毎フレームGPUでParticleを発生させる
-void ParticleSystem::DispatchEmitParticleCS()
-{
+void ParticleSystem::DispatchEmitParticleCS() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     // 発生用ComputeShaderを使う設定にする
@@ -985,22 +961,22 @@ void ParticleSystem::DispatchEmitParticleCS()
 
     // b0 : Emitter
     commandList->SetComputeRootConstantBufferView(
-        ParticleEmitBinding::kEmitter,
+        particleEmitBinding::kEmitter,
         emitterResource_->GetGPUVirtualAddress());
 
     // b1 : PerFrame
     commandList->SetComputeRootConstantBufferView(
-        ParticleEmitBinding::kFrame,
+        particleEmitBinding::kFrame,
         perFrameResourceForCS_->GetGPUVirtualAddress());
 
     // u0 : Particle
-    commandList->SetComputeRootDescriptorTable(ParticleEmitBinding::kParticles, particleUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(particleEmitBinding::kParticles, particleUavHandleGPU_);
 
     // u1 : FreeListの先頭Index
-    commandList->SetComputeRootDescriptorTable(ParticleEmitBinding::kFreeListIndex, freeListIndexUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(particleEmitBinding::kFreeListIndex, freeListIndexUavHandleGPU_);
 
     // u2 : FreeList本体
-    commandList->SetComputeRootDescriptorTable(ParticleEmitBinding::kFreeList, freeListUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(particleEmitBinding::kFreeList, freeListUavHandleGPU_);
 
 
     // Emitterは1個だけなので1thread groupでよい
@@ -1008,8 +984,7 @@ void ParticleSystem::DispatchEmitParticleCS()
 }
 
 // 毎フレームGPUでParticleを更新する
-void ParticleSystem::DispatchUpdateParticleCS()
-{
+void ParticleSystem::DispatchUpdateParticleCS() {
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
     // 更新用ComputeShaderを使う設定にする
@@ -1017,17 +992,17 @@ void ParticleSystem::DispatchUpdateParticleCS()
 
     // b0 : PerFrame
     commandList->SetComputeRootConstantBufferView(
-        ParticleUpdateBinding::kFrame,
+        particleUpdateBinding::kFrame,
         perFrameResourceForCS_->GetGPUVirtualAddress());
 
     // u0 : Particle
-    commandList->SetComputeRootDescriptorTable(ParticleUpdateBinding::kParticles, particleUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(particleUpdateBinding::kParticles, particleUavHandleGPU_);
 
     // u1 : FreeListの先頭Index
-    commandList->SetComputeRootDescriptorTable(ParticleUpdateBinding::kFreeListIndex, freeListIndexUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(particleUpdateBinding::kFreeListIndex, freeListIndexUavHandleGPU_);
 
     // u2 : FreeList本体
-    commandList->SetComputeRootDescriptorTable(ParticleUpdateBinding::kFreeList, freeListUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(particleUpdateBinding::kFreeList, freeListUavHandleGPU_);
 
 
     // 1024個をまとめて更新する
@@ -1059,22 +1034,22 @@ void ParticleSystem::RebuildMesh() {
     if (!dxCommon_) { return; }
     // 種類の選択は生成時に限定し、その後は共通インターフェースで所有する。
     switch (meshType_) {
-    case EffectMeshType::Ring: {
+    case EffectMeshType::kRing: {
         auto mesh = std::make_unique<Ring>();
         mesh->Initialize(dxCommon_);
         mesh_ = std::move(mesh);
         break;
     }
-    case EffectMeshType::Cylinder: {
+    case EffectMeshType::kCylinder: {
         auto mesh = std::make_unique<Cylinder>();
         mesh->Initialize(dxCommon_);
         mesh_ = std::move(mesh);
         break;
     }
-    case EffectMeshType::Plane:
+    case EffectMeshType::kPlane:
         mesh_ = std::make_unique<PlaneParticleMesh>(modelFileName_);
         break;
     }
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

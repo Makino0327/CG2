@@ -3,10 +3,10 @@
 #include "../../../Resources/shaders/RenderDimensions.h"
 #include <vector>
 
-#include "../../animation/Skeleton.h"
+#include "../../Animation/Skeleton.h"
 #include "DebugLine3D.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 class DebugSkeletonRenderer {
 public:
@@ -68,4 +68,4 @@ private:
     Vector2 screenSize_ = { CG2_RENDER_WIDTH, CG2_RENDER_HEIGHT };
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

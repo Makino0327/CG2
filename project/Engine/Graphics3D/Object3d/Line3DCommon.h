@@ -1,8 +1,8 @@
 #pragma once
-#include "../../base/DirectX/DirectXCommon.h"
-#include "../../base/srv/SrvManager.h"
+#include "../../Base/DirectX/DirectXCommon.h"
+#include "../../Base/Srv/SrvManager.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 class Line3DCommon {
 public:
@@ -33,4 +33,4 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> depthTestPipelineState_;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

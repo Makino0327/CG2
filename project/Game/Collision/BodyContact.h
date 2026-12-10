@@ -1,26 +1,26 @@
 #pragma once
+#include <cstdint>
 
 #include "Collision.h"
-#include "../../scene/LevelLoader.h"
+#include "../../Scene/LevelLoader.h"
 
-namespace BodyContact {
+namespace bodyContact {
     // 壁を越えない押し戻しの分割幅と、接触を解消する余白。
     inline constexpr float kMoveStepDistance = 0.1f;
     inline constexpr float kContactEpsilon = 0.0001f;
     inline constexpr float kContactClearance = 0.01f;
 
     // 押し戻しを小分けにし、壁の手前で止めながら水平に移動する。
-    inline CG2Engine::Vector3 Move(const CG2Engine::Vector3& startPosition, const CG2Engine::Vector3& movement, float radius,
+    inline cg2Engine::Vector3 Move(const cg2Engine::Vector3& startPosition, const cg2Engine::Vector3& movement, float radius,
         const std::vector<LevelColliderData>* walls,
-        const std::vector<LevelColliderData>* floors)
-    {
+        const std::vector<LevelColliderData>* floors) {
         // 衝突補正に使う作業用の座標を用意する。
-        CG2Engine::Vector3 position = startPosition;
+        cg2Engine::Vector3 position = startPosition;
         const float distance = std::sqrt(movement.x * movement.x + movement.z * movement.z);
-        const int steps = (std::max)(1, static_cast<int>(std::ceil(distance / kMoveStepDistance)));
-        const CG2Engine::Vector3 step{ movement.x / steps, 0.0f, movement.z / steps };
-        for (int i = 0; i < steps; ++i) {
-            CG2Engine::Vector3 next = position;
+        const std::int32_t steps = (std::max)(1, static_cast<std::int32_t>(std::ceil(distance / kMoveStepDistance)));
+        const cg2Engine::Vector3 step{ movement.x / steps, 0.0f, movement.z / steps };
+        for (std::int32_t i = 0; i < steps; ++i) {
+            cg2Engine::Vector3 next = position;
             next.x += step.x;
             if (walls) {
                 for (const auto& wall : *walls) {
@@ -76,10 +76,9 @@ namespace BodyContact {
     // 両者へ押し戻しを分配し、壁で動けなかった分は反対側へ受け持たせる。
     inline bool Separate(SphereCollider& player, SphereCollider& enemy,
         const std::vector<LevelColliderData>* walls,
-        const std::vector<LevelColliderData>* floors)
-    {
+        const std::vector<LevelColliderData>* floors) {
         if (!Collision::IsHit(player, enemy)) { return false; }
-        CG2Engine::Vector3 direction{ player.center.x - enemy.center.x, 0.0f,
+        cg2Engine::Vector3 direction{ player.center.x - enemy.center.x, 0.0f,
             player.center.z - enemy.center.z };
         const float distance = std::sqrt(direction.x * direction.x + direction.z * direction.z);
         if (distance > kContactEpsilon) {

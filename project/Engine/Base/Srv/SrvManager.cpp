@@ -1,24 +1,22 @@
 #include "SrvManager.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-const uint32_t SrvManager::kMaxSRVCount_ = 512;
+const uint32_t SrvManager::kMaxSrvCount = 512;
 
-void SrvManager::Initialize(DirectXCommon* dxCommon)
-{
+void SrvManager::Initialize(DirectXCommon* dxCommon) {
 	directXCommon_ = dxCommon;
 	// でスクリプタヒープの生成
 	descriptorHeap_ = directXCommon_->CreateDescriptorHeap(
 		D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-		kMaxSRVCount_,
+		kMaxSrvCount,
 		true);
 	// でスクリプターサイズの取得
 	descriptorSize_ = dxCommon->GetDevice()->GetDescriptorHandleIncrementSize(
 		D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 }
 
-uint32_t SrvManager::Allocate()
-{
+uint32_t SrvManager::Allocate() {
 	// 返却済みの番号があれば、それを先に再利用する。
 	if (!freeIndices_.empty()) {
 		const uint32_t reused = freeIndices_.back();
@@ -27,7 +25,7 @@ uint32_t SrvManager::Allocate()
 	}
 
 	// 上限チェック（資料の assert）
-	assert(useIndex_ < kMaxSRVCount_);
+	assert(useIndex_ < kMaxSrvCount);
 
 	// returnする番号を一旦保存
 	uint32_t index = useIndex_;
@@ -39,15 +37,13 @@ uint32_t SrvManager::Allocate()
 	return index;
 }
 
-D3D12_CPU_DESCRIPTOR_HANDLE SrvManager::GetCPUDescriptorHandle(uint32_t index)
-{
+D3D12_CPU_DESCRIPTOR_HANDLE SrvManager::GetCPUDescriptorHandle(uint32_t index) {
 	D3D12_CPU_DESCRIPTOR_HANDLE handleCPU = descriptorHeap_->GetCPUDescriptorHandleForHeapStart();
 	handleCPU.ptr += (descriptorSize_ * index);
 	return handleCPU;
 }
 
-D3D12_GPU_DESCRIPTOR_HANDLE SrvManager::GetGPUDescriptorHandle(uint32_t index)
-{
+D3D12_GPU_DESCRIPTOR_HANDLE SrvManager::GetGPUDescriptorHandle(uint32_t index) {
 	D3D12_GPU_DESCRIPTOR_HANDLE handleGPU = descriptorHeap_->GetGPUDescriptorHandleForHeapStart();
 	handleGPU.ptr += (descriptorSize_ * index);
 	return handleGPU;
@@ -59,8 +55,7 @@ D3D12_GPU_DESCRIPTOR_HANDLE SrvManager::GetGPUDescriptorHandle(uint32_t index)
 void SrvManager::CreateSRVforTexture2D(
 	uint32_t srvIndex,
 	ID3D12Resource* pResource,
-	const DirectX::TexMetadata& metadata)
-{
+	const DirectX::TexMetadata& metadata) {
 	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
 	srvDesc.Format = metadata.format;
 	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
@@ -89,8 +84,7 @@ void SrvManager::CreateSRVforStructuredBuffer(
 	uint32_t srvIndex,
 	ID3D12Resource* pResource,
 	UINT numElements,
-	UINT structureByteStride)
-{
+	UINT structureByteStride) {
 	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
 	srvDesc.Format = DXGI_FORMAT_UNKNOWN;
 	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
@@ -107,8 +101,7 @@ void SrvManager::CreateSRVforStructuredBuffer(
 		GetCPUDescriptorHandle(srvIndex));
 }
 
-void SrvManager::PreDraw()
-{
+void SrvManager::PreDraw() {
 	// 描画用のデスクリプタヒープをセット
 	ID3D12DescriptorHeap* descriptorHeaps[] = { descriptorHeap_.Get() };
 	directXCommon_->GetCommandList()->SetDescriptorHeaps(
@@ -116,32 +109,28 @@ void SrvManager::PreDraw()
 		descriptorHeaps);
 }
 
-void SrvManager::SetGraphicsRootDescriptorTable(UINT RootParameterIndex, uint32_t srvIndex)
-{
+void SrvManager::SetGraphicsRootDescriptorTable(UINT rootParameterIndex, uint32_t srvIndex) {
 	directXCommon_->GetCommandList()->SetGraphicsRootDescriptorTable(
-		RootParameterIndex,
+		rootParameterIndex,
 		GetGPUDescriptorHandle(srvIndex));
 }
 
-void SrvManager::Free(uint32_t index)
-{
+void SrvManager::Free(uint32_t index) {
 	// 未使用の番号や二重の返却は受け付けない。
 	assert(index < useIndex_);
 	assert(std::find(freeIndices_.begin(), freeIndices_.end(), index) == freeIndices_.end());
 	freeIndices_.push_back(index);
 }
 
-bool SrvManager::CanAllocate() const
-{
+bool SrvManager::CanAllocate() const {
 	// 上限に達していなければ true
-	return !freeIndices_.empty() || useIndex_ < kMaxSRVCount_;
+	return !freeIndices_.empty() || useIndex_ < kMaxSrvCount;
 }
 
 void SrvManager::CreateSRVForRenderTexture(
 	uint32_t srvIndex,
 	ID3D12Resource* pResource,
-	DXGI_FORMAT format)
-{
+	DXGI_FORMAT format) {
 	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
 	srvDesc.Format = format;
 	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
@@ -159,8 +148,7 @@ void SrvManager::CreateUAVforStructuredBuffer(
 	uint32_t uavIndex,
 	ID3D12Resource* pResource,
 	UINT numElements,
-	UINT structureByteStride)
-{
+	UINT structureByteStride) {
 	// UAV 用の設定を行う
 	D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc{};
 	uavDesc.Format = DXGI_FORMAT_UNKNOWN;
@@ -183,8 +171,7 @@ void SrvManager::CreateUAVforStructuredBuffer(
 
 void SrvManager::CreateSRVForDepthTexture(
 	uint32_t srvIndex,
-	ID3D12Resource* pResource)
-{
+	ID3D12Resource* pResource) {
 	D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc{};
 	srvDesc.Format = DXGI_FORMAT_R32_FLOAT; // // Depthをfloat1として読む
 	srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
@@ -197,4 +184,4 @@ void SrvManager::CreateSRVForDepthTexture(
 		GetCPUDescriptorHandle(srvIndex));
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

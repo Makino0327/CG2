@@ -5,13 +5,13 @@
 #include <string>
 #include <vector>
 
-#include "../../engine/math/Math.h"
+#include "../../Engine/Math/Math.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 class Object3d;
 class Object3dCommon;
 class Camera;
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり
 
 // 1つの描画オブジェクトを巡回地点に沿って動かす。
 class WaypointMover {
@@ -20,18 +20,18 @@ public:
     WaypointMover();
 
     // 内部の描画オブジェクトを生成し、カメラを設定する。
-    void Initialize(CG2Engine::Object3dCommon* object3dCommon, CG2Engine::Camera* camera);
+    void Initialize(cg2Engine::Object3dCommon* object3dCommon, cg2Engine::Camera* camera);
 
     // 描画に使用するモデル名を設定する。
     void SetModel(const std::string& fileName);
 
     // 初期位置・回転・拡大率を設定する。
-    void SetPosition(const CG2Engine::Vector3& position);
-    void SetRotation(const CG2Engine::Vector3& rotation);
-    void SetScale(const CG2Engine::Vector3& scale);
+    void SetPosition(const cg2Engine::Vector3& position);
+    void SetRotation(const cg2Engine::Vector3& rotation);
+    void SetScale(const cg2Engine::Vector3& scale);
 
     // 移動に使用する巡回地点を設定する。
-    void SetWaypoints(const std::vector<CG2Engine::Vector3>& waypoints);
+    void SetWaypoints(const std::vector<cg2Engine::Vector3>& waypoints);
 
     // 移動速度と巡回の繰り返しを設定する。
     void SetMoveSpeed(float moveSpeed);
@@ -59,11 +59,11 @@ public:
     uint32_t GetWaypointCount() const { return static_cast<uint32_t>(waypoints_.size()); }
     // 内部オブジェクトは渡さず、必要な状態だけを値で返す。
     bool IsInitialized() const { return object3d_ != nullptr; }
-    CG2Engine::Vector3 GetPosition() const;
-    CG2Engine::Vector3 GetRotation() const;
+    cg2Engine::Vector3 GetPosition() const;
+    cg2Engine::Vector3 GetRotation() const;
 
     // 現在向かっているウェイポイント位置を返す
-    CG2Engine::Vector3 GetCurrentWaypointPosition() const;
+    cg2Engine::Vector3 GetCurrentWaypointPosition() const;
 
     // ウェイポイントへ到着扱いにする距離を返す
     float GetReachDistance() const { return reachDistance_; }
@@ -80,12 +80,12 @@ private:
     // 次に向かう巡回地点の番号を求める。
     uint32_t GetNextWaypointIndex() const;
     // 目的地へ向くための水平角を求める。
-    float CalculateTargetYaw(const CG2Engine::Vector3& from, const CG2Engine::Vector3& to) const;
+    float CalculateTargetYaw(const cg2Engine::Vector3& from, const cg2Engine::Vector3& to) const;
 
 private:
-    std::unique_ptr<CG2Engine::Object3d> object3d_;
+    std::unique_ptr<cg2Engine::Object3d> object3d_;
 
-    std::vector<CG2Engine::Vector3> waypoints_;
+    std::vector<cg2Engine::Vector3> waypoints_;
     uint32_t currentWaypointIndex_ = 0;
     const State* state_ = nullptr; // 現在の巡回状態を保持する。
 

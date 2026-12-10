@@ -1,6 +1,7 @@
+#include <cstdint>
 #include "ImGuiManager.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 #ifdef USE_IMGUI
 namespace {
@@ -8,8 +9,7 @@ namespace {
 void AllocateImGuiSrvDescriptor(
     ImGui_ImplDX12_InitInfo* info,
     D3D12_CPU_DESCRIPTOR_HANDLE* outCpuHandle,
-    D3D12_GPU_DESCRIPTOR_HANDLE* outGpuHandle)
-{
+    D3D12_GPU_DESCRIPTOR_HANDLE* outGpuHandle) {
     // Allocate SRV descriptors for ImGui font and user textures from the engine SRV manager.
     SrvManager* srvManager = static_cast<SrvManager*>(info->UserData);
     const uint32_t srvIndex = srvManager->Allocate();
@@ -20,8 +20,7 @@ void AllocateImGuiSrvDescriptor(
 void FreeImGuiSrvDescriptor(
     ImGui_ImplDX12_InitInfo*,
     D3D12_CPU_DESCRIPTOR_HANDLE,
-    D3D12_GPU_DESCRIPTOR_HANDLE)
-{
+    D3D12_GPU_DESCRIPTOR_HANDLE) {
     // SrvManager currently has no free-list, so ImGui descriptor release is a no-op.
 }
 
@@ -32,8 +31,7 @@ void ImGuiManager::Initialize(
     [[maybe_unused]] WinApp* winApp,
     [[maybe_unused]] DirectXCommon* dxCommon,
     [[maybe_unused]] SrvManager* srvManager,
-    [[maybe_unused]] ID3D12DescriptorHeap* srvHeap)
-{
+    [[maybe_unused]] ID3D12DescriptorHeap* srvHeap) {
 #ifdef USE_IMGUI
     dxCommon_ = dxCommon;
     srvHeap_ = srvHeap;
@@ -52,7 +50,7 @@ void ImGuiManager::Initialize(
     ImGui_ImplDX12_InitInfo initInfo{};
     initInfo.Device = dxCommon->GetDevice();
     initInfo.CommandQueue = dxCommon->GetCommandQueue();
-    initInfo.NumFramesInFlight = static_cast<int>(dxCommon->GetSwapChainResourcesNum());
+    initInfo.NumFramesInFlight = static_cast<std::int32_t>(dxCommon->GetSwapChainResourcesNum());
     initInfo.RTVFormat = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     initInfo.SrvDescriptorHeap = srvManager->GetDescriptorHeap();
     initInfo.SrvDescriptorAllocFn = AllocateImGuiSrvDescriptor;
@@ -62,8 +60,7 @@ void ImGuiManager::Initialize(
 #endif
 }
 
-void ImGuiManager::Finalize()
-{
+void ImGuiManager::Finalize() {
 #ifdef USE_IMGUI
     ImGui_ImplDX12_Shutdown();
     ImGui_ImplWin32_Shutdown();
@@ -71,8 +68,7 @@ void ImGuiManager::Finalize()
 #endif
 }
 
-void ImGuiManager::Begin()
-{
+void ImGuiManager::Begin() {
 #ifdef USE_IMGUI
     // Start a new ImGui frame.
     ImGui_ImplDX12_NewFrame();
@@ -84,15 +80,13 @@ void ImGuiManager::Begin()
 #endif
 }
 
-void ImGuiManager::End()
-{
+void ImGuiManager::End() {
 #ifdef USE_IMGUI
     ImGui::Render();
 #endif
 }
 
-void ImGuiManager::Draw()
-{
+void ImGuiManager::Draw() {
 #ifdef USE_IMGUI
     ID3D12GraphicsCommandList* commandList = dxCommon_->GetCommandList();
 
@@ -105,4 +99,4 @@ void ImGuiManager::Draw()
 #endif
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

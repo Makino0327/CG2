@@ -1,24 +1,25 @@
+#include <cstdint>
 #include "ResultScene.h"
-#include "../../engine/base/winapp/WinApp.h"
+#include "../../Engine/Base/WinApp/WinApp.h"
 #include <algorithm>
-#include "../../engine/utils/Logger.h"
+#include "../../Engine/Utils/Logger.h"
 #include <cassert>
 #include <cmath>
 #include <format>
-#include "../../engine/2d/sprite/Sprite.h"
-#include "../../engine/2d/sprite/SpriteCommon.h"
-#include "../../engine/particle/Particle.h"
-#include "../../engine/input/Input.h"
-#include "../../engine/base/offscreen/OffscreenRenderer.h"
+#include "../../Engine/Graphics2D/Sprite/Sprite.h"
+#include "../../Engine/Graphics2D/Sprite/SpriteCommon.h"
+#include "../../Engine/Particle/Particle.h"
+#include "../../Engine/Input/Input.h"
+#include "../../Engine/Base/Offscreen/OffscreenRenderer.h"
 #include "../SceneManager.h"
 #include "../TransitionScanEffect.h"
-#include "../title/TitleScene.h"
-#include "../gameplay/GamePlayScene.h"
-#include "../gameover/GameOverEffect.h"
+#include "../Title/TitleScene.h"
+#include "../GamePlay/GamePlayScene.h"
+#include "../GameOver/GameOverEffect.h"
 
 namespace {
     // 決定後の暗転時間は、すべてのリザルトで共通にする。
-    constexpr int kFadeDuration = 30;
+    constexpr std::int32_t kFadeDuration = 30;
 }
 
 // クリアとゲームオーバーの表示内容に関係なく、同じ進行状態を利用する。
@@ -78,7 +79,7 @@ public:
         if (owner.transitionTimer_ != kFadeDuration) { return; }
         // 遷移要求は暗転が終わった状態自身が一度だけ出す。
         if (owner.demoMode_) { owner.demoRestartReady_ = true; }
-        else if (owner.buttonActions_[owner.selectedButton_] == Action::Restart) {
+        else if (owner.buttonActions_[owner.selectedButton_] == Action::kRestart) {
             owner.GetSceneManager()->SetNextScene(std::make_unique<GamePlayScene>());
         } else { owner.GetSceneManager()->SetNextScene(std::make_unique<TitleScene>()); }
         owner.ChangeState(GetState<FinishedState>());
@@ -97,13 +98,13 @@ public:
 };
 
 template<class T>
-const ResultScene::State& ResultScene::GetState() { static const T state; return state; }
+const ResultScene::State& ResultScene::GetState() { static const T sTate; return sTate; }
 ResultScene::ResultScene() : state_(&GetState<PresentingState>()) {}
 void ResultScene::ChangeState(const State& state) { state_ = &state; }
 bool ResultScene::IsLeaving() const { return state_->IsLeaving(); }
 ResultScene::~ResultScene() = default;
 
-void ResultScene::ConfigureMenu(const MenuLayout& layout, const std::initializer_list<Action>& actions, int demoConfirmFrame) {
+void ResultScene::ConfigureMenu(const MenuLayout& layout, const std::initializer_list<Action>& actions, std::int32_t demoConfirmFrame) {
     // 配置と移動先をまとめて設定し、部分的な変更で不整合を作らない。
     menuLayout_ = layout;
     // メニューで後から使う移動先をメンバーに保存する。
@@ -111,37 +112,37 @@ void ResultScene::ConfigureMenu(const MenuLayout& layout, const std::initializer
     demoConfirmFrame_ = demoConfirmFrame;
 }
 
-CG2Engine::Sprite* ResultScene::CreateUiRect(const CG2Engine::Vector2& position, const CG2Engine::Vector2& size, const CG2Engine::Vector4& color) {
+cg2Engine::Sprite* ResultScene::CreateUiRect(const cg2Engine::Vector2& position, const cg2Engine::Vector2& size, const cg2Engine::Vector4& color) {
     // 白いテクスチャへ色を付け、背景と枠線を作る
-    auto sprite = std::make_unique<CG2Engine::Sprite>();
+    auto sprite = std::make_unique<cg2Engine::Sprite>();
     sprite->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/white1x1.png");
     sprite->SetPosition(position);
     sprite->SetSize(size);
     sprite->SetColor(color);
     sprite->Update();
-    CG2Engine::Sprite* result = sprite.get();
+    cg2Engine::Sprite* result = sprite.get();
     uiSprites_.push_back(std::move(sprite));
     return result;
 }
 
-CG2Engine::Sprite* ResultScene::CreateLabel(const CG2Engine::Vector2& textureLeftTop, const CG2Engine::Vector2& textureSize,
-    const CG2Engine::Vector2& position, const CG2Engine::Vector2& size, const char* texture) {
+cg2Engine::Sprite* ResultScene::CreateLabel(const cg2Engine::Vector2& textureLeftTop, const cg2Engine::Vector2& textureSize,
+    const cg2Engine::Vector2& position, const cg2Engine::Vector2& size, const char* texture) {
     // 文字画像の指定範囲を切り出す。日本語フォントの実行時読み込みは不要
-    auto sprite = std::make_unique<CG2Engine::Sprite>();
+    auto sprite = std::make_unique<cg2Engine::Sprite>();
     sprite->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), texture);
     sprite->SetTextureLeftTop(textureLeftTop);
     sprite->SetTextureSize(textureSize);
     sprite->SetPosition(position);
     sprite->SetSize(size);
     sprite->Update();
-    CG2Engine::Sprite* result = sprite.get();
+    cg2Engine::Sprite* result = sprite.get();
     uiSprites_.push_back(std::move(sprite));
     return result;
 }
 
-CG2Engine::Sprite* ResultScene::CreateBackground(const CG2Engine::Vector4& color) {
+cg2Engine::Sprite* ResultScene::CreateBackground(const cg2Engine::Vector4& color) {
     // 背景は派生側で先に描くため、共通の前景描画から除外する。
-    background_ = CreateUiRect({0,0}, {CG2Engine::WinApp::kClientWidth, CG2Engine::WinApp::kClientHeight}, color);
+    background_ = CreateUiRect({0,0}, {cg2Engine::WinApp::kClientWidth, cg2Engine::WinApp::kClientHeight}, color);
     return background_;
 }
 
@@ -162,15 +163,15 @@ void ResultScene::Initialize() {
     if (GetContext().offscreenRenderer) {
         // 本編の死亡時の白黒や構え演出を持ち越さない
         GetContext().offscreenRenderer->ResetDamageFeedback();
-        GetContext().offscreenRenderer->SetPostEffectType(CG2Engine::PostEffectType::Copy);
-        for (int effect = 0; effect < static_cast<int>(CG2Engine::PostEffectType::Count); ++effect) {
-            GetContext().offscreenRenderer->SetPostEffectEnabled(static_cast<CG2Engine::PostEffectType>(effect), false);
+        GetContext().offscreenRenderer->SetPostEffectType(cg2Engine::PostEffectType::kCopy);
+        for (std::int32_t effect = 0; effect < static_cast<std::int32_t>(cg2Engine::PostEffectType::kCount); ++effect) {
+            GetContext().offscreenRenderer->SetPostEffectEnabled(static_cast<cg2Engine::PostEffectType>(effect), false);
         }
         GetContext().offscreenRenderer->StopShockwave();
     }
 
-    directionalLightResource_ = GetContext().dxCommon->CreateBufferResource(sizeof(CG2Engine::DirectionalLight));
-    CG2Engine::DirectionalLight* light = nullptr;
+    directionalLightResource_ = GetContext().dxCommon->CreateBufferResource(sizeof(cg2Engine::DirectionalLight));
+    cg2Engine::DirectionalLight* light = nullptr;
     directionalLightResource_->Map(0, nullptr, reinterpret_cast<void**>(&light));
     light->color = { 1, 1, 1, 1 };
     light->direction = { 0, -1, 0 };
@@ -183,13 +184,13 @@ void ResultScene::Initialize() {
 }
 
 void ResultScene::UpdateMenu() {
-    const int buttonCount = static_cast<int>(buttonActions_.size());
+    const std::int32_t buttonCount = static_cast<std::int32_t>(buttonActions_.size());
     const auto layout = menuLayout_;
     // マウスを動かしたときだけ選択を変え、キーボード操作と競合させない
-    const CG2Engine::Vector2 mouse = GetContext().input->GetMousePosition();
-    const CG2Engine::Vector2 delta = GetContext().input->GetMouseDelta();
-    int hovered = -1;
-    for (int i = 0; i < buttonCount; ++i) {
+    const cg2Engine::Vector2 mouse = GetContext().input->GetMousePosition();
+    const cg2Engine::Vector2 delta = GetContext().input->GetMouseDelta();
+    std::int32_t hovered = -1;
+    for (std::int32_t i = 0; i < buttonCount; ++i) {
         const float y = layout.y + layout.spacing * static_cast<float>(i);
         if (mouse.x >= layout.x && mouse.x <= layout.x+layout.width &&
             mouse.y >= y && mouse.y <= y+layout.height) { hovered = i; }

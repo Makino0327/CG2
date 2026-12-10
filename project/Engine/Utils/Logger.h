@@ -1,11 +1,10 @@
 #pragma once
 #include <string>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-namespace Logger
-{
+namespace logger {
 	void Log(const std::string& message);
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

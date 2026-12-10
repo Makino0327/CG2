@@ -1,17 +1,16 @@
 #pragma once
-#include "../winapp/WinApp.h" // WinAppの型を認識させるために追加
+#include "../WinApp/WinApp.h" // WinAppの型を認識させるために追加
 #include "../DirectX/DirectXCommon.h"
-#include "../srv/SrvManager.h"
+#include "../Srv/SrvManager.h"
 #ifdef USE_IMGUI
 #include "../../../externals/imgui/imgui.h"
 #include "../../../externals/imgui/imgui_impl_win32.h"
 #include "../../../externals/imgui/imgui_impl_dx12.h"
 #endif
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-class ImGuiManager
-{
+class ImGuiManager {
 public:
 	void Initialize(
 		[[maybe_unused]] WinApp* winApp,
@@ -32,4 +31,4 @@ private:
 
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

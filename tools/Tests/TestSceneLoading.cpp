@@ -1,23 +1,24 @@
-#include "../../project/scene/SceneManager.h"
+#include <cstdint>
+#include "../../project/Scene/SceneManager.h"
 #include <cassert>
 #include <iostream>
 #include <memory>
 
 struct State {
-    int begins = 0;
-    int polls = 0;
-    int updates = 0;
-    int draws = 0;
-    int finalizes = 0;
-    int activations = 0;
-    int requiredPolls = 1;
+    std::int32_t begins = 0;
+    std::int32_t polls = 0;
+    std::int32_t updates = 0;
+    std::int32_t draws = 0;
+    std::int32_t finalizes = 0;
+    std::int32_t activations = 0;
+    std::int32_t requiredPolls = 1;
     bool canLeave = true;
     bool keepDrawing = false;
     float transitionFrame = 0.0f;
     float receivedFrame = 0.0f;
 };
 
-class TestScene : public CG2Engine::BaseScene {
+class TestScene : public cg2Engine::BaseScene {
 public:
     explicit TestScene(State& state) : state_(state) {}
     void Initialize() override { assert(GetSceneManager()); ++state_.begins; }
@@ -34,7 +35,7 @@ private:
 };
 
 int main() {
-    CG2Engine::SceneManager manager;
+    cg2Engine::SceneManager manager;
     State title;
     manager.SetNextScene(std::make_unique<TestScene>(title));
     assert(manager.IsLoading());
@@ -48,7 +49,7 @@ int main() {
     title.canLeave = false;
     manager.SetNextScene(std::make_unique<TestScene>(gameplay));
     assert(manager.IsLoading());
-    for (int frame = 0; frame < 2; ++frame) { manager.Update(); manager.Draw(); }
+    for (std::int32_t frame = 0; frame < 2; ++frame) { manager.Update(); manager.Draw(); }
     assert(title.updates == 3 && title.draws == 2 && title.finalizes == 0);
     assert(gameplay.begins == 1 && gameplay.updates == 0 && gameplay.draws == 0);
 
@@ -85,7 +86,7 @@ int main() {
     replacement.canLeave = false;
     manager.SetNextInitializedScene(std::move(preparedScene));
     assert(!manager.IsLoading());
-    for (int frame = 0; frame < 120; ++frame) { manager.Update(); manager.Draw(); }
+    for (std::int32_t frame = 0; frame < 120; ++frame) { manager.Update(); manager.Draw(); }
     assert(prepared.begins == 1 && prepared.polls == 0 && prepared.activations == 0);
     assert(prepared.updates == 0 && replacement.finalizes == 0);
     replacement.canLeave = true;
@@ -107,7 +108,7 @@ int main() {
     manager.Update();
     assert(!manager.IsLoading() && last.activations == 1);
     // 死亡場面からの遷移は準備中も描画し、途中でLoadingの黒画面を挟まない。
-    CG2Engine::SceneManager deathManager;
+    cg2Engine::SceneManager deathManager;
     State dying;
     dying.keepDrawing = true;
     deathManager.SetNextScene(std::make_unique<TestScene>(dying));
@@ -116,7 +117,7 @@ int main() {
     gameOver.requiredPolls = 3;
     deathManager.SetNextScene(std::make_unique<TestScene>(gameOver));
     assert(!deathManager.IsLoading());
-    for (int frame = 0; frame < 2; ++frame) {
+    for (std::int32_t frame = 0; frame < 2; ++frame) {
         deathManager.Update();
         deathManager.Draw();
         assert(!deathManager.IsLoading());

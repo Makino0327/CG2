@@ -1,11 +1,10 @@
 #include "ModelCommon.h"
 
-namespace CG2Engine {
+namespace cg2Engine {
 
-void ModelCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
-{
+void ModelCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
     dxCommon_ = dxCommon;
     srvManager_ = srvManager;
 }
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり

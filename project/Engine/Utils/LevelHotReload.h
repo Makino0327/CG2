@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <string>
 
-namespace CG2Engine {
+namespace cg2Engine {
 
 // レベルJSONなどの更新を監視して、再読み込みすべきタイミングを判定する
 class LevelHotReload {
@@ -41,4 +41,4 @@ private:
     uint32_t stableFrameCount_ = 0;
 };
 
-} // CG2Engine 名前空間の終わり
+} // cg2Engine 名前空間の終わり
