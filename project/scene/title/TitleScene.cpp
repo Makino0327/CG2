@@ -1,4 +1,6 @@
 #include "TitleScene.h"
+#include <numbers>
+#include "../../engine/utils/FrameTiming.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -23,6 +25,63 @@
 #include "../gameplay/GamePlayScene.h"
 
 namespace {
+    // デモの旋回・追跡で方向がゼロに近い場合の判定。
+    const float kTitleDirectionEpsilonSquared = 0.0001f;
+    const float kTitleDirectionEpsilon = 0.0001f;
+
+    // タイトルで敵に射撃を始める距離。
+    const float kTitleShotgunRange = 10.0f;
+    const float kTitleRifleRange = 14.0f;
+
+    // タイトルのデモで使うプールの最大数と事前生成数。
+    constexpr size_t kTitleBulletCapacity = 128;
+    constexpr size_t kTitleFragmentCapacity = 256;
+    constexpr size_t kTitleBulletPrewarmCount = 32;
+    constexpr size_t kTitleFragmentPrewarmCount = 28;
+    constexpr int kTitleShotgunIntervalFrames = 46;
+
+    static_assert(kTitleBulletPrewarmCount <= kTitleBulletCapacity);
+    static_assert(kTitleFragmentPrewarmCount <= kTitleFragmentCapacity);
+
+    // タイトル画面の色と文字の出入り、選択表示の時間。
+    const float kTitleLogoDelayFrames = 8.0f;
+    const float kTitleMenuDelayFrames = 22.0f;
+    const float kTitleRevealFrames = 48.0f;
+    const float kTitleLogoSettleFrames = 72.0f;
+    const float kTitleLogoInitialScaleGain = 0.018f;
+    const int kTitlePowerCycleFrames = 480;
+    const float kTitleDipOpacity = 0.84f;
+    const float kTitleBaseOpacity = 0.97f;
+    const float kTitleOpacityVariation = 0.03f;
+    const float kTitleOpacityFrequency = 0.018f;
+    const float kMenuSelectionSpeed = 0.16f;
+    const float kMenuIdleLabelOpacity = 0.42f;
+    const float kMenuSelectedOpacityGain = 0.58f;
+    const float kMenuUnderlineBaseWidth = 26.0f;
+    const float kMenuUnderlineSelectedGain = 50.0f;
+    const float kMenuUnderlineOpacity = 0.65f;
+    const float kTitleEnemyOrbitDepthScale = 0.75f;
+    const float kTitleAimBlendSeconds = 0.22f;
+    const float kTitleMinShotSpeedScale = 0.85f;
+    const float kTitleMaxShotSpeedScale = 1.08f;
+
+    // ロゴは中央位置を基準に、拡大中も中央からずれないようにする。
+    const Vector2 kTitleLogoCenter{ 640.0f, 236.0f };
+    const Vector2 kTitleLogoSize{ 900.0f, 132.0f };
+    const Vector2 kTitleLogoPosition{
+        kTitleLogoCenter.x - kTitleLogoSize.x * 0.5f,
+        kTitleLogoCenter.y - kTitleLogoSize.y * 0.5f
+    };
+    constexpr int kTitlePowerDipFrames[] = { 401, 402, 409 };
+    const Vector2 kTitleMistFrontPosition{ -120.0f, 350.0f };
+    const Vector2 kTitleMistBackPosition{ -180.0f, 80.0f };
+    const Vector2 kTitleButtonLabelSize{ 240.0f, 36.0f };
+    const float kTitleButtonLabelX = 520.0f;
+    const float kTitleButtonLabelYOffset = 2.0f;
+    const float kTitleUnderlineYOffset = 40.0f;
+    const Vector3 kTitleMenuIndicatorRgb{ 0.61f, 0.14f, 0.14f };
+    const Vector3 kTitleMenuUnderlineRgb{ 0.70f, 0.63f, 0.61f };
+
     // プレイヤーの位置と、武器を切り替える時間（60FPSで6秒）
     constexpr Vector3 kPlayerPosition{ 0.0f, 1.0f, 0.0f };
     // 描画と銃口の座標変換で、同じ大きさと足元補正を使う。
@@ -63,8 +122,8 @@ namespace {
 
     // 角度を -PI ～ PI に収める
     float WrapAngle(float angle) {
-        while (angle > 3.14159265f) { angle -= 6.28318530f; }
-        while (angle < -3.14159265f) { angle += 6.28318530f; }
+        while (angle > std::numbers::pi_v<float>) { angle -= (2.0f * std::numbers::pi_v<float>); }
+        while (angle < -std::numbers::pi_v<float>) { angle += (2.0f * std::numbers::pi_v<float>); }
         return angle;
     }
     constexpr float kEnemyStopDistance = 2.3f;
@@ -141,7 +200,7 @@ public:
     }
     void Update(TitleScene& owner) const override {
         ++owner.transitionFrame_;
-        const int breakFrame = static_cast<int>(std::ceil((ScreenShatter::kBulletFlightTime + ScreenShatter::kBreakDelay) * 60.0f));
+        const int breakFrame = static_cast<int>(std::ceil((ScreenShatter::kBulletFlightTime + ScreenShatter::kBreakDelay)  * FrameTiming::kFramesPerSecond));
         const float scanFrame = static_cast<float>(std::max(0, owner.transitionFrame_ - breakFrame));
         owner.transitionScan_.Update(scanFrame, static_cast<float>(owner.transitionFrame_ >= breakFrame));
     }
@@ -151,8 +210,8 @@ template<class T>
 const TitleScene::State& TitleScene::GetState() { static const T state; return state; }
 void TitleScene::ChangeState(const State& state) { state_ = &state; }
 bool TitleScene::IsStarting() const { return state_->IsStarting(); }
-TitleScene::TitleScene() : state_(&GetState<AppearingState>()), bulletPool_(128),
-    fragmentPool_(std::make_shared<ObjectPool<Object3d>>(256)) {}
+TitleScene::TitleScene() : state_(&GetState<AppearingState>()), bulletPool_(kTitleBulletCapacity),
+    fragmentPool_(std::make_shared<ObjectPool<Object3d>>(kTitleFragmentCapacity)) {}
 TitleScene::~TitleScene() = default;
 
 std::unique_ptr<Object3d> TitleScene::CreateObject(const char* model, const Vector3& position,
@@ -335,8 +394,8 @@ void TitleScene::InitializeTitle() {
     bulletPool_.Reset();
     bullets_.reserve(bulletPool_.GetCapacity());
     // 表示前に弾を準備し、背景の連射で生成と解放を繰り返さないようにする。
-    bulletPool_.Prewarm(32, [this](PlayerBullet& bullet) { bullet.PrepareResources(GetContext().object3dCommon); });
-    fragmentPool_->Prewarm(28, [this](Object3d& object) { object.Initialize(GetContext().object3dCommon); });
+    bulletPool_.Prewarm(kTitleBulletPrewarmCount, [this](PlayerBullet& bullet) { bullet.PrepareResources(GetContext().object3dCommon); });
+    fragmentPool_->Prewarm(kTitleFragmentPrewarmCount, [this](Object3d& object) { object.Initialize(GetContext().object3dCommon); });
     for (int i = 0; i < kInitialEnemies; ++i) { SpawnEnemy(kEnemySpawnRadiusMin + static_cast<float>(i) * 2.0f); }
     spawnTimer_ = kSpawnInterval;
     CreateMenu();
@@ -354,12 +413,12 @@ void TitleScene::InitializeTitle() {
 
 void TitleScene::CreateMenu() {
     // 背景の四辺を暗く落とし、赤白のロゴと中央の戦闘へ視線を集める
-    titleShade_ = CreateUiTexture("Resources/title/title_shade.png", { 0,0 }, { 1280,720 });
-    titleMist_[0] = CreateUiTexture("Resources/title/title_haze.png", { -120,350 }, { 1520,300 });
-    titleMist_[1] = CreateUiTexture("Resources/title/title_haze.png", { -180,80 }, { 1520,250 });
+    titleShade_ = CreateUiTexture("Resources/title/title_shade.png", { 0,0 }, { WinApp::kClientWidth, WinApp::kClientHeight });
+    titleMist_[0] = CreateUiTexture("Resources/title/title_haze.png", kTitleMistFrontPosition, { 1520,300 });
+    titleMist_[1] = CreateUiTexture("Resources/title/title_haze.png", kTitleMistBackPosition, { 1520,250 });
     titleMist_[0]->SetColor({ 0.70f,0.78f,0.80f,0.22f });
     titleMist_[1]->SetColor({ 0.60f,0.67f,0.70f,0.10f });
-    titleLogo_ = CreateUiTexture("Resources/title/title_logo.png", { 190,170 }, { 900,132 });
+    titleLogo_ = CreateUiTexture("Resources/title/title_logo.png", kTitleLogoPosition, kTitleLogoSize);
 
     // 箱や金属枠は描かず、文字・細い下線・小さな赤い印だけで選択を表す
     for (int i = 0; i < kMenuCount; ++i) {
@@ -367,21 +426,21 @@ void TitleScene::CreateMenu() {
         buttonHitAreas_[i] = CreateUiRect({ kButtonX,y }, { kButtonWidth,kButtonHeight }, { 0,0,0,0 });
         // チュートリアルの文字だけ別の画像。スタートと終了は menu_labels.png の0行目と1行目
         buttonLabels_[i] = i == kMenuTutorial
-            ? CreateUiTexture("Resources/title/tutorial_label.png", { 520,y+2 }, { 240,36 })
-            : CreateUiLabel(i == kMenuStart ? 0 : 1, { 520,y+2 }, { 240,36 });
+            ? CreateUiTexture("Resources/title/tutorial_label.png", { kTitleButtonLabelX, y + kTitleButtonLabelYOffset }, kTitleButtonLabelSize)
+            : CreateUiLabel(i == kMenuStart ? 0 : 1, { kTitleButtonLabelX, y + kTitleButtonLabelYOffset }, kTitleButtonLabelSize);
         // 長いチュートリアルの文字にも、スタートと同じ左余白を確保する。
         const float indicatorX = i == kMenuTutorial ? 542.0f : 576.0f;
         // 別画像の文字は中心が少し低いため、赤い印も同じ高さへ合わせる。
         const float indicatorY = y + (i == kMenuTutorial ? 18.5f : 17.0f);
-        buttonIndicators_[i] = CreateUiRect({ indicatorX,indicatorY }, { 3,3 }, { 0.61f,0.14f,0.14f,0 });
-        buttonUnderlines_[i] = CreateUiRect({ 602,y+40 }, { 76,1 }, { 0.70f,0.63f,0.61f,0 });
+        buttonIndicators_[i] = CreateUiRect({ indicatorX,indicatorY }, { 3,3 }, { kTitleMenuIndicatorRgb.x, kTitleMenuIndicatorRgb.y, kTitleMenuIndicatorRgb.z,0 });
+        buttonUnderlines_[i] = CreateUiRect({ 602.0f, y + kTitleUnderlineYOffset }, { 76,1 }, { kTitleMenuUnderlineRgb.x, kTitleMenuUnderlineRgb.y, kTitleMenuUnderlineRgb.z,0 });
     }
 
     // 元の色と座標を保存し、フェードを毎フレーム重ね掛けしないようにする
     menuVisuals_.clear();
     for (const auto& sprite : uiSprites_) {
-        float delay = sprite.get() == titleLogo_ ? 8.0f : 0.0f;
-        if (sprite->GetPosition().y >= kButtonY[0]) { delay = 22.0f; }
+        float delay = sprite.get() == titleLogo_ ? kTitleLogoDelayFrames : 0.0f;
+        if (sprite->GetPosition().y >= kButtonY[0]) { delay = kTitleMenuDelayFrames; }
         menuVisuals_.push_back({ sprite.get(),sprite->GetPosition(),sprite->GetColor(),delay });
     }
 }
@@ -425,7 +484,7 @@ void TitleScene::UpdateMenuAnimation() {
     // 暗がりからゆっくり浮かび上がる。メニューはロゴの少し後に表示する
     const float age = static_cast<float>(frame_);
     for (const auto& visual : menuVisuals_) {
-        const float fade = visual.sprite == titleShade_ ? 1.0f : SmoothStep01((age-visual.delay)/48.0f);
+        const float fade = visual.sprite == titleShade_ ? 1.0f : SmoothStep01((age-visual.delay)/kTitleRevealFrames);
         visual.sprite->SetPosition(visual.position);
         Vector4 color = visual.color;
         color.w *= fade;
@@ -433,19 +492,20 @@ void TitleScene::UpdateMenuAnimation() {
     }
 
     // ロゴをわずかに縮めて静止させ、待機中は電圧低下のような弱い明滅を入れる
-    const float settle = 1.0f-SmoothStep01(age/72.0f);
-    const float scale = 1.0f+settle*0.018f;
-    titleLogo_->SetSize({ 900.0f*scale,132.0f*scale });
-    titleLogo_->SetPosition({ 640.0f-450.0f*scale,236.0f-66.0f*scale });
-    const int powerCycle = frame_%480;
-    const bool voltageDip = powerCycle == 401 || powerCycle == 402 || powerCycle == 409;
+    const float settle = 1.0f-SmoothStep01(age/kTitleLogoSettleFrames);
+    const float scale = 1.0f+settle*kTitleLogoInitialScaleGain;
+    titleLogo_->SetSize({ kTitleLogoSize.x * scale, kTitleLogoSize.y * scale });
+    titleLogo_->SetPosition({ kTitleLogoCenter.x - kTitleLogoSize.x * 0.5f * scale,
+        kTitleLogoCenter.y - kTitleLogoSize.y * 0.5f * scale });
+    const int powerCycle = frame_%kTitlePowerCycleFrames;
+    const bool voltageDip = std::find(std::begin(kTitlePowerDipFrames), std::end(kTitlePowerDipFrames), powerCycle) != std::end(kTitlePowerDipFrames);
     Vector4 logoColor = titleLogo_->GetColor();
-    logoColor.w *= voltageDip ? 0.84f : 0.97f+0.03f*std::sin(age*0.018f);
+    logoColor.w *= voltageDip ? kTitleDipOpacity : kTitleBaseOpacity+kTitleOpacityVariation*std::sin(age*kTitleOpacityFrequency);
     titleLogo_->SetColor(logoColor);
 
     // 薄い霧を異なる周期で流し、背景の戦闘が見える濃さを保つ
-    titleMist_[0]->SetPosition({ -120.0f+std::sin(age*0.003f)*70.0f,350.0f+std::sin(age*0.002f)*12.0f });
-    titleMist_[1]->SetPosition({ -180.0f-std::sin(age*0.0022f)*90.0f,80.0f+std::sin(age*0.0018f)*10.0f });
+    titleMist_[0]->SetPosition({ kTitleMistFrontPosition.x + std::sin(age*0.003f)*70.0f,kTitleMistFrontPosition.y + std::sin(age*0.002f)*12.0f });
+    titleMist_[1]->SetPosition({ kTitleMistBackPosition.x - std::sin(age*0.0022f)*90.0f,kTitleMistBackPosition.y + std::sin(age*0.0018f)*10.0f });
     for (auto* mist : titleMist_) {
         Vector4 color = mist->GetColor();
         color.w *= 0.85f+0.15f*std::sin(age*0.008f);
@@ -453,17 +513,17 @@ void TitleScene::UpdateMenuAnimation() {
     }
 
     // 選択文字を滑らかに明るくし、下線だけを中央から短く伸ばす
-    const float menuFade = SmoothStep01((age-22.0f)/48.0f);
+    const float menuFade = SmoothStep01((age-kTitleMenuDelayFrames)/kTitleRevealFrames);
     for (int i = 0; i < kMenuCount; ++i) {
         const float target = i == selectedButton_ ? 1.0f : 0.0f;
-        buttonSelection_[i] += (target-buttonSelection_[i])*0.16f;
+        buttonSelection_[i] += (target-buttonSelection_[i])*kMenuSelectionSpeed;
         const float selected = buttonSelection_[i];
-        buttonLabels_[i]->SetColor({ 1,1,1,menuFade*(0.42f+0.58f*selected) });
-        buttonIndicators_[i]->SetColor({ 0.61f,0.14f,0.14f,menuFade*selected });
-        const float width = 26.0f+50.0f*selected;
-        buttonUnderlines_[i]->SetPosition({ 640.0f-width*0.5f,kButtonY[i]+40 });
+        buttonLabels_[i]->SetColor({ 1,1,1,menuFade*(kMenuIdleLabelOpacity+kMenuSelectedOpacityGain*selected) });
+        buttonIndicators_[i]->SetColor({ kTitleMenuIndicatorRgb.x, kTitleMenuIndicatorRgb.y, kTitleMenuIndicatorRgb.z,menuFade*selected });
+        const float width = kMenuUnderlineBaseWidth+kMenuUnderlineSelectedGain*selected;
+        buttonUnderlines_[i]->SetPosition({ kTitleLogoCenter.x - width * 0.5f, kButtonY[i] + kTitleUnderlineYOffset });
         buttonUnderlines_[i]->SetSize({ width,1 });
-        buttonUnderlines_[i]->SetColor({ 0.70f,0.63f,0.61f,menuFade*selected*0.65f });
+        buttonUnderlines_[i]->SetColor({ kTitleMenuUnderlineRgb.x, kTitleMenuUnderlineRgb.y, kTitleMenuUnderlineRgb.z,menuFade*selected*kMenuUnderlineOpacity });
     }
     for (auto& sprite : uiSprites_) { sprite->Update(); }
     // 最初の表示フレームは黒のままにし、準備が終わってからだけ明るさを進める。
@@ -476,7 +536,7 @@ void TitleScene::SpawnEnemy(float radius) {
     // 画面に出す敵の数を絞り、1体ずつの撃破演出を見やすくする
     if (static_cast<int>(enemies_.size()) >= kMaxEnemies) { return; }
     const float angle = std::uniform_real_distribution<float>(-kPi,kPi)(randomEngine_);
-    const Vector3 position{ std::sin(angle)*radius,kEnemyHeight,std::cos(angle)*radius*0.75f };
+    const Vector3 position{ std::sin(angle)*radius,kEnemyHeight,std::cos(angle)*radius*kTitleEnemyOrbitDepthScale };
 
     // 本編と同じEnemyを使う。中央への巡回点を与え、視界に入ったら本編AIで追跡させる
     auto enemy = std::make_unique<Enemy>();
@@ -503,7 +563,7 @@ void TitleScene::SetDemoWeaponPose(bool blend) {
     playerObject_->StopAnimationOverlay();
     shotgunPump_.Cancel();
     if (blend) {
-        playerObject_->TransitionToAnimation(aim, 0.22f, false);
+        playerObject_->TransitionToAnimation(aim, kTitleAimBlendSeconds, false);
         return;
     }
     playerObject_->ResetSkeletonPose();
@@ -546,7 +606,7 @@ void TitleScene::FireWeapon(const Vector3& direction) {
     // 本編と同じ発射処理を武器ごとに呼び分ける
     if (weapon_ == DemoWeapon::Shotgun) {
         FireShotgun(direction);
-        fireTimer_ = 46;
+        fireTimer_ = kTitleShotgunIntervalFrames;
         // 本編と同じく、反動の後に左手でポンプを引く。
         playerObject_->PlayAnimationOverlay(shotgunShoot_);
         shotgunPump_.Start();
@@ -593,7 +653,7 @@ void TitleScene::FireShotgun(const Vector3& baseDirection) {
     const float centerIndex = static_cast<float>(kShotgunPelletCount-1)*0.5f;
     const float angleStep = kShotgunSpreadAngle/static_cast<float>(kShotgunPelletCount-1);
     std::uniform_real_distribution<float> randomAngle(-kShotgunRandomSpreadAngle,kShotgunRandomSpreadAngle);
-    std::uniform_real_distribution<float> randomSpeed(0.85f,1.08f);
+    std::uniform_real_distribution<float> randomSpeed(kTitleMinShotSpeedScale,kTitleMaxShotSpeedScale);
 
     for (int index = 0; index < kShotgunPelletCount; ++index) {
         const float angle = (static_cast<float>(index)-centerIndex)*angleStep+randomAngle(randomEngine_);
@@ -621,29 +681,9 @@ void TitleScene::EmitMuzzleFlash(const Vector3& firePosition, const Vector3& dir
     // 発射ごとに、本編と同じ時間だけ周囲を照らすライトを開始する。
     muzzleLightFrames_ = ShootingBloom::muzzleLightDurationFrames;
 
-    // 本編と同じ大きさ、色、延長した寿命で発射炎を生成する。
-    if (!particleSystem_) { return; }
-    if (isShotgun) {
-        particleSystem_->Emit(firePosition, { 1.0f,1.0f,1.0f }, { 0,0,0 }, { 1.0f,0.38f,0.06f,0.48f },
-            0.05f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-        particleSystem_->Emit(firePosition, { 0.50f,0.50f,0.50f }, { 0,0,0 }, { 1.0f,0.92f,0.58f,0.9f },
-            0.035f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-        return;
+    if (particleSystem_) {
+        ShootingBloom::EmitMuzzleFlash(*particleSystem_, firePosition, direction, isShotgun);
     }
-    // 発射炎には発光の強さを明示し、他のエフェクトは省略時のOFFを使う。
-    particleSystem_->Emit(firePosition, { 0.70f,0.70f,0.70f }, { 0,0,0 }, { 1.0f,0.34f,0.05f,0.38f },
-        0.05f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-    particleSystem_->Emit(firePosition, { 0.40f,0.40f,0.40f }, { 0,0,0 }, { 1.0f,0.72f,0.22f,0.9f },
-        0.035f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-    particleSystem_->Emit(firePosition, { 0.20f,0.20f,0.20f }, { 0,0,0 }, { 1.0f,0.95f,0.72f,1.0f },
-        0.025f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-    const Vector3 side{ -direction.z,0.0f,direction.x };
-    particleSystem_->Emit({ firePosition.x+side.x*0.30f,firePosition.y,firePosition.z+side.z*0.30f },
-        { 0.18f,0.18f,0.18f }, { side.x*0.6f,0.0f,side.z*0.6f }, { 1.0f,0.46f,0.08f,0.4f },
-        0.04f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-    particleSystem_->Emit({ firePosition.x-side.x*0.30f,firePosition.y,firePosition.z-side.z*0.30f },
-        { 0.18f,0.18f,0.18f }, { -side.x*0.6f,0.0f,-side.z*0.6f }, { 1.0f,0.46f,0.08f,0.4f },
-        0.04f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
 }
 
 void TitleScene::StartShockwave(const Vector3& firePosition) {
@@ -652,7 +692,7 @@ void TitleScene::StartShockwave(const Vector3& firePosition) {
     if (!GetContext().offscreenRenderer || !GetContext().camera || IsStarting()) { return; }
     Vector2 uv{};
     if (!TryConvertWorldToScreenUV(firePosition, GetContext().camera->GetViewProjectionMatrix(), uv)) { return; }
-    GetContext().offscreenRenderer->SetShockwaveDuration(0.16f);
+    GetContext().offscreenRenderer->SetShockwaveDuration(ShootingBloom::kShotShockwaveSeconds);
     GetContext().offscreenRenderer->StartShockwave(uv);
 }
 
@@ -697,7 +737,7 @@ void TitleScene::ResolveEnemyOverlap() {
             float dx = b.x-a.x;
             float dz = b.z-a.z;
             float distanceSq = dx*dx+dz*dz;
-            if (distanceSq <= 0.0001f) { dx = 1.0f; dz = 0.0f; distanceSq = 1.0f; }
+            if (distanceSq <= kTitleDirectionEpsilonSquared) { dx = 1.0f; dz = 0.0f; distanceSq = 1.0f; }
             const float distance = std::sqrt(distanceSq);
             const float radiusSum = enemies_[i]->GetBodyRadius()+enemies_[j]->GetBodyRadius();
             if (distance >= radiusSum) { continue; }
@@ -737,7 +777,7 @@ void TitleScene::UpdateDemo() {
         // プレイヤーは被弾しないデモなので、近づいた敵は手前に留める
         Vector3 position = enemy->GetWorldPosition();
         const float distance = std::sqrt(position.x*position.x+position.z*position.z);
-        if (distance < kEnemyStopDistance && distance > 0.0001f) {
+        if (distance < kEnemyStopDistance && distance > kTitleDirectionEpsilon) {
             position.x = position.x/distance*kEnemyStopDistance;
             position.z = position.z/distance*kEnemyStopDistance;
             enemy->SetPosition(position);
@@ -760,7 +800,7 @@ void TitleScene::UpdateDemo() {
     // 最新の構え姿勢から発射できるよう、まず発射要求と狙う位置だけを保存する。
     bool fireRequested = false;
     Vector3 fireTarget{};
-    if (nearest && nearestDistance > 0.0001f) {
+    if (nearest && nearestDistance > kTitleDirectionEpsilon) {
         const Vector3 p = nearest->GetWorldPosition();
         const Vector3 direction{ p.x/nearestDistance,0.0f,p.z/nearestDistance };
         // 敵の方向へ一瞬で向かず、最短回りで少しずつ向き直る
@@ -769,7 +809,7 @@ void TitleScene::UpdateDemo() {
         const float step = std::clamp(diff*kTurnRate,-kMaxTurnSpeed,kMaxTurnSpeed);
         playerYaw_ = WrapAngle(playerYaw_+step);
         // 十分に向き直ってから、今向いている方向へ撃つ
-        const float fireRange = weapon_ == DemoWeapon::Shotgun ? 10.0f : 14.0f;
+        const float fireRange = weapon_ == DemoWeapon::Shotgun ? kTitleShotgunRange : kTitleRifleRange;
         if (fireTimer_ <= 0 && nearestDistance <= fireRange && std::fabs(diff) <= kFireAngleTolerance) {
             fireRequested = true;
             fireTarget = nearest->GetCollider().center;
@@ -801,7 +841,7 @@ void TitleScene::UpdateDemo() {
     for (auto& bullet : bullets_) { bullet->Update(true); }
     CheckBulletHits();
 
-    const float dt = 1.0f/60.0f;
+    const float dt = FrameTiming::kSecondsPerFrame;
     particleSystem_->Update(dt);
     bloodParticleSystem_->Update(dt);
 }
@@ -812,7 +852,7 @@ bool TitleScene::CanLeaveScene() const {
 
 float TitleScene::GetTransitionFrame() const {
     // 読み込み待ちの間も進んだ緑の走査線を、開放側へ途切れず引き継ぐ。
-    const int breakFrame = static_cast<int>(std::ceil((ScreenShatter::kBulletFlightTime+ScreenShatter::kBreakDelay)*60.0f));
+    const int breakFrame = static_cast<int>(std::ceil((ScreenShatter::kBulletFlightTime+ScreenShatter::kBreakDelay) * FrameTiming::kFramesPerSecond));
     return static_cast<float>(std::max(0, transitionFrame_-breakFrame));
 }
 
@@ -842,7 +882,7 @@ void TitleScene::Draw() {
         const float fadeFrames = static_cast<float>(ShootingBloom::muzzleLightDurationFrames - 2);
         const float fade = std::clamp(static_cast<float>(muzzleLightFrames_) / fadeFrames, 0.0f, 1.0f);
         GetContext().object3dCommon->SetMuzzleLight(
-            GetMuzzlePosition(), { 1.0f, 0.65f, 0.30f }, ShootingBloom::GetMuzzleLightRadius(),
+            GetMuzzlePosition(), ShootingBloom::kMuzzleLightColor, ShootingBloom::GetMuzzleLightRadius(),
             ShootingBloom::GetMuzzleLightIntensity() * fade * fade);
     }
 

@@ -7,6 +7,17 @@
 #include "../camera/Camera.h"
 #include "../../engine/3d/obj3d/Object3dCommon.h"
 
+    // グレネードが壁や床で跳ね返る速度と、爆発前の点滅間隔。
+    const int kFastBlinkThresholdFrames = 30;
+    const int kFastBlinkInterval = 3;
+    const int kSlowBlinkInterval = 8;
+    const float kWallBounceRetention = 0.45f;
+    const float kVerticalBounceRetention = 0.30f;
+    const float kHorizontalBounceRetention = 0.35f;
+
+    const Vector3 kGrenadeModelScale{ 0.24f, 0.24f, 0.24f };
+    const Vector4 kGrenadeBlinkColor{ 1.0f, 0.15f, 0.05f, 1.0f };
+
 namespace {
     constexpr float kGrenadeGravity = 0.012f;
     constexpr float kGrenadeLift = 0.28f;
@@ -82,7 +93,7 @@ void PlayerGrenade::Initialize(
     object_->Initialize(object3dCommon);
     object_->SetCamera(camera);
     object_->SetModel("grenade/grenade.obj");
-    object_->SetScale({ 0.24f, 0.24f, 0.24f });
+    object_->SetScale(kGrenadeModelScale);
     object_->SetRotate(rotation_);
     object_->SetTranslate(position_);
     object_->Update();
@@ -149,10 +160,10 @@ void PlayerGrenade::Update()
 
         // 爆発が近づくほど点滅を速くする。
         const int remainingFrames = fuseDuration_ - fuseTimer_;
-        const int blinkInterval = (remainingFrames < 30) ? 3 : 8;
+        const int blinkInterval = (remainingFrames < kFastBlinkThresholdFrames) ? kFastBlinkInterval : kSlowBlinkInterval;
 
         if ((fuseTimer_ / blinkInterval) % 2 == 0) {
-            object_->SetColor({ 1.0f, 0.15f, 0.05f, 1.0f });
+            object_->SetColor(kGrenadeBlinkColor);
         } else {
             object_->SetColor({ 1.0f, 1.0f, 1.0f, 1.0f });
         }
@@ -230,24 +241,24 @@ void PlayerGrenade::ResolveWallCollision(const Vector3& previousPosition)
         // 前フレームの位置から侵入した面を決め、対応する速度を反射する
         if (previousPosition.x <= minX) {
             position_.x = minX;
-            velocity_.x = -std::fabs(velocity_.x) * 0.45f;
+            velocity_.x = -std::fabs(velocity_.x) * kWallBounceRetention;
         } else if (previousPosition.x >= maxX) {
             position_.x = maxX;
-            velocity_.x = std::fabs(velocity_.x) * 0.45f;
+            velocity_.x = std::fabs(velocity_.x) * kWallBounceRetention;
         } else if (previousPosition.z <= minZ) {
             position_.z = minZ;
-            velocity_.z = -std::fabs(velocity_.z) * 0.45f;
+            velocity_.z = -std::fabs(velocity_.z) * kWallBounceRetention;
         } else if (previousPosition.z >= maxZ) {
             position_.z = maxZ;
-            velocity_.z = std::fabs(velocity_.z) * 0.45f;
+            velocity_.z = std::fabs(velocity_.z) * kWallBounceRetention;
         } else if (previousPosition.y >= maxY) {
             position_.y = maxY;
-            velocity_.y = std::fabs(velocity_.y) * 0.30f;
+            velocity_.y = std::fabs(velocity_.y) * kVerticalBounceRetention;
         } else {
             // 面を特定できない場合は前の位置へ戻して減速させる
             position_ = previousPosition;
-            velocity_.x *= -0.35f;
-            velocity_.z *= -0.35f;
+            velocity_.x *= -kHorizontalBounceRetention;
+            velocity_.z *= -kHorizontalBounceRetention;
         }
     }
 }

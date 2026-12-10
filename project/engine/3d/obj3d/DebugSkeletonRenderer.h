@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include "../../../Resources/shaders/RenderDimensions.h"
 #include <vector>
 
 #include "../../animation/Skeleton.h"
@@ -62,5 +63,5 @@ private:
     Vector2 screenTopLeft_ = { 0.0f, 0.0f };
 
     // 名前表示を行うGame Viewのサイズ
-    Vector2 screenSize_ = { 1280.0f, 720.0f };
+    Vector2 screenSize_ = { CG2_RENDER_WIDTH, CG2_RENDER_HEIGHT };
 };

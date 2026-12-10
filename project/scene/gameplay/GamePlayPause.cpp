@@ -7,6 +7,38 @@
 #include <algorithm>
 
 namespace {
+    // ポーズ画面の配置、表示速度、選択時の色。
+    const float kBriefingButtonTextureX = 584.0f;
+    const float kBriefingButtonTextureY = 486.0f;
+    const float kPauseSlideDistance = 12.0f;
+    const float kPauseDimOpacity = 0.68f;
+    const float kPauseShadeOpacity = 0.65f;
+    const float kPausePanelOpacity = 0.42f;
+    const float kPauseHeadingY = 171.0f;
+    const float kPauseLabelX = 434.0f;
+    const float kPauseSelectionResponse = 0.22f;
+    const float kPauseIdleBrightness = 0.52f;
+    const float kPauseSelectedBrightnessGain = 0.44f;
+    const float kPauseTextBlueScale = 0.98f;
+    const float kPauseSelectedTextOffset = 5.0f;
+    const float kPauseSelectedRowOpacity = 0.33f;
+    const float kBriefingLineOpacity = 0.95f;
+    const float kBriefingIdleButtonBrightness = 0.88f;
+
+    // パネル、選択行、選択マーカーを配置する座標とサイズ。
+    const Vector2 kPausePanelPosition{ 374.0f, 140.0f };
+    const Vector2 kPausePanelSize{ 532.0f, 374.0f };
+
+    const Vector2 kPauseRowSize{ 475.0f, 64.0f };
+    const Vector2 kPauseMarkerSize{ 3.0f, 20.0f };
+    const Vector2 kPauseMarkerOffset{ 415.0f, 22.0f };
+    const Vector3 kPauseDimRgb{ 0.01f, 0.012f, 0.018f };
+    const Vector3 kPausePanelRgb{ 0.008f, 0.012f, 0.010f };
+    const Vector3 kPauseHeadingRgb{ 0.91f, 0.91f, 0.89f };
+    const Vector3 kPauseRowRgb{ 0.035f, 0.26f, 0.10f };
+    const Vector3 kPauseMarkerRgb{ 0.16f, 0.72f, 0.34f };
+    const Vector3 kBriefingLineRgb{ 0.88f, 0.97f, 1.0f };
+
     // 黒い背景と白い文字に、ゲームの雰囲気に合わせた緑の選択表示を重ねる。
     constexpr float kMenuX = 405.0f;
     constexpr float kRowY[] = { 260.0f, 334.0f, 408.0f };
@@ -15,6 +47,16 @@ namespace {
     constexpr float kBriefingScale = 0.85f;
     constexpr Vector2 kBriefingSize{ 960.0f * kBriefingScale, 540.0f * kBriefingScale };
     constexpr Vector2 kBriefingButtonTextureSize{ 336.0f, 44.0f };
+    // ラベル画像の1行分のサイズと、ゲーム内の表示倍率。
+    constexpr Vector2 kPauseLabelTextureSize{ 1200.0f, 128.0f };
+    const float kPauseLabelScale = 0.5f;
+    const Vector2 kPauseLabelSize{
+        kPauseLabelTextureSize.x * kPauseLabelScale,
+        kPauseLabelTextureSize.y * kPauseLabelScale
+    };
+    // ブリーフィング画面を開いたときの背景色。
+    const Vector4 kBriefingDimColor{ 0.01f, 0.025f, 0.019f, 0.45f };
+
     // 横線の伸縮とカードの開閉に使うフレーム数。
     constexpr int kBriefingLineFrames = 4;
     constexpr int kBriefingOpenFrames = 13;
@@ -48,7 +90,7 @@ void GamePlayScene::InitializePauseUi()
     // ブリーフィングは共通のカードと、場面別の決定ボタンで構成する。
     briefingDim_ = create("Resources/white2x2.png");
     briefingDim_->SetSize({ static_cast<float>(WinApp::kClientWidth), static_cast<float>(WinApp::kClientHeight) });
-    briefingDim_->SetColor({ 0.01f, 0.025f, 0.019f, 0.45f });
+    briefingDim_->SetColor(kBriefingDimColor);
     briefingDim_->Update();
     const Vector2 briefingCenter{ WinApp::kClientWidth * 0.5f, WinApp::kClientHeight * 0.5f };
     const Vector2 briefingPosition{ briefingCenter.x - kBriefingSize.x * 0.5f,
@@ -59,8 +101,8 @@ void GamePlayScene::InitializePauseUi()
     briefingPanel_->SetSize(kBriefingSize);
     briefingPanel_->Update();
     briefingButton_ = create("Resources/hud/controls_briefing_buttons.png");
-    briefingButton_->SetPosition({ briefingPosition.x + 584.0f * kBriefingScale,
-        briefingPosition.y + 486.0f * kBriefingScale });
+    briefingButton_->SetPosition({ briefingPosition.x + kBriefingButtonTextureX * kBriefingScale,
+        briefingPosition.y + kBriefingButtonTextureY * kBriefingScale });
     briefingButton_->SetTextureSize(kBriefingButtonTextureSize);
     briefingButton_->SetSize({ kBriefingButtonTextureSize.x * kBriefingScale,
         kBriefingButtonTextureSize.y * kBriefingScale });
@@ -70,9 +112,9 @@ void GamePlayScene::InitializePauseUi()
     for (size_t i = 0; i < pauseLabels_.size(); ++i) {
         pauseLabels_[i] = create("Resources/hud/pause_labels.png");
         // 1行ずつ切り出し、文字の配置はSpriteの座標で調整する。
-        pauseLabels_[i]->SetTextureLeftTop({ 0, static_cast<float>(i)*128.0f });
-        pauseLabels_[i]->SetTextureSize({ 1200, 128 });
-        pauseLabels_[i]->SetSize({ 600, 64 });
+        pauseLabels_[i]->SetTextureLeftTop({ 0.0f, static_cast<float>(i) * kPauseLabelTextureSize.y });
+        pauseLabels_[i]->SetTextureSize(kPauseLabelTextureSize);
+        pauseLabels_[i]->SetSize(kPauseLabelSize);
     }
     for (size_t i = 0; i < pauseRows_.size(); ++i) {
         pauseRows_[i] = create("Resources/white2x2.png");
@@ -158,37 +200,38 @@ void GamePlayScene::UpdatePauseVisuals()
     const float amount = EasePause(pause_.GetAmount());
     const float blackout = EasePause(pause_.GetReturnAmount());
     const float alpha = amount*(1.0f-blackout);
-    const float slide = (1.0f-amount)*12.0f;
-    auto place = [](Sprite* sprite, Vector2 position, Vector2 size, Vector4 color) {
+    const float slide = (1.0f-amount)*kPauseSlideDistance;
+    // スプライトに設定する色を読み取り専用で受け取る。
+    auto place = [](Sprite* sprite, Vector2 position, Vector2 size, const Vector4& color) {
         sprite->SetPosition(position);
         sprite->SetSize(size);
         sprite->SetColor(color);
         sprite->Update();
     };
     const Vector2 screen{ static_cast<float>(WinApp::kClientWidth), static_cast<float>(WinApp::kClientHeight) };
-    place(pauseDim_.get(), { 0, 0 }, screen, { 0.01f, 0.012f, 0.018f, amount*0.68f });
-    place(pauseShade_.get(), { 0, 0 }, screen, { 1, 1, 1, amount*0.65f });
-    place(pausePanel_.get(), { 374, 140+slide }, { 532, 374 }, { 0.008f, 0.012f, 0.010f, alpha*0.42f });
+    place(pauseDim_.get(), { 0, 0 }, screen, { kPauseDimRgb.x, kPauseDimRgb.y, kPauseDimRgb.z, amount*kPauseDimOpacity });
+    place(pauseShade_.get(), { 0, 0 }, screen, { 1, 1, 1, amount*kPauseShadeOpacity });
+    place(pausePanel_.get(), { kPausePanelPosition.x, kPausePanelPosition.y + slide }, kPausePanelSize, { kPausePanelRgb.x, kPausePanelRgb.y, kPausePanelRgb.z, alpha*kPausePanelOpacity });
     // 見出しと3つの選択肢を表示する。
     for (size_t i = 0; i < pauseLabels_.size(); ++i) {
-        Vector4 color{ 0.91f, 0.91f, 0.89f, alpha };
-        Vector2 position{ kMenuX, 171.0f };
+        Vector4 color{ kPauseHeadingRgb.x, kPauseHeadingRgb.y, kPauseHeadingRgb.z, alpha };
+        Vector2 position{ kMenuX, kPauseHeadingY };
         if (i > 0) {
             const size_t row = i-1;
-            position = { 434.0f, kRowY[row] };
+            position = { kPauseLabelX, kRowY[row] };
             const float target = static_cast<int>(row) == pauseSelection_ ? 1.0f : 0.0f;
-            pauseSelectionAmounts_[row] += (target-pauseSelectionAmounts_[row])*0.22f;
+            pauseSelectionAmounts_[row] += (target-pauseSelectionAmounts_[row])*kPauseSelectionResponse;
             const float selection = pauseSelectionAmounts_[row];
-            const float brightness = 0.52f+selection*0.44f;
-            color = { brightness, brightness, brightness*0.98f, alpha };
-            position.x += selection*5.0f;
-            place(pauseRows_[row].get(), { kMenuX, kRowY[row]+slide }, { 475, 64 },
-                { 0.035f, 0.26f, 0.10f, alpha*selection*0.33f });
-            place(pauseMarkers_[row].get(), { 415, kRowY[row]+22+slide }, { 3, 20 },
-                { 0.16f, 0.72f, 0.34f, alpha*selection });
+            const float brightness = kPauseIdleBrightness+selection*kPauseSelectedBrightnessGain;
+            color = { brightness, brightness, brightness*kPauseTextBlueScale, alpha };
+            position.x += selection*kPauseSelectedTextOffset;
+            place(pauseRows_[row].get(), { kMenuX, kRowY[row]+slide }, kPauseRowSize,
+                { kPauseRowRgb.x, kPauseRowRgb.y, kPauseRowRgb.z, alpha*selection*kPauseSelectedRowOpacity });
+            place(pauseMarkers_[row].get(), { kPauseMarkerOffset.x, kRowY[row] + kPauseMarkerOffset.y + slide }, kPauseMarkerSize,
+                { kPauseMarkerRgb.x, kPauseMarkerRgb.y, kPauseMarkerRgb.z, alpha*selection });
         }
         position.y += slide;
-        place(pauseLabels_[i].get(), position, { 600, 64 }, color);
+        place(pauseLabels_[i].get(), position, kPauseLabelSize, color);
     }
     place(pauseBlackout_.get(), { 0, 0 }, screen, { 0, 0, 0, blackout });
 }
@@ -288,17 +331,20 @@ void GamePlayScene::DrawControlsBriefing(bool beforeMission)
         cardAmount = EasePause(std::clamp((frame - kBriefingLineFrames) /
             (kBriefingOpenFrames - kBriefingLineFrames), 0.0f, 1.0f));
         lineWidth = EasePause(std::min(1.0f, frame / kBriefingLineFrames));
-        lineAlpha = (1.0f - cardAmount) * 0.95f;
+        lineAlpha = (1.0f - cardAmount) * kBriefingLineOpacity;
     } else if (GetBriefingTransition() == BriefingTransition::Closing) {
         // 消灯時はカードを中央にたたみ、最後に横線を縮めて消す。
         constexpr int kCollapseFrames = kBriefingCloseFrames - kBriefingLineFrames;
         cardAmount = 1.0f - EasePause(std::min(1.0f, frame / kCollapseFrames));
         lineWidth = 1.0f - EasePause(std::clamp((frame - kCollapseFrames) / kBriefingLineFrames, 0.0f, 1.0f));
-        lineAlpha = (1.0f - cardAmount) * lineWidth * 0.95f;
+        lineAlpha = (1.0f - cardAmount) * lineWidth * kBriefingLineOpacity;
     }
     // 作戦前は、カードの外側に読み込み後の走査線をそのまま見せる。
     if (!beforeMission && cardAmount > 0.0f) {
-        briefingDim_->SetColor({ 0.01f, 0.025f, 0.019f, 0.45f * cardAmount });
+        // カードの開き具合に応じて、背景の不透明度だけを変える。
+        Vector4 dimColor = kBriefingDimColor;
+        dimColor.w *= cardAmount;
+        briefingDim_->SetColor(dimColor);
         briefingDim_->Draw();
     }
     if (cardAmount > 0.0f) {
@@ -308,7 +354,7 @@ void GamePlayScene::DrawControlsBriefing(bool beforeMission)
     }
     if (lineWidth > 0.0f && lineAlpha > 0.0f) {
         briefingLine_->SetSize({ kBriefingSize.x * lineWidth, 2.0f });
-        briefingLine_->SetColor({ 0.88f, 0.97f, 1.0f, lineAlpha });
+        briefingLine_->SetColor({ kBriefingLineRgb.x, kBriefingLineRgb.y, kBriefingLineRgb.z, lineAlpha });
         briefingLine_->Update();
         briefingLine_->Draw();
     }
@@ -316,7 +362,7 @@ void GamePlayScene::DrawControlsBriefing(bool beforeMission)
     // 上段は作戦開始、下段はポーズに戻るボタンを収録している。
     briefingButton_->SetTextureLeftTop({ 0.0f, beforeMission ? 0.0f : kBriefingButtonTextureSize.y });
     Input* input = GetContext().input;
-    const float brightness = input && ContainsPoint(*briefingButton_, input->GetMousePosition()) ? 1.0f : 0.88f;
+    const float brightness = input && ContainsPoint(*briefingButton_, input->GetMousePosition()) ? 1.0f : kBriefingIdleButtonBrightness;
     briefingButton_->SetColor({ brightness, brightness, brightness, 1.0f });
     briefingButton_->Update();
     briefingButton_->Draw();

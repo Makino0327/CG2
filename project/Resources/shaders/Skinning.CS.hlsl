@@ -1,3 +1,5 @@
+#include "ComputeThreadGroups.h"
+
 struct Vertex
 {
     float4 position;
@@ -29,7 +31,7 @@ cbuffer SkinningInformation : register(b0)
     uint3 padding;
 };
 
-[numthreads(256, 1, 1)]
+[numthreads(CG2_SKINNING_THREADS_PER_GROUP, 1, 1)]
 
 void main(uint3 DTid : SV_DispatchThreadID)
 {

@@ -1,4 +1,5 @@
 #include "DirectXCommon.h"
+#include "../../utils/FrameTiming.h"
 #include <cassert>
 #include <format>
 #include "../../utils/Logger.h" 
@@ -532,10 +533,11 @@ void DirectXCommon::InitializeFixFPS()
 
 void DirectXCommon::UpdateFixFPS()
 {
-    // 固定FPS制御
-    const std::chrono::microseconds kMinTime(uint64_t(1000000.0f / 60.0f));    // 60FPS
-    // 
-    const std::chrono::microseconds kMinCheckTime(uint64_t(1000000.0f / 65.0f));
+    // 目標フレーム時間に加え、スリープに切り替える判定間隔を設定する。
+    constexpr int kSleepCheckFramesPerSecond = 65;
+    constexpr auto kOneSecond = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::seconds(1));
+    constexpr auto kMinTime = kOneSecond / FrameTiming::kFramesPerSecond;
+    constexpr auto kMinCheckTime = kOneSecond / kSleepCheckFramesPerSecond;
 
     // 現在時間を取得する
     std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();

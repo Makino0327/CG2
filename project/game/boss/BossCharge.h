@@ -15,18 +15,26 @@ public:
     void Reset() { *this = BossCharge{}; }
     void BeginFrame() { moved_ = false; } // 硬直中へ、直前の移動判定を持ち越さない。
 
+    // 突進区間と、壁の手前で止めるための許容距離。
+    static constexpr float kMinTargetDistance = 0.001f;
+    static constexpr float kTargetOvershoot = 2.0f;
+    static constexpr float kMaxTravelDistance = 40.0f;
+    static constexpr float kWallProbeDistance = 0.01f;
+    static constexpr float kWallClearance = 0.05f;
+    static constexpr float kMinTravelDistance = 0.1f;
+
     bool Begin(const Vector3& start, const Vector3& target, float radius,
         const std::vector<LevelColliderData>* walls)
     {
         Reset();
         const float dx = target.x - start.x, dz = target.z - start.z;
         const float distance = std::hypot(dx, dz);
-        if (distance < 0.001f) { return false; }
+        if (distance < kMinTargetDistance) { return false; }
         start_ = position_ = previous_ = start;
         direction_ = { dx / distance, 0.0f, dz / distance };
         radius_ = radius;
         // 狙った位置を少し通り越すが、溜め始めた後は方向を変えない。
-        const float length = (std::min)(distance + 2.0f, 40.0f);
+        const float length = (std::min)(distance + kTargetOvershoot, kMaxTravelDistance);
         end_ = { start.x + direction_.x * length, start.y, start.z + direction_.z * length };
         float nearest = 1.0f;
         if (walls) {
@@ -41,8 +49,8 @@ public:
                 float hitTime = 0.0f;
                 if (Collision::SweepSphereAabb(start, end_, 0.0f, minimum, maximum, hitTime)) {
                     // 既に壁へ接していて、壁から離れる方向への突進は妨げない。
-                    const Vector3 probe{ start.x + direction_.x * 0.01f, start.y,
-                        start.z + direction_.z * 0.01f };
+                    const Vector3 probe{ start.x + direction_.x * kWallProbeDistance, start.y,
+                        start.z + direction_.z * kWallProbeDistance };
                     const bool leaving = probe.x < minimum.x || probe.x > maximum.x ||
                         probe.z < minimum.z || probe.z > maximum.z;
                     if (hitTime > 0.0f || !leaving) { nearest = (std::min)(nearest, hitTime); }
@@ -50,9 +58,9 @@ public:
             }
         }
         // 接触面から少し手前へ戻し、丸め誤差で壁へ埋まらないようにする。
-        const float travel = (std::max)(0.0f, length * nearest - (nearest < 1.0f ? 0.05f : 0.0f));
+        const float travel = (std::max)(0.0f, length * nearest - (nearest < 1.0f ? kWallClearance : 0.0f));
         end_ = { start.x + direction_.x * travel, start.y, start.z + direction_.z * travel };
-        if (travel < 0.1f) { return false; }
+        if (travel < kMinTravelDistance) { return false; }
         state_->OnBegin(*this);
         return true;
     }

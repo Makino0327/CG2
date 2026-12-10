@@ -10,6 +10,35 @@
 #include <thread>
 #include <unordered_map>
 
+namespace {
+    // 画面に配置するスプライトやモデルの大きさ・色・姿勢。
+    const Vector3 kGrenadeLandingMarkerScale{ 0.65f, 1.0f, 0.65f };
+    const Vector4 kGrenadeLandingMarkerColor{ 1.0f, 0.08f, 0.06f, 0.68f };
+    const Vector4 kReloadLabelSpriteColor{ 1.0f, 0.80f, 0.40f, 1.0f };
+    const Vector3 kGrenadeUiCameraTranslate{ 0.0f, 0.0f, -5.0f };
+    const Vector3 kGrenadeUiCameraRotate{ 0.0f, 0.0f, 0.0f };
+    const Vector3 kGrenadeUiModelScale{ 0.8f, 0.8f, 0.8f };
+    const Vector3 kGrenadeUiModelRotate{ 0.3f, 0.6f, 0.0f };
+    const Vector3 kGrenadeUiModelTranslate{ 0.0f, 0.0f, 0.0f };
+    const Vector2 kAmmoDropLabelSize{ 34.0f, 17.0f };
+    const Vector4 kMissionStartLineColor{ 0.70f, 0.12f, 0.12f, 0.0f };
+
+    // 残弾と射撃の表示用に読み込み時に用意するスプライトの個数。
+    const int kAmmoIconCapacity = 30;
+    const int kAmmoFireEffectCapacity = 8;
+    const int kReloadLabelRow = 3;
+    const float kMissionCameraFocusHeight = 0.7f;
+    const float kMissionCameraStartDistance = 10.0f;
+    const float kGameplayShockwaveRadius = 0.10f;
+
+    // 武器名と数字は専用画像から同じ高さのセル単位で切り出す。
+    constexpr Vector2 kWeaponNameTextureSize{ 384.0f, 48.0f };
+    const Vector2 kWeaponNameSize{ 192.0f, 24.0f };
+    const Vector2 kReserveAmmoGlyphSize{ 14.0f, 28.0f };
+    const Vector2 kGrenadeCountGlyphSize{ 18.0f, 36.0f };
+
+}
+
 void GamePlayScene::Initialize()
 {
     // 即時初期化の呼び出しにも、分割した仕事と同じ処理を使う。
@@ -112,8 +141,8 @@ void GamePlayScene::BeginInitialize()
         grenadeLandingMarker_->Initialize(GetContext().object3dCommon);
         grenadeLandingMarker_->SetModel(model);
         grenadeLandingMarker_->SetCamera(GetContext().camera);
-        grenadeLandingMarker_->SetScale({ 0.65f, 1.0f, 0.65f });
-        grenadeLandingMarker_->SetColor({ 1.0f, 0.08f, 0.06f, 0.68f });
+        grenadeLandingMarker_->SetScale(kGrenadeLandingMarkerScale);
+        grenadeLandingMarker_->SetColor(kGrenadeLandingMarkerColor);
     });
     loadQueue_.Add([this] {
         InitializeGuideUi();
@@ -137,7 +166,7 @@ void GamePlayScene::BeginInitialize()
         // 残弾UI用に最大30個分の黄色い四角Spriteを作っておく
         ammoSprites_.clear();
     });
-    for (int index = 0; index < 30; ++index){
+    for (int index = 0; index < kAmmoIconCapacity; ++index){
         loadQueue_.Add([this] {
             auto ammoSprite = std::make_unique<Sprite>();
             ammoSprite->Initialize(
@@ -158,26 +187,26 @@ void GamePlayScene::BeginInitialize()
             directionalLightResource_.Get(),
             "Resources/white2x2.png");
         ammoBackgroundSprite_->SetAnchorPoint({ 0.0f, 0.0f });
-        ammoBackgroundSprite_->SetColor({ 0.0f, 0.0f, 0.0f, 0.35f });
+        ammoBackgroundSprite_->SetColor(kAmmoPanelColor);
         ammoBackgroundSprite_->Update();
         // 銃の名前は、残弾の上に出す文字画像から1行ずつ切り替える。
         constexpr const char* kWeaponLabelsTexture = "Resources/hud/weapon_labels.png";
         weaponNameSprite_ = std::make_unique<Sprite>();
         weaponNameSprite_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(),
             kWeaponLabelsTexture);
-        weaponNameSprite_->SetTextureSize({ 384.0f, 48.0f });
-        weaponNameSprite_->SetSize({ 192.0f, 24.0f });
+        weaponNameSprite_->SetTextureSize(kWeaponNameTextureSize);
+        weaponNameSprite_->SetSize(kWeaponNameSize);
 
         // 同じ画像の4行目を「リロード中」として右寄せで表示する。
         reloadLabelSprite_ = std::make_unique<Sprite>();
         reloadLabelSprite_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(),
             kWeaponLabelsTexture);
         const float labelHeight = weaponNameSprite_->GetTextureSize().y;
-        reloadLabelSprite_->SetTextureLeftTop({ 0.0f, labelHeight * 3.0f });
+        reloadLabelSprite_->SetTextureLeftTop({ 0.0f, labelHeight * kReloadLabelRow });
         reloadLabelSprite_->SetTextureSize({ 192.0f, labelHeight });
         reloadLabelSprite_->SetSize({ 96.0f, weaponNameSprite_->GetSize().y });
         reloadLabelSprite_->SetAnchorPoint({ 1.0f, 0.0f });
-        reloadLabelSprite_->SetColor({ 1.0f, 0.80f, 0.40f, 1.0f });
+        reloadLabelSprite_->SetColor(kReloadLabelSpriteColor);
     });
     loadQueue_.Add([this] {
         // 目的表示と同じ数字画像を、予備弾数にも使う。
@@ -185,14 +214,14 @@ void GamePlayScene::BeginInitialize()
             glyph = std::make_unique<Sprite>();
             glyph->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(),
                 "Resources/hud/count_glyphs.png");
-            glyph->SetTextureSize({ 32.0f, 64.0f });
-            glyph->SetSize({ 14.0f, 28.0f });
+            glyph->SetTextureSize(kCountGlyphTextureSize);
+            glyph->SetSize(kReserveAmmoGlyphSize);
         }
     });
     loadQueue_.Add([this] {
         // カメラの移動や画面の縦横比に影響されない、モデル表示用のカメラ。
-        grenadeUiCamera_.SetTranslate({ 0.0f, 0.0f, -5.0f });
-        grenadeUiCamera_.SetRotate({ 0.0f, 0.0f, 0.0f });
+        grenadeUiCamera_.SetTranslate(kGrenadeUiCameraTranslate);
+        grenadeUiCamera_.SetRotate(kGrenadeUiCameraRotate);
         grenadeUiCamera_.SetAspectRatio(1.0f);
         grenadeUiCamera_.SetFovY(0.65f);
         grenadeUiCamera_.Update();
@@ -203,9 +232,9 @@ void GamePlayScene::BeginInitialize()
         grenadeUiModel_->SetModel("./grenade/grenade.obj");
         grenadeUiModel_->SetCamera(&grenadeUiCamera_);
         grenadeUiModel_->SetSkeletonVisible(false);
-        grenadeUiModel_->SetScale({ 0.8f, 0.8f, 0.8f });
-        grenadeUiModel_->SetRotate({ 0.3f, 0.6f, 0.0f });
-        grenadeUiModel_->SetTranslate({ 0.0f, 0.0f, 0.0f });
+        grenadeUiModel_->SetScale(kGrenadeUiModelScale);
+        grenadeUiModel_->SetRotate(kGrenadeUiModelRotate);
+        grenadeUiModel_->SetTranslate(kGrenadeUiModelTranslate);
         grenadeUiModel_->UpdateTransform();
 
         // 数字画像の末尾に追加したxと無限記号も、同じSpriteで切り替える。
@@ -213,8 +242,8 @@ void GamePlayScene::BeginInitialize()
             glyph = std::make_unique<Sprite>();
             glyph->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(),
                 "Resources/hud/count_glyphs.png");
-            glyph->SetTextureSize({ 32.0f, 64.0f });
-            glyph->SetSize({ 18.0f, 36.0f });
+            glyph->SetTextureSize(kCountGlyphTextureSize);
+            glyph->SetSize(kGrenadeCountGlyphSize);
             glyph->SetAnchorPoint({ 0.0f, 0.5f });
         }
     });
@@ -223,15 +252,15 @@ void GamePlayScene::BeginInitialize()
         ammoDropLabel_ = std::make_unique<Sprite>();
         ammoDropLabel_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(),
             "Resources/hud/ammo_drop_labels.png");
-        ammoDropLabel_->SetTextureSize({ 64.0f, 32.0f });
-        ammoDropLabel_->SetSize({ 34.0f, 17.0f });
+        ammoDropLabel_->SetTextureSize(kAmmoLabelTextureSize);
+        ammoDropLabel_->SetSize(kAmmoDropLabelSize);
         ammoDropLabel_->SetAnchorPoint({ 0.5f, 0.0f });
     });
     loadQueue_.Add([this] {
         // 発射演出用のSpriteを作っておく(中心を基準に動かす)
         ammoFireEffectSprites_.clear();
     });
-    for (int index = 0; index < 8; ++index){
+    for (int index = 0; index < kAmmoFireEffectCapacity; ++index){
         loadQueue_.Add([this] {
             auto effectSprite = std::make_unique<Sprite>();
             effectSprite->Initialize(
@@ -270,7 +299,7 @@ void GamePlayScene::BeginInitialize()
             directionalLightResource_.Get(),
             "Resources/white2x2.png");
         bossHpFillSprite_->SetAnchorPoint({ 0.0f, 0.0f });
-        bossHpFillSprite_->SetColor({ 0.95f, 0.05f, 0.03f, 0.0f });
+        bossHpFillSprite_->SetColor({ kBossHealthBarColor.x, kBossHealthBarColor.y, kBossHealthBarColor.z, 0.0f });
         bossHpFillSprite_->Update();
     });
     loadQueue_.Add([this] {
@@ -330,7 +359,7 @@ void GamePlayScene::BeginInitialize()
         missionStartLine_ = std::make_unique<Sprite>();
         missionStartLine_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/white2x2.png");
         missionStartLine_->SetAnchorPoint({ 0.5f, 0.5f });
-        missionStartLine_->SetColor({ 0.70f, 0.12f, 0.12f, 0.0f });
+        missionStartLine_->SetColor(kMissionStartLineColor);
         missionStartLine_->Update();
     });
     loadQueue_.Add([this] {
@@ -444,10 +473,10 @@ void GamePlayScene::OnActivated(float transitionFrame)
     missionCameraRotate_ = GetContext().camera->GetRotate();
     const Matrix4x4 cameraRotation = MakeAffineMatrix({ 1.0f, 1.0f, 1.0f }, missionCameraRotate_, { 0.0f, 0.0f, 0.0f });
     const Vector3 position = player_->GetWorldPosition();
-    const Vector3 focus{ position.x, position.y + 0.7f, position.z };
+    const Vector3 focus{ position.x, position.y + kMissionCameraFocusHeight, position.z };
     const Vector3 forward{ cameraRotation.m[2][0], cameraRotation.m[2][1], cameraRotation.m[2][2] };
-    missionCameraFrom_ = { focus.x - forward.x * 10.0f,
-        focus.y - forward.y * 10.0f, focus.z - forward.z * 10.0f };
+    missionCameraFrom_ = { focus.x - forward.x * kMissionCameraStartDistance,
+        focus.y - forward.y * kMissionCameraStartDistance, focus.z - forward.z * kMissionCameraStartDistance };
     GetContext().camera->SetTranslate(missionCameraFrom_);
     GetContext().camera->Update();
     missionStartFrame_ = 0;
@@ -462,15 +491,18 @@ void GamePlayScene::OnActivated(float transitionFrame)
         GetContext().offscreenRenderer->SetPostEffectType(PostEffectType::Copy);
         GetContext().offscreenRenderer->SetPostEffectEnabled(PostEffectType::Bloom, true);
         GetContext().offscreenRenderer->StopShockwave();
-        GetContext().offscreenRenderer->SetShockwaveMaxRadius(0.10f);
+        GetContext().offscreenRenderer->SetShockwaveMaxRadius(kGameplayShockwaveRadius);
     }
 }
 
 void GamePlayScene::QueueInitialLevelObjects()
 {
     ResetMapObjects();
+    // ステージの分割読み込みで事前生成する破片の個数。
+    const size_t kFragmentPrewarmCount = 32;
+
     // 死亡した瞬間のリソース生成を減らすため、読み込みの仕事として破片を準備する。
-    for (size_t count = 1; count <= 32; ++count) {
+    for (size_t count = 1; count <= kFragmentPrewarmCount; ++count) {
         loadQueue_.Add([this, count] {
             fragmentPool_->Prewarm(count, [this](Object3d& object) { object.Initialize(GetContext().object3dCommon); });
         });
@@ -524,7 +556,7 @@ void GamePlayScene::QueueInitialLevelObjects()
         // すべての生成が完了した状態だけを、SceneManagerへ公開する。
         levelHotReload_.Initialize(levelFilePath_);
         reloadNoticeText_ = "Level loaded";
-        reloadNoticeFrameCount_ = 180;
+        reloadNoticeFrameCount_ = kReloadNoticeFrames;
         preparedLevel_ = PreparedLevel{};
         loadingMinimapObjects_.clear();
         generatorPreviousUpdate_ = std::chrono::steady_clock::now();

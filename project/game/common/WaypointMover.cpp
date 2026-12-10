@@ -1,4 +1,5 @@
 #include "WaypointMover.h"
+#include <numbers>
 
 #include <cassert>
 #include <cmath>
@@ -25,7 +26,7 @@ static float Length(const Vector3& v) {
 
 // 角度をマイナスπからπの範囲に収める。
 static float NormalizeAngle(float angle) {
-    const float kPi = 3.1415926535f;
+    const float kPi = std::numbers::pi_v<float>;
     const float kTwoPi = kPi * 2.0f;
 
     while (angle > kPi) {
@@ -103,7 +104,7 @@ public:
         if (owner.waypoints_.size() <= 1) {
             owner.lookAroundStartYaw_ = owner.object3d_->GetRotate().y;
 
-            const float kPi = 3.1415926535f;
+            const float kPi = std::numbers::pi_v<float>;
             const float randomRate = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
             owner.lookAroundTargetYaw_ = NormalizeAngle(-kPi + randomRate * (kPi * 2.0f));
 
@@ -327,7 +328,10 @@ float WaypointMover::CalculateTargetYaw(const Vector3& from, const Vector3& to) 
     const Vector3 direction = SubtractVector3(to, from);
 
     // 目的地がほぼ同じ位置なら、現在の向きを維持する。
-    if (Length(direction) <= 0.0001f) {
+    // 極めて短い移動はウェイポイントに到着したものとして扱う。
+    const float kMinWaypointDirectionLength = 0.0001f;
+
+    if (Length(direction) <= kMinWaypointDirectionLength) {
         return object3d_ ? object3d_->GetRotate().y : 0.0f;
     }
 

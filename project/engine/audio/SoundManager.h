@@ -27,7 +27,16 @@ class VoiceCallback;
 
 // 所有者が破棄されたら停止するループ音。再生中のPCMデータも自身で保持する
 class LoopingSound {
+private:
+    // ループ音の生成に必要なキーを、SoundManager だけが作れるようにする。
+    class ConstructionKey {
+        friend class SoundManager;
+        ConstructionKey() {}
+    };
+
 public:
+    // 生成キーを受け取り、std::make_unique から初期化できるようにする。
+    explicit LoopingSound(ConstructionKey) {}
     ~LoopingSound();
     void SetVolume(float volume);
     LoopingSound(const LoopingSound&) = delete;
@@ -35,7 +44,6 @@ public:
 
 private:
     friend class SoundManager;
-    LoopingSound() = default;
     IXAudio2SourceVoice* voice_ = nullptr;
     std::vector<BYTE> buffer_;
 };

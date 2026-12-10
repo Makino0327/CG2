@@ -9,6 +9,26 @@
 #include "../../../externals/imgui/imgui.h"
 #endif
 
+namespace {
+    // 衝撃波の初期半径・厚み・強さと、終了時の効果を保つ範囲。
+    const float kShockwaveInitialRadius = 0.02f;
+    const float kShockwaveThickness = 0.035f;
+    const float kShockwaveInitialStrength = 0.014f;
+    const float kMinEffectDuration = 0.01f;
+    const float kMinDissolveDuration = 0.1f;
+
+    // 死亡時の視界のぼかし、暗さ、周縁減光の最大値。
+    const float kDeathBlurRadius = 11.0f;
+    const float kDeathBlurDarkness = 0.20f;
+    const float kDeathBlurVignette = 0.30f;
+
+    // 低体力時の脈動が追従する速さと、最低・追加の鼓動回数。
+    const float kLowHealthResponse = 8.0f;
+    const float kLowHealthEpsilon = 0.001f;
+    const float kBaseHeartbeatRate = 0.75f;
+    const float kExtraHeartbeatRate = 0.75f;
+}
+
 void OffscreenRenderer::ClearScene(const Vector4& color)
 {
     // シーン画像のリソースと描画先ハンドルは描画クラスの内部で扱う。
@@ -121,8 +141,8 @@ void OffscreenRenderer::Initialize(DirectXCommon* dxCommon, SrvManager* srvManag
     shockwaveResource_->Map(0, nullptr, reinterpret_cast<void**>(&shockwaveData_));
 
     shockwaveData_->center = { 0.5f, 0.5f };
-    shockwaveData_->radius = 0.02f;
-    shockwaveData_->thickness = 0.035f;
+    shockwaveData_->radius = kShockwaveInitialRadius;
+    shockwaveData_->thickness = kShockwaveThickness;
     shockwaveData_->strength = 0.0f;
     shockwaveData_->progress = 1.0f;
     shockwaveData_->aspectRatio = static_cast<float>(WinApp::kClientWidth) / static_cast<float>(WinApp::kClientHeight);
@@ -212,7 +232,7 @@ void OffscreenRenderer::StartDamageNoise(float strength, float duration)
     if (!vignetteData_) { return; }
     // 実際にダメージを受けたフレームから最大強度で表示する。
     damageNoiseStrength_ = std::clamp(strength,0.0f,1.0f);
-    damageNoiseDuration_ = (std::max)(duration,0.01f);
+    damageNoiseDuration_ = (std::max)(duration, kMinEffectDuration);
     damageNoiseRemaining_ = damageNoiseDuration_;
     vignetteData_->damageNoise = damageNoiseStrength_;
 }
@@ -233,9 +253,9 @@ void OffscreenRenderer::SetDeathBlur(float progress)
 {
     if (!deathBlurData_) { return; }
     progress = std::clamp(progress,0.0f,1.0f);
-    deathBlurData_->radius = progress*11.0f;
-    deathBlurData_->darkness = progress*0.20f;
-    deathBlurData_->vignette = progress*0.30f;
+    deathBlurData_->radius = progress * kDeathBlurRadius;
+    deathBlurData_->darkness = progress * kDeathBlurDarkness;
+    deathBlurData_->vignette = progress * kDeathBlurVignette;
 }
 
 void OffscreenRenderer::ResetDeathSceneCapture()
@@ -284,9 +304,9 @@ void OffscreenRenderer::DrawDeathBackground()
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ID3D12DescriptorHeap* heaps[]{srvManager_->GetDescriptorHeap()};
     list->SetDescriptorHeaps(1,heaps);
-    srvManager_->SetGraphicsRootDescriptorTable(0,deathSceneTexture_->GetSRVIndex());
-    list->SetGraphicsRootConstantBufferView(3,deathBlurResource_->GetGPUVirtualAddress());
-    list->DrawInstanced(3,1,0,0);
+    srvManager_->SetGraphicsRootDescriptorTable(PostEffectBinding::kColorTexture, deathSceneTexture_->GetSRVIndex());
+    list->SetGraphicsRootConstantBufferView(PostEffectBinding::kBlur, deathBlurResource_->GetGPUVirtualAddress());
+    list->DrawInstanced(PostEffectBinding::kFullscreenTriangleVertexCount, 1, 0, 0);
     // 後から描く文字と赤い筋には、このぼかしを適用しない。
     const auto dsv = dxCommon_->GetDSVHandle();
     list->OMSetRenderTargets(1,&rtv,FALSE,&dsv);
@@ -462,41 +482,41 @@ void OffscreenRenderer::CreateRootSignature()
     maskRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
     maskRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    D3D12_ROOT_PARAMETER rootParameters[8]{};
-    rootParameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[0].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[0].DescriptorTable.pDescriptorRanges = &textureRange;
+    D3D12_ROOT_PARAMETER rootParameters[PostEffectBinding::kParameterCount]{};
+    rootParameters[PostEffectBinding::kColorTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[PostEffectBinding::kColorTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[PostEffectBinding::kColorTexture].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[PostEffectBinding::kColorTexture].DescriptorTable.pDescriptorRanges = &textureRange;
 
-    rootParameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[1].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[1].DescriptorTable.pDescriptorRanges = &depthRange;
+    rootParameters[PostEffectBinding::kDepthTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[PostEffectBinding::kDepthTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[PostEffectBinding::kDepthTexture].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[PostEffectBinding::kDepthTexture].DescriptorTable.pDescriptorRanges = &depthRange;
 
-    rootParameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[2].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[2].DescriptorTable.pDescriptorRanges = &maskRange;
+    rootParameters[PostEffectBinding::kMaskTexture].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[PostEffectBinding::kMaskTexture].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[PostEffectBinding::kMaskTexture].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[PostEffectBinding::kMaskTexture].DescriptorTable.pDescriptorRanges = &maskRange;
 
-    rootParameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[3].Descriptor.ShaderRegister = 0;
+    rootParameters[PostEffectBinding::kBlur].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[PostEffectBinding::kBlur].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[PostEffectBinding::kBlur].Descriptor.ShaderRegister = PostEffectBinding::kBlur - PostEffectBinding::kBlur;
 
-    rootParameters[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[4].Descriptor.ShaderRegister = 1;
+    rootParameters[PostEffectBinding::kDissolve].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[PostEffectBinding::kDissolve].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[PostEffectBinding::kDissolve].Descriptor.ShaderRegister = PostEffectBinding::kDissolve - PostEffectBinding::kBlur;
 
-    rootParameters[5].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[5].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[5].Descriptor.ShaderRegister = 2;
+    rootParameters[PostEffectBinding::kRandomNoise].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[PostEffectBinding::kRandomNoise].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[PostEffectBinding::kRandomNoise].Descriptor.ShaderRegister = PostEffectBinding::kRandomNoise - PostEffectBinding::kBlur;
 
-    rootParameters[6].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[6].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[6].Descriptor.ShaderRegister = 3;
+    rootParameters[PostEffectBinding::kShockwave].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[PostEffectBinding::kShockwave].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[PostEffectBinding::kShockwave].Descriptor.ShaderRegister = PostEffectBinding::kShockwave - PostEffectBinding::kBlur;
 
-    rootParameters[7].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[7].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    rootParameters[7].Descriptor.ShaderRegister = 4;
+    rootParameters[PostEffectBinding::kVignette].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[PostEffectBinding::kVignette].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    rootParameters[PostEffectBinding::kVignette].Descriptor.ShaderRegister = PostEffectBinding::kVignette - PostEffectBinding::kBlur;
 
 
     D3D12_STATIC_SAMPLER_DESC staticSamplers[2]{};
@@ -510,7 +530,7 @@ void OffscreenRenderer::CreateRootSignature()
     staticSamplers[0].ShaderRegister = 0;
     staticSamplers[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
-    staticSamplers[1].Filter = D3D12_FILTER_MIN_MAG_MIP_POINT; // // Depth縺ｯ陬憺俣縺励↑縺・
+    staticSamplers[1].Filter = D3D12_FILTER_MIN_MAG_MIP_POINT; // 深度は補間せずに読み取る。
     staticSamplers[1].AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     staticSamplers[1].AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     staticSamplers[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
@@ -755,12 +775,12 @@ void OffscreenRenderer::Update(float deltaTime, const Vector2& mousePosition, bo
     if (vignetteData_) {
         // ポーズ中は時間を止め、HPが変わったときは赤い縁を滑らかに切り替える。
         vignetteData_->lowHealth += (lowHealthTarget_-vignetteData_->lowHealth)*
-            std::clamp(deltaTime*8.0f,0.0f,1.0f);
-        if (std::abs(lowHealthTarget_-vignetteData_->lowHealth) < 0.001f) {
+            std::clamp(deltaTime * kLowHealthResponse,0.0f,1.0f);
+        if (std::abs(lowHealthTarget_-vignetteData_->lowHealth) < kLowHealthEpsilon) {
             vignetteData_->lowHealth = lowHealthTarget_;
         }
         // 体力が減るほど鼓動を速める。位相を積み上げ、HP変化で脈拍が飛ばないようにする。
-        const float beatsPerSecond = 0.75f+0.75f*vignetteData_->lowHealth;
+        const float beatsPerSecond = kBaseHeartbeatRate + kExtraHeartbeatRate * vignetteData_->lowHealth;
         vignetteData_->time += deltaTime*beatsPerSecond;
         // 最初の衝撃を強くし、約0.2秒で自然にノイズを消す。
         damageNoiseRemaining_ = (std::max)(0.0f,damageNoiseRemaining_-deltaTime);
@@ -777,14 +797,14 @@ void OffscreenRenderer::Update(float deltaTime, const Vector2& mousePosition, bo
     if (isShockwavePlaying_ && shockwaveData_) {
         shockwaveElapsedTime_ += deltaTime;
 
-        float duration = std::max(shockwaveDuration_, 0.01f);
+        float duration = std::max(shockwaveDuration_, kMinEffectDuration);
         float progress = std::clamp(shockwaveElapsedTime_ / duration, 0.0f, 1.0f);
 
         // 衝撃波を小さめに広げて、時間経過で歪みを弱くする
         shockwaveData_->progress = progress;
-        shockwaveData_->radius = 0.02f + currentShockwaveMaxRadius_ * progress;
-        shockwaveData_->thickness = 0.035f;
-        shockwaveData_->strength = 0.014f * (1.0f - progress);
+        shockwaveData_->radius = kShockwaveInitialRadius + currentShockwaveMaxRadius_ * progress;
+        shockwaveData_->thickness = kShockwaveThickness;
+        shockwaveData_->strength = kShockwaveInitialStrength * (1.0f - progress);
         shockwaveData_->whiteWave = shockwaveWhiteWaveEnabled_ ? 1.0f : 0.0f;
 
         if (progress >= 1.0f) {
@@ -809,7 +829,7 @@ void OffscreenRenderer::Update(float deltaTime, const Vector2& mousePosition, bo
 
     dissolveElapsedTime_ += deltaTime;
 
-    float duration = std::max(dissolveDuration_, 0.1f);
+    float duration = std::max(dissolveDuration_, kMinDissolveDuration);
     float progress = std::clamp(dissolveElapsedTime_ / duration, 0.0f, 1.0f);
 
     dissolveData_->threshold = progress;
@@ -848,9 +868,9 @@ void OffscreenRenderer::StartShockwave(const Vector2& centerUV, float maxRadius)
         std::clamp(centerUV.x, 0.0f, 1.0f),
         std::clamp(centerUV.y, 0.0f, 1.0f)
     };
-    shockwaveData_->radius = 0.02f;
-    shockwaveData_->thickness = 0.035f;
-    shockwaveData_->strength = 0.014f;
+    shockwaveData_->radius = kShockwaveInitialRadius;
+    shockwaveData_->thickness = kShockwaveThickness;
+    shockwaveData_->strength = kShockwaveInitialStrength;
     shockwaveData_->progress = 0.0f;
     shockwaveData_->aspectRatio = static_cast<float>(WinApp::kClientWidth) / static_cast<float>(WinApp::kClientHeight);
     shockwaveData_->whiteWave = shockwaveWhiteWaveEnabled_ ? 1.0f : 0.0f;
@@ -871,7 +891,7 @@ void OffscreenRenderer::StopShockwave()
 }
 void OffscreenRenderer::SetDissolveElapsedTime(float seconds)
 {
-    float duration = std::max(dissolveDuration_, 0.1f);
+    float duration = std::max(dissolveDuration_, kMinDissolveDuration);
 
     // 迴ｾ蝨ｨ遘呈焚縺・0 譛ｪ貅繧・怙螟ｧ遘呈焚雜・∴縺ｫ縺ｪ繧峨↑縺・ｈ縺・↓縺吶ｋ
     dissolveElapsedTime_ = std::clamp(seconds, 0.0f, duration);
@@ -921,9 +941,9 @@ void OffscreenRenderer::DrawImGui()
         // 内部データではなくコピーを編集し、専用関数から反映する。
         auto parameters = bloom_->GetSettings();
         ImGui::SliderFloat("Bloom Threshold", &parameters.threshold, 0.0f, 1.0f);
-        ImGui::SliderFloat("Bloom Soft Knee", &parameters.knee, 0.0f, 0.5f);
-        ImGui::SliderFloat("Bloom Intensity", &parameters.intensity, 0.0f, 6.0f);
-        ImGui::SliderFloat("Bloom Radius", &parameters.radius, 0.5f, 5.0f);
+        ImGui::SliderFloat("Bloom Soft Knee", &parameters.knee, 0.0f, Bloom::kMaxKnee);
+        ImGui::SliderFloat("Bloom Intensity", &parameters.intensity, 0.0f, Bloom::kMaxIntensity);
+        ImGui::SliderFloat("Bloom Radius", &parameters.radius, Bloom::kMinRadius, Bloom::kMaxRadius);
         bloom_->SetSettings(parameters);
     }
 
@@ -934,7 +954,7 @@ void OffscreenRenderer::DrawImGui()
 
         ImGui::DragFloat("Duration", &dissolveDuration_, 0.1f, 0.1f, 10.0f);
 
-        float maxSeconds = std::max(dissolveDuration_, 0.1f);
+        float maxSeconds = std::max(dissolveDuration_, kMinDissolveDuration);
         if (ImGui::SliderFloat("Current Time", &dissolveElapsedTime_, 0.0f, maxSeconds)) {
             SetDissolveElapsedTime(dissolveElapsedTime_);
         }
@@ -954,8 +974,8 @@ void OffscreenRenderer::DrawImGui()
 
     if (isShockwaveSelected) {
         ImGui::DragFloat2("Center UV", &shockwaveData_->center.x, 0.01f, 0.0f, 1.0f);
-        ImGui::DragFloat("Duration", &shockwaveDuration_, 0.01f, 0.05f, 1.0f);
-        ImGui::DragFloat("Shockwave Size", &shockwaveMaxRadius_, 0.01f, 0.05f, 0.40f);
+        ImGui::DragFloat("Duration", &shockwaveDuration_, kShockwaveEditorStep, kShockwaveEditorMinDuration, kShockwaveEditorMaxDuration);
+        ImGui::DragFloat("Shockwave Size", &shockwaveMaxRadius_, kShockwaveEditorStep, kShockwaveEditorMinRadius, kShockwaveEditorMaxRadius);
         if (ImGui::Checkbox("White Wave", &shockwaveWhiteWaveEnabled_) && shockwaveData_) {
             shockwaveData_->whiteWave = shockwaveWhiteWaveEnabled_ ? 1.0f : 0.0f; // 白い波の表示設定をシェーダーへ反映する
         }
@@ -1072,7 +1092,7 @@ void OffscreenRenderer::InitializePostEffects() {
         {PostEffectType::DeathBlur,deathBlurPipelineState_.Get(),deathBlurResource_.Get(),false},
     };
     for (const auto& registration : registrations) {
-        const std::array<D3D12_GPU_VIRTUAL_ADDRESS,5> constants{
+        const std::array<D3D12_GPU_VIRTUAL_ADDRESS, PostEffectBinding::kConstantBufferCount> constants{
             registration.blur->GetGPUVirtualAddress(),dissolveResource_->GetGPUVirtualAddress(),
             randomNoiseResource_->GetGPUVirtualAddress(),shockwaveResource_->GetGPUVirtualAddress(),
             vignetteResource_->GetGPUVirtualAddress()};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../engine/animation/Animation.h"
+#include "../../engine/utils/FrameTiming.h"
 
 #include <algorithm>
 #include <array>
@@ -10,7 +11,7 @@
 // 回避ローリングの時間・移動量・無敵時間。画面の動きと当たり判定で同じ値を使う。
 namespace DodgeRoll {
     inline constexpr int kFrameCount = 36;
-    inline constexpr float kFramesPerSecond = 60.0f;
+    inline constexpr float kFramesPerSecond = FrameTiming::kFramesPerSecond;
     inline constexpr float kDuration = kFrameCount / kFramesPerSecond;
     // SwatRoll.gltf の4方向の転がり（元は約1.33秒）を、回避に使える速さまで一様に縮める。
     // 元のモーションは最初から回り始めるため、区間ごとに縮めると出だしが不自然に速くなる。

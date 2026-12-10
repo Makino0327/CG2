@@ -1,4 +1,6 @@
 #include "Player.h"
+#include <numbers>
+#include "../../engine/utils/FrameTiming.h"
 #include "PlayerMuzzle.h"
 #include "ShootingBloom.h"
 #include "BulletAim.h"
@@ -10,6 +12,25 @@
 #include <cmath>
 #include <random>
 #include "../../engine/particle/Particle.h"
+namespace {
+    // 移動・被弾・照準の方向を決めるしきい値と追従量。
+    const float kMovementEpsilonSquared = 0.000001f;
+    const float kKnifeDiagonalScale = 0.70710678f;
+    const float kHurtYawResponse = 0.15f;
+    const float kDamageDirectionEpsilonSquared = 0.0001f;
+    const float kAimRayVerticalEpsilon = 0.00001f;
+    const float kAimMinimumDistance = 0.001f;
+    const float kAimingYawResponse = 0.55f;
+    const float kNormalYawResponse = 0.32f;
+
+    // 被弾で生じた押し戻しの速度を毎フレーム弱める。
+    const float kKnockbackRetention = 0.82f;
+    const float kKnockbackStopSpeedSquared = 0.0001f;
+
+    // 薬莢を明るい真ちゅう色で表示し、消えるときはアルファだけを変える。
+    const Vector4 kCasingColor{ 0.90f, 0.65f, 0.23f, 1.0f };
+}
+
 
 void Player::Initialize(Object3dCommon* common, Input* input, ParticleSystem* particles)
 {
@@ -95,6 +116,8 @@ void Player::BeginInitialize(
     knifeSwing_.Cancel();
     dodgeRoll_.Cancel();
     rollCooldown_ = 0;
+    // 手に持つグレネードを、投げたモデルとは別の大きさで表示する。
+    const float kHeldGrenadeScale = 0.16f;
 
     // 手持ちにはUIと同じモデルを使う。投げた後の点滅用マテリアルからは独立させる。
     constexpr char kHeldGrenadeModel[] = "./grenade/grenade.obj";
@@ -102,7 +125,7 @@ void Player::BeginInitialize(
     heldGrenade_ = std::make_unique<Object3d>();
     heldGrenade_->Initialize(object3dCommon);
     heldGrenade_->SetModel(kHeldGrenadeModel);
-    heldGrenade_->SetScale({ 0.16f, 0.16f, 0.16f });
+    heldGrenade_->SetScale({ kHeldGrenadeScale, kHeldGrenadeScale, kHeldGrenadeScale });
 
     animationLoadStep_ = 0;
     loadingAnimations_ = true;
@@ -123,7 +146,7 @@ void Player::BeginInitialize(
 
 }
 
-bool Player::IsJointInBranch(const std::string& name, std::string_view root) const
+bool Player::IsJointInBranch(const std::string& name, const std::string_view& root) const
 {
     const Skeleton& skeleton = object_->GetSkeleton();
     const auto found = skeleton.jointMap.find(name);
@@ -226,6 +249,40 @@ void Player::CreateKnifeWalkMotion(Animation motion, size_t direction, float tim
 
 bool Player::ContinueInitialize()
 {
+    // 分割読み込みで事前生成する弾と薬莢の数。
+    constexpr size_t kBulletPrewarmCount = 32;
+    constexpr size_t kCasingPrewarmCount = 16;
+    static_assert(kBulletPrewarmCount <= kBulletCapacity);
+    static_assert(kCasingPrewarmCount <= kCasingCapacity);
+
+    // 工程間の境界をクリップの件数と方向数から求め、読み込み順を固定する。
+    constexpr const char* kBaseMotionNames[] = { "Idle_Gun", "Run", "Run_Back", "Run_Left", "Run_Right" };
+    constexpr size_t kDirectionCount = std::size(kBaseMotionNames) - 1;
+    constexpr size_t kReadNamesStep = 0;
+    constexpr size_t kBaseMotionsBegin = kReadNamesStep + 1;
+    constexpr size_t kHandgunAimStep = kBaseMotionsBegin + std::size(kBaseMotionNames);
+    constexpr size_t kHandgunRecoilStep = kHandgunAimStep + 1;
+    constexpr size_t kPrepareAimStep = kHandgunRecoilStep + 1;
+    constexpr size_t kHandgunMovementBegin = kPrepareAimStep + 1;
+    constexpr size_t kDeathStep = kHandgunMovementBegin + kDirectionCount;
+    constexpr size_t kKnifeIdleStep = kDeathStep + 1;
+    constexpr size_t kKnifeSlashStep = kKnifeIdleStep + 1;
+    constexpr size_t kKnifeRunBegin = kKnifeSlashStep + 1;
+    constexpr size_t kKnifeWalkForwardStep = kKnifeRunBegin + kDirectionCount;
+    constexpr size_t kRifleAimStep = kKnifeWalkForwardStep + kDirectionCount;
+    constexpr size_t kRifleRecoilStep = kRifleAimStep + 1;
+    constexpr size_t kRifleMovementBegin = kRifleRecoilStep + 1;
+    constexpr size_t kShotgunAimStep = kRifleMovementBegin + kDirectionCount;
+    constexpr size_t kShotgunRecoilStep = kShotgunAimStep + 1;
+    constexpr size_t kShotgunMovementBegin = kShotgunRecoilStep + 1;
+    constexpr size_t kRollBegin = kShotgunMovementBegin + kDirectionCount;
+    constexpr size_t kAnimationsEnd = kRollBegin + kDirectionCount;
+
+    // 武器用アニメーションファイルは構えと反動の順にクリップを収録する。
+    constexpr uint32_t kAimClipIndex = 0;
+    constexpr uint32_t kRecoilClipIndex = 1;
+    const float kArmedMovementTimeScale = 2.0f;
+
     if (!loadingAnimations_) { return true; }
     // 1回の呼び出しで1クリップまたは1方向だけを作り、連続して読み込まない。
     const std::string directory = "Resources/player_modular";
@@ -234,70 +291,70 @@ bool Player::ContinueInitialize()
         assert(found != loadingAnimationNames_.end());
         return LoadAnimationFile(directory, "Swat.gltf", static_cast<uint32_t>(found - loadingAnimationNames_.begin()));
     };
-    if (animationLoadStep_ == 0) {
+    if (animationLoadStep_ == kReadNamesStep) {
         loadingAnimationNames_ = GetAnimationNames(directory, "Swat.gltf");
-    } else if (animationLoadStep_ <= 5) {
-        const char* names[] = { "Idle_Gun", "Run", "Run_Back", "Run_Left", "Run_Right" };
-        animations_[animationLoadStep_ - 1] = loadSourceMotion(names[animationLoadStep_ - 1]);
-    } else if (animationLoadStep_ == 6) {
-        animations_[static_cast<size_t>(Motion::AimIdle)] = LoadAnimationFile(directory, "SwatTwoHand.gltf", 0);
-    } else if (animationLoadStep_ == 7) {
-        shootingOverlay_ = LoadAnimationFile(directory, "SwatTwoHand.gltf", 1);
-    } else if (animationLoadStep_ == 8) {
+    } else if (animationLoadStep_ < kHandgunAimStep) {
+        const size_t motion = animationLoadStep_ - kBaseMotionsBegin;
+        animations_[motion] = loadSourceMotion(kBaseMotionNames[motion]);
+    } else if (animationLoadStep_ == kHandgunAimStep) {
+        animations_[static_cast<size_t>(Motion::AimIdle)] = LoadAnimationFile(directory, "SwatTwoHand.gltf", kAimClipIndex);
+    } else if (animationLoadStep_ == kHandgunRecoilStep) {
+        shootingOverlay_ = LoadAnimationFile(directory, "SwatTwoHand.gltf", kRecoilClipIndex);
+    } else if (animationLoadStep_ == kPrepareAimStep) {
         PrepareAimingAnimations();
-    } else if (animationLoadStep_ <= 12) {
-        CreateArmedLocomotion(animationLoadStep_ - 9, Motion::AimIdle, Motion::AimRun, 2.0f);
-    } else if (animationLoadStep_ == 13) {
+    } else if (animationLoadStep_ < kDeathStep) {
+        CreateArmedLocomotion(animationLoadStep_ - kHandgunMovementBegin, Motion::AimIdle, Motion::AimRun, kArmedMovementTimeScale);
+    } else if (animationLoadStep_ == kDeathStep) {
         animations_[static_cast<size_t>(Motion::Death)] = loadSourceMotion("Death");
-    } else if (animationLoadStep_ == 14) {
+    } else if (animationLoadStep_ == kKnifeIdleStep) {
         animations_[static_cast<size_t>(Motion::KnifeIdle)] = loadSourceMotion("Idle_Sword");
-    } else if (animationLoadStep_ == 15) {
+    } else if (animationLoadStep_ == kKnifeSlashStep) {
         // 斬撃は腹部より上の骨だけに重ね、腰と脚のモーションを維持する。
         knifeSwingPose_ = loadSourceMotion("Sword_Slash");
         std::erase_if(knifeSwingPose_.nodeAnimations,
             [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
         KnifeSwing::Retime(knifeSwingPose_);
-    } else if (animationLoadStep_ <= 19) {
-        CreateArmedLocomotion(animationLoadStep_ - 16, Motion::KnifeIdle, Motion::KnifeRun, 1.0f);
-    } else if (animationLoadStep_ == 20) {
+    } else if (animationLoadStep_ < kKnifeWalkForwardStep) {
+        CreateArmedLocomotion(animationLoadStep_ - kKnifeRunBegin, Motion::KnifeIdle, Motion::KnifeRun, 1.0f);
+    } else if (animationLoadStep_ == kKnifeWalkForwardStep) {
         CreateKnifeWalkMotion(loadSourceMotion("Walk"), 0, 1.0f);
-    } else if (animationLoadStep_ <= 23) {
-        const size_t direction = animationLoadStep_ - 20;
+    } else if (animationLoadStep_ < kRifleAimStep) {
+        const size_t direction = animationLoadStep_ - kKnifeWalkForwardStep;
         const auto& source = animations_[static_cast<size_t>(Motion::Run) + direction];
         const float walkDuration = animations_[static_cast<size_t>(Motion::KnifeWalk)].duration;
         CreateKnifeWalkMotion(source, direction, walkDuration / source.duration);
-    } else if (animationLoadStep_ == 24) {
+    } else if (animationLoadStep_ == kRifleAimStep) {
         // ライフル用の両手構えを読み込む。腰の基準姿勢はハンドガンと共通。
-        animations_[static_cast<size_t>(Motion::RifleAimIdle)] = LoadAnimationFile(directory, "SwatRifle.gltf", 0);
-    } else if (animationLoadStep_ == 25) {
-        rifleShootingOverlay_ = LoadAnimationFile(directory, "SwatRifle.gltf", 1);
+        animations_[static_cast<size_t>(Motion::RifleAimIdle)] = LoadAnimationFile(directory, "SwatRifle.gltf", kAimClipIndex);
+    } else if (animationLoadStep_ == kRifleRecoilStep) {
+        rifleShootingOverlay_ = LoadAnimationFile(directory, "SwatRifle.gltf", kRecoilClipIndex);
         // 反動を上半身に限定し、構えながら移動しても足の動きを残す。
         std::erase_if(rifleShootingOverlay_.nodeAnimations,
             [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
-    } else if (animationLoadStep_ <= 29) {
-        CreateArmedLocomotion(animationLoadStep_ - 26, Motion::RifleAimIdle, Motion::RifleAimRun, 2.0f);
-    } else if (animationLoadStep_ == 30) {
+    } else if (animationLoadStep_ < kShotgunAimStep) {
+        CreateArmedLocomotion(animationLoadStep_ - kRifleMovementBegin, Motion::RifleAimIdle, Motion::RifleAimRun, kArmedMovementTimeScale);
+    } else if (animationLoadStep_ == kShotgunAimStep) {
         // ショットガンの構えはライフルと同じ肩付けで、左手をポンプに添える。
-        animations_[static_cast<size_t>(Motion::ShotgunAimIdle)] = LoadAnimationFile(directory, "SwatShotgun.gltf", 0);
-    } else if (animationLoadStep_ == 31) {
+        animations_[static_cast<size_t>(Motion::ShotgunAimIdle)] = LoadAnimationFile(directory, "SwatShotgun.gltf", kAimClipIndex);
+    } else if (animationLoadStep_ == kShotgunRecoilStep) {
         // 反動とポンプ操作も上半身に限定し、移動中の足運びを残す。
-        shotgunShootingOverlay_ = LoadAnimationFile(directory, "SwatShotgun.gltf", 1);
+        shotgunShootingOverlay_ = LoadAnimationFile(directory, "SwatShotgun.gltf", kRecoilClipIndex);
         std::erase_if(shotgunShootingOverlay_.nodeAnimations,
             [this](const auto& node) { return !IsJointInBranch(node.first, "Abdomen"); });
-    } else if (animationLoadStep_ <= 35) {
-        CreateArmedLocomotion(animationLoadStep_ - 32, Motion::ShotgunAimIdle, Motion::ShotgunAimRun, 2.0f);
-    } else if (animationLoadStep_ <= 39) {
+    } else if (animationLoadStep_ < kRollBegin) {
+        CreateArmedLocomotion(animationLoadStep_ - kShotgunMovementBegin, Motion::ShotgunAimIdle, Motion::ShotgunAimRun, kArmedMovementTimeScale);
+    } else if (animationLoadStep_ < kAnimationsEnd) {
         // 前・後・左・右の回避ローリングを、全身のモーションとして回避の長さへ縮めて使う。
-        const uint32_t direction = static_cast<uint32_t>(animationLoadStep_ - 36);
+        const uint32_t direction = static_cast<uint32_t>(animationLoadStep_ - kRollBegin);
         Animation roll = LoadAnimationFile(directory, "SwatRoll.gltf", direction);
         DodgeRoll::Retime(roll);
         animations_[static_cast<size_t>(Motion::RollForward) + direction] = std::move(roll);
-    } else if (bulletPool_.GetCreatedCount() < 32) {
+    } else if (bulletPool_.GetCreatedCount() < kBulletPrewarmCount) {
         // 分割読み込み中に1発ずつ準備し、通常の連射では生成済みの弾を使う。
         bulletPool_.Prewarm(bulletPool_.GetCreatedCount() + 1,
             [this](PlayerBullet& bullet) { bullet.PrepareResources(object3dCommon_); });
         return false;
-    } else if (casingPool_.GetCreatedCount() < 16) {
+    } else if (casingPool_.GetCreatedCount() < kCasingPrewarmCount) {
         // 薬莢も1回の呼び出しで1個だけ準備し、読み込みを1フレームへ集中させない。
         casingPool_.Prewarm(casingPool_.GetCreatedCount() + 1,
             [this](Casing& casing) { PrepareCasing(casing); });
@@ -330,8 +387,12 @@ void Player::PlayMotion(Motion motion, bool restart)
             return value >= Motion::RifleAimIdle && value <= Motion::ShotgunAimRight;
         };
         // 回避は入力にすぐ応えるよう、ごく短い時間で転がり始める。
-        const float blendSeconds = isRoll ? 0.05f :
-            (isRifleMotion(currentMotion_) != isRifleMotion(motion) ? 0.22f : 0.15f);
+        // 武器と回避モーションの切り替えにかける秒数。
+        const float kRollBlendSeconds = 0.05f;
+        const float kRifleTransitionBlendSeconds = 0.22f;
+        const float kLocomotionBlendSeconds = 0.15f;
+        const float blendSeconds = isRoll ? kRollBlendSeconds :
+            (isRifleMotion(currentMotion_) != isRifleMotion(motion) ? kRifleTransitionBlendSeconds : kLocomotionBlendSeconds);
         object_->TransitionToAnimation(animations_[static_cast<size_t>(motion)], blendSeconds,
             isLocomotion(currentMotion_) && isLocomotion(motion));
         currentMotion_ = motion;
@@ -352,7 +413,7 @@ void Player::UpdateAnimation(const Vector3& movement, bool isAiming)
     const bool usesShotgunPose = isAiming && IsShotgunEquipped();
     const bool usesKnifePose = !isAiming && !grenadeEquipped_;
     object_->SetAnimationParentCorrectionEnabled(usesAimingPose || usesRiflePose || usesShotgunPose);
-    const bool moving = movement.x * movement.x + movement.z * movement.z > 0.000001f;
+    const bool moving = movement.x * movement.x + movement.z * movement.z > kMovementEpsilonSquared;
     if (!isAiming || IsReloading()) {
         object_->StopAnimationOverlay();
         // 手が構えから離れたら、引いたままのポンプも前へ戻す。
@@ -528,10 +589,10 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
     // 被弾後は壁と床を確認して吹き飛ばし、勢いを徐々に弱める。
     const float knockbackSpeedSq = knockbackVelocity_.x * knockbackVelocity_.x +
         knockbackVelocity_.z * knockbackVelocity_.z;
-    if (knockbackSpeedSq > 0.0001f) {
+    if (knockbackSpeedSq > kKnockbackStopSpeedSquared) {
         MoveWithCollision(knockbackVelocity_);
-        knockbackVelocity_.x *= 0.82f;
-        knockbackVelocity_.z *= 0.82f;
+        knockbackVelocity_.x *= kKnockbackRetention;
+        knockbackVelocity_.z *= kKnockbackRetention;
     } else {
         knockbackVelocity_ = {};
     }
@@ -548,7 +609,7 @@ void Player::UpdateLiving(Camera* camera, bool isAimingGun)
     // 斬撃中は斜めへ歩いても、直進時と同じ移動速度を保つ。
     const int moveX = input_->PushKey(DIK_D) - input_->PushKey(DIK_A);
     const int moveZ = input_->PushKey(DIK_W) - input_->PushKey(DIK_S);
-    const float diagonalScale = walkWithKnife && moveX != 0 && moveZ != 0 ? 0.70710678f : 1.0f;
+    const float diagonalScale = walkWithKnife && moveX != 0 && moveZ != 0 ? kKnifeDiagonalScale : 1.0f;
     pos.x += static_cast<float>(moveX) * currentMoveSpeed * diagonalScale;
     pos.z += static_cast<float>(moveZ) * currentMoveSpeed * diagonalScale;
 
@@ -661,16 +722,16 @@ void Player::UpdateDemo(Camera* camera, const Vector3& movement, const Vector3* 
     // 自動移動でも壁を抜けず、被弾時の吹き飛ばしと無敵時間を保つ。
     MoveWithCollision({ movement.x + knockbackVelocity_.x, 0.0f,
         movement.z + knockbackVelocity_.z });
-    knockbackVelocity_.x *= 0.82f;
-    knockbackVelocity_.z *= 0.82f;
+    knockbackVelocity_.x *= kKnockbackRetention;
+    knockbackVelocity_.z *= kKnockbackRetention;
     const Vector3 position = GetWorldPosition();
     const Vector3 facing = aimTarget
         ? Vector3{ aimTarget->x - position.x, 0.0f, aimTarget->z - position.z } : movement;
-    if (facing.x * facing.x + facing.z * facing.z > 0.000001f) {
+    if (facing.x * facing.x + facing.z * facing.z > kMovementEpsilonSquared) {
         // 自動射撃ではボスへ、移動だけのデモでは進行方向へ滑らかに向く。
         const float targetYaw = std::atan2(facing.x, facing.z) + frontAngleOffset_;
-        const float difference = std::remainder(targetYaw - rotate_.y, 6.2831853f);
-        rotate_.y += difference * 0.15f;
+        const float difference = std::remainder(targetYaw - rotate_.y, (2.0f * std::numbers::pi_v<float>));
+        rotate_.y += difference * kHurtYawResponse;
         object_->SetRotate(rotate_);
     }
     const bool isAimingGun = aimTarget != nullptr;
@@ -867,8 +928,8 @@ void Player::UpdateRoll()
     const float step = dodgeRoll_.Advance();
     MoveWithCollision({ rollDirection_.x * step + knockbackVelocity_.x, 0.0f,
         rollDirection_.z * step + knockbackVelocity_.z });
-    knockbackVelocity_.x *= 0.82f;
-    knockbackVelocity_.z *= 0.82f;
+    knockbackVelocity_.x *= kKnockbackRetention;
+    knockbackVelocity_.z *= kKnockbackRetention;
 
     // リロードは転がっている間も進める。
     UpdateReload();
@@ -922,7 +983,10 @@ bool Player::OnHit(const Vector3& attackerPosition)
     const Vector3 position = GetWorldPosition();
     Vector3 direction{ position.x - attackerPosition.x, 0.0f, position.z - attackerPosition.z };
     const float lengthSq = direction.x * direction.x + direction.z * direction.z;
-    if (lengthSq > 0.0001f) {
+    // 攻撃元から離れる方向へ被弾時の押し戻しを加える。
+    const float kHitKnockbackSpeed = 0.28f;
+
+    if (lengthSq > kDamageDirectionEpsilonSquared) {
         const float length = std::sqrt(lengthSq);
         direction.x /= length;
         direction.z /= length;
@@ -935,7 +999,7 @@ bool Player::OnHit(const Vector3& attackerPosition)
     isHit_ = true;
     hp_ = std::max(0, hp_ - 1);
     invincibleTimer_ = invincibleDuration_;
-    knockbackVelocity_ = { direction.x * 0.28f, 0.0f, direction.z * 0.28f };
+    knockbackVelocity_ = { direction.x * kHitKnockbackSpeed, 0.0f, direction.z * kHitKnockbackSpeed };
     object_->StopAnimationOverlay();
 
     // 胴体の攻撃元側を表面として渡し、粒子をその外から発生させる。
@@ -1281,7 +1345,7 @@ Vector3 Player::CalcBulletDirection(Camera* camera, const Vector3& muzzle, float
         bulletAimBoxes_, bulletAimSpheres_, target, targetTime, &bodyCenter);
     if (!hasTarget && hasRay) {
         const Vector3 delta{ rayEnd.x-rayStart.x, rayEnd.y-rayStart.y, rayEnd.z-rayStart.z };
-        if (std::abs(delta.y) > 0.00001f) {
+        if (std::abs(delta.y) > kAimRayVerticalEpsilon) {
             const float t = (flightHeight-rayStart.y)/delta.y;
             const Vector3 aimPoint{ rayStart.x+delta.x*t, flightHeight, rayStart.z+delta.z*t };
             // マウスが敵の奥にあっても、胴体の高さの射線上にいる手前の敵を調べる。
@@ -1401,56 +1465,7 @@ bool Player::FireBullet(Camera* camera, float spreadAngle, const Vector3* aimTar
     muzzleLightFrames_ = ShootingBloom::muzzleLightDurationFrames;
 
     if (particleSystem_) {
-        // 発射口へ小さく短いオレンジ色の炎を重ねる。
-        particleSystem_->Emit(
-            firePosition,
-            { 0.70f, 0.70f, 0.70f },
-            { 0.0f, 0.0f, 0.0f },
-            { 1.0f, 0.34f, 0.05f, 0.38f },
-            0.05f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-
-        // 発射口の中央へ黄色い強い光を重ねる
-        particleSystem_->Emit(
-            firePosition,
-            { 0.40f, 0.40f, 0.40f },
-            { 0.0f, 0.0f, 0.0f },
-            { 1.0f, 0.72f, 0.22f, 0.9f },
-            0.035f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-
-        // 最も明るい白い中心を重ねる
-        particleSystem_->Emit(
-            firePosition,
-            { 0.20f, 0.20f, 0.20f },
-            { 0.0f, 0.0f, 0.0f },
-            { 1.0f, 0.95f, 0.72f, 1.0f },
-            0.025f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-
-        // 発射方向に対して左右へ小さな火花を配置する
-        Vector3 sideDirection = { -direction.z, 0.0f, direction.x };
-        Vector3 leftFlashPosition = {
-            firePosition.x + sideDirection.x * 0.30f,
-            firePosition.y,
-            firePosition.z + sideDirection.z * 0.30f
-        };
-        Vector3 rightFlashPosition = {
-            firePosition.x - sideDirection.x * 0.30f,
-            firePosition.y,
-            firePosition.z - sideDirection.z * 0.30f
-        };
-
-        particleSystem_->Emit(
-            leftFlashPosition,
-            { 0.18f, 0.18f, 0.18f },
-            { sideDirection.x * 0.6f, 0.0f, sideDirection.z * 0.6f },
-            { 1.0f, 0.46f, 0.08f, 0.4f },
-            0.04f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-
-        particleSystem_->Emit(
-            rightFlashPosition,
-            { 0.18f, 0.18f, 0.18f },
-            { -sideDirection.x * 0.6f, 0.0f, -sideDirection.z * 0.6f },
-            { 1.0f, 0.46f, 0.08f, 0.4f },
-            0.04f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
+        ShootingBloom::EmitMuzzleFlash(*particleSystem_, firePosition, direction, false);
     }
 
     // 弾をリストに追加する
@@ -1553,21 +1568,7 @@ bool Player::FireShotgun(Camera* camera, const ScatterShot& pattern)
     if (!IsShotgunEquipped()) { EjectCasing(firePosition, baseDirection); }
 
     if (particleSystem_) {
-        // 通常弾より大きい発射炎でショットガンらしさを出す
-        particleSystem_->Emit(
-            firePosition,
-            { 1.0f, 1.0f, 1.0f },
-            { 0.0f, 0.0f, 0.0f },
-            { 1.0f, 0.38f, 0.06f, 0.48f },
-            0.05f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
-
-        // 中心に短い白い閃光を重ねる
-        particleSystem_->Emit(
-            firePosition,
-            { 0.50f, 0.50f, 0.50f },
-            { 0.0f, 0.0f, 0.0f },
-            { 1.0f, 0.92f, 0.58f, 0.9f },
-            0.035f * ShootingBloom::muzzleFlashDurationScale, ShootingBloom::GetMuzzleFlashStrength());
+        ShootingBloom::EmitMuzzleFlash(*particleSystem_, firePosition, baseDirection, true);
     }
 
     return true;
@@ -1598,8 +1599,19 @@ void Player::EjectCasing(const Vector3& muzzlePosition, const Vector3& direction
     const Vector3 forward = Normalize(Vector3{ direction.x, 0.0f, direction.z });
     const Vector3 right{ forward.z, 0.0f, -forward.x };
     static std::mt19937 randomEngine{ std::random_device{}() };
-    std::uniform_real_distribution<float> variation(0.8f, 1.2f);
-    std::uniform_real_distribution<float> spin(-0.20f, 0.20f);
+    // 薬莢を銃口の右後方から飛ばすときの位置と初速。
+    const float kCasingRearOffset = 0.35f;
+    const float kCasingRightOffset = 0.12f;
+    const float kCasingDownOffset = 0.05f;
+    const float kCasingSideSpeed = 0.045f;
+    const float kCasingRearSpeed = 0.008f;
+    const float kCasingUpSpeed = 0.055f;
+    const float kCasingMinSpeedScale = 0.8f;
+    const float kCasingMaxSpeedScale = 1.2f;
+    const float kCasingMaxSpin = 0.20f;
+
+    std::uniform_real_distribution<float> variation(kCasingMinSpeedScale, kCasingMaxSpeedScale);
+    std::uniform_real_distribution<float> spin(-kCasingMaxSpin, kCasingMaxSpin);
 
     // 最大80個に制限し、連射中も描画用リソースが増え続けないようにする。
     if (casings_.size() >= kCasingCapacity) {
@@ -1614,17 +1626,17 @@ void Player::EjectCasing(const Vector3& muzzlePosition, const Vector3& direction
     casing = Casing{};
     casing.object = std::move(object);
     casing.position = {
-        muzzlePosition.x - forward.x * 0.35f + right.x * 0.12f,
-        muzzlePosition.y - 0.05f,
-        muzzlePosition.z - forward.z * 0.35f + right.z * 0.12f
+        muzzlePosition.x - forward.x * kCasingRearOffset + right.x * kCasingRightOffset,
+        muzzlePosition.y - kCasingDownOffset,
+        muzzlePosition.z - forward.z * kCasingRearOffset + right.z * kCasingRightOffset
     };
 
     // 排出速度を抑え、右上へ少し飛ばして銃の近くへ落とす。
-    const float sideSpeed = 0.045f * variation(randomEngine);
+    const float sideSpeed = kCasingSideSpeed * variation(randomEngine);
     casing.velocity = {
-        right.x * sideSpeed - forward.x * 0.008f,
-        0.055f * variation(randomEngine),
-        right.z * sideSpeed - forward.z * 0.008f
+        right.x * sideSpeed - forward.x * kCasingRearSpeed,
+        kCasingUpSpeed * variation(randomEngine),
+        right.z * sideSpeed - forward.z * kCasingRearSpeed
     };
     casing.rotation = { 0.4f, std::atan2(forward.x, forward.z), 0.8f };
     casing.angularVelocity = { spin(randomEngine), spin(randomEngine), spin(randomEngine) };
@@ -1632,7 +1644,7 @@ void Player::EjectCasing(const Vector3& muzzlePosition, const Vector3& direction
 
     // 再利用する薬莢の色と姿勢を戻し、前の寿命末期の透明度を残さない。
     casing.object->SetScale({ 0.065f, 0.18f, 0.065f });
-    casing.object->SetColor({ 0.90f, 0.65f, 0.23f, 1.0f });
+    casing.object->SetColor(kCasingColor);
     casing.object->SetLightingType(LightingType::HalfLambert);
     casing.object->SetTranslate(casing.position);
     casing.object->SetRotate(casing.rotation);
@@ -1700,7 +1712,10 @@ void Player::StartBloodPool()
                 continue;
             }
             const float topY = floor.center.y + floor.size.y * 0.5f;
-            if (topY <= position.y + 0.01f) { floorY = (std::max)(floorY, topY); }
+                // 血だまりの床を探す際に許容する高さの誤差。
+                const float kBloodPoolFloorTolerance = 0.01f;
+
+            if (topY <= position.y + kBloodPoolFloorTolerance) { floorY = (std::max)(floorY, topY); }
         }
         if (floorY != -FLT_MAX) { bloodPoolFloorY_ = floorY; }
     }
@@ -1727,14 +1742,17 @@ void Player::TrackBloodPoolAnchor()
         const float dx = head.x - hips.x;
         const float dz = head.z - hips.z;
         const float length = std::sqrt(dx * dx + dz * dz);
-        if (length > 0.3f) { bloodPoolForward_ = { dx / length, 0.0f, dz / length }; }
+        // 倒れた位置から離れた場合に、血だまりの向きを更新する。
+        const float kBloodPoolDirectionMinDistance = 0.3f;
+
+        if (length > kBloodPoolDirectionMinDistance) { bloodPoolForward_ = { dx / length, 0.0f, dz / length }; }
     }
 }
 
 void Player::UpdateBloodPool()
 {
     if (!bloodPool_.IsActive()) { return; }
-    constexpr float kDeltaTime = 1.0f / 60.0f;
+    constexpr float kDeltaTime = FrameTiming::kSecondsPerFrame;
 
     // 倒れ終わるまでは体の位置を追い、その後は床に固定する。
     const float settleTime = std::clamp(
@@ -1755,13 +1773,20 @@ void Player::UpdateCasings()
     constexpr float kRadius = 0.0715f;
     constexpr float kHalfLength = 0.18f;
 
+    // 飛んでいる薬莢に重力を加え、接地時は跳ね返る勢いを減らす。
+    const float kCasingGravityPerFrame = 0.014f;
+    const float kCasingMinBounceSpeed = 0.04f;
+    const float kCasingVerticalRestitution = 0.30f;
+    const float kCasingHorizontalRetention = 0.60f;
+    const float kCasingSpinRetention = 0.55f;
+    const float kCasingFadeFrames = 30.0f;
+
     for (auto& handle : casings_) {
         Casing& casing = *handle;
         if (!casing.resting) {
             const float previousY = casing.position.y;
-
             // 重力を少し強めて、遠くへ流れる前に回転しながら落下させる。
-            casing.velocity.y -= 0.014f;
+            casing.velocity.y -= kCasingGravityPerFrame;
             casing.position = Add(casing.position, casing.velocity);
             casing.rotation = Add(casing.rotation, casing.angularVelocity);
 
@@ -1778,7 +1803,10 @@ void Player::UpdateCasings()
                     }
                     const float topY = floor.center.y + floor.size.y * 0.5f;
                     // 薬莢より上にある床へ飛び上がらないようにする。
-                    if (topY <= previousY + 0.01f) {
+                    // 薬莢が接地できると見なす床の高さの誤差。
+                    const float kCasingFloorTolerance = 0.01f;
+
+                    if (topY <= previousY + kCasingFloorTolerance) {
                         floorY = (std::max)(floorY, topY);
                     }
                 }
@@ -1796,14 +1824,14 @@ void Player::UpdateCasings()
 
             if (casing.position.y <= casing.floorY + supportHeight) {
                 casing.position.y = casing.floorY + supportHeight;
-                if (casing.velocity.y < -0.04f) {
+                if (casing.velocity.y < -kCasingMinBounceSpeed) {
                     // 床に当たるたびに跳ねる力、横移動、回転を弱める。
-                    casing.velocity.y *= -0.30f;
-                    casing.velocity.x *= 0.60f;
-                    casing.velocity.z *= 0.60f;
-                    casing.angularVelocity.x *= 0.55f;
-                    casing.angularVelocity.y *= 0.55f;
-                    casing.angularVelocity.z *= 0.55f;
+                    casing.velocity.y *= -kCasingVerticalRestitution;
+                    casing.velocity.x *= kCasingHorizontalRetention;
+                    casing.velocity.z *= kCasingHorizontalRetention;
+                    casing.angularVelocity.x *= kCasingSpinRetention;
+                    casing.angularVelocity.y *= kCasingSpinRetention;
+                    casing.angularVelocity.z *= kCasingSpinRetention;
                 } else {
                     // 小さな跳ね返りになったら横倒しにして床へ残す。
                     casing.resting = true;
@@ -1818,8 +1846,8 @@ void Player::UpdateCasings()
 
         // 最後の30フレームで薄くし、約3秒経過したら削除する。
         --casing.lifeFrames;
-        const float alpha = std::clamp(static_cast<float>(casing.lifeFrames) / 30.0f, 0.0f, 1.0f);
-        casing.object->SetColor({ 0.90f, 0.65f, 0.23f, alpha });
+        const float alpha = std::clamp(static_cast<float>(casing.lifeFrames) / kCasingFadeFrames, 0.0f, 1.0f);
+        casing.object->SetColor({ kCasingColor.x, kCasingColor.y, kCasingColor.z, alpha });
         casing.object->SetTranslate(casing.position);
         casing.object->SetRotate(casing.rotation);
         casing.object->Update();
@@ -1853,7 +1881,7 @@ void Player::UpdateGrenadeAim(Camera* camera)
         return;
     }
     const float rayDy = rayEnd.y - rayStart.y;
-    if (std::abs(rayDy) <= 0.00001f) {
+    if (std::abs(rayDy) <= kAimRayVerticalEpsilon) {
         return;
     }
 
@@ -1864,7 +1892,7 @@ void Player::UpdateGrenadeAim(Camera* camera)
     const float dx = rayStart.x + (rayEnd.x - rayStart.x) * t - playerPosition.x;
     const float dz = rayStart.z + (rayEnd.z - rayStart.z) * t - playerPosition.z;
     const float mouseDistance = std::hypot(dx, dz);
-    if (mouseDistance <= 0.001f) {
+    if (mouseDistance <= kAimMinimumDistance) {
         return;
     }
 
@@ -1982,13 +2010,44 @@ void Player::EmitGrenadeExplosion(const Vector3& explosionPosition)
         return;
     }
 
+    // グレネードの火球と煙粒子の大きさ、速度、寿命の範囲。
+    const float kBlastMinUpwardDirection = 0.25f;
+    const float kBlastMinSpeed = 3.0f;
+    const float kBlastMaxSpeed = 6.5f;
+    const float kBlastMinSize = 0.90f;
+    const float kBlastMaxSize = 1.80f;
+    const float kBlastMinLifetime = 0.30f;
+    const float kBlastMaxLifetime = 0.65f;
+    const int kRedParticleInterval = 3;
+    const float kFlashLifetime = 0.16f;
+    const float kFireballLifetime = 0.48f;
+    const float kSmokeMaxSideSpeed = 1.05f;
+    const float kSmokeMinUpSpeed = 0.30f;
+    const float kSmokeMaxUpSpeed = 1.15f;
+    const float kSmokeMinSize = 0.55f;
+    const float kSmokeMaxSize = 1.20f;
+    const float kSmokeMinLifetime = 1.3f;
+    const float kSmokeMaxLifetime = 2.3f;
+    const float kSmokeSideOffset = 0.55f;
+    const float kSmokeUpOffset = 0.25f;
+
+    const Vector4 kRedBlastParticle{ 1.0f, 0.20f, 0.015f, 0.70f };
+    const Vector4 kOrangeBlastParticle{ 1.0f, 0.58f, 0.045f, 0.78f };
+    const Vector3 kBlastFlashScale{ 6.5f, 6.5f, 6.5f };
+    const Vector4 kBlastFlashColor{ 1.0f, 0.90f, 0.42f, 0.85f };
+    const Vector3 kFireballScale{ 4.2f, 4.2f, 4.2f };
+    const Vector3 kFireballVelocity{ 0.0f, 0.35f, 0.0f };
+    const Vector4 kFireballColor{ 0.95f, 0.12f, 0.015f, 0.62f };
+    const Vector4 kSootColor{ 0.16f, 0.11f, 0.08f, 0.27f };
+    const Vector4 kSmokeColor{ 0.12f, 0.12f, 0.12f, 0.22f };
+
     // 爆発ごとに飛ぶ方向と大きさを変える乱数を用意する
     static std::mt19937 randomEngine(std::random_device{}());
     std::uniform_real_distribution<float> horizontalDistribution(-1.0f, 1.0f);
-    std::uniform_real_distribution<float> upwardDistribution(0.25f, 1.0f);
-    std::uniform_real_distribution<float> speedDistribution(3.0f, 6.5f);
-    std::uniform_real_distribution<float> sizeDistribution(0.90f, 1.80f);
-    std::uniform_real_distribution<float> lifeDistribution(0.30f, 0.65f);
+    std::uniform_real_distribution<float> upwardDistribution(kBlastMinUpwardDirection, 1.0f);
+    std::uniform_real_distribution<float> speedDistribution(kBlastMinSpeed, kBlastMaxSpeed);
+    std::uniform_real_distribution<float> sizeDistribution(kBlastMinSize, kBlastMaxSize);
+    std::uniform_real_distribution<float> lifeDistribution(kBlastMinLifetime, kBlastMaxLifetime);
 
     // 中心から全方向へ火球の粒子を飛ばす
     constexpr int kExplosionParticleCount = 80;
@@ -2010,9 +2069,9 @@ void Player::EmitGrenadeExplosion(const Vector3& explosionPosition)
         };
 
         // 中心は黄色、外へ飛ぶ粒子は赤橙色を混ぜる
-        Vector4 color = (index % 3 == 0)
-            ? Vector4{ 1.0f, 0.20f, 0.015f, 0.70f }
-            : Vector4{ 1.0f, 0.58f, 0.045f, 0.78f };
+        Vector4 color = (index % kRedParticleInterval == 0)
+            ? kRedBlastParticle
+            : kOrangeBlastParticle;
 
         particleSystem_->Emit(
             explosionPosition,
@@ -2025,33 +2084,33 @@ void Player::EmitGrenadeExplosion(const Vector3& explosionPosition)
     // 爆発中心へ短時間だけ大きな白黄色の閃光を重ねる
     particleSystem_->Emit(
         explosionPosition,
-        { 6.5f, 6.5f, 6.5f },
+        kBlastFlashScale,
         { 0.0f, 0.0f, 0.0f },
-        { 1.0f, 0.90f, 0.42f, 0.85f },
-        0.16f);
+        kBlastFlashColor,
+        kFlashLifetime);
 
     // 少し遅れて残る赤い火球を中心へ追加する
     particleSystem_->Emit(
         explosionPosition,
-        { 4.2f, 4.2f, 4.2f },
-        { 0.0f, 0.35f, 0.0f },
-        { 0.95f, 0.12f, 0.015f, 0.62f },
-        0.48f);
+        kFireballScale,
+        kFireballVelocity,
+        kFireballColor,
+        kFireballLifetime);
 
     if (grenadeSmokeParticleSystem_) {
         // 小さい粒子を多数重ね、上へ漂いながら長く残る細かな煙を作る
-        std::uniform_real_distribution<float> smokeSideDistribution(-1.05f, 1.05f);
-        std::uniform_real_distribution<float> smokeUpDistribution(0.30f, 1.15f);
-        std::uniform_real_distribution<float> smokeSizeDistribution(0.55f, 1.20f);
-        std::uniform_real_distribution<float> smokeLifeDistribution(1.3f, 2.3f);
+        std::uniform_real_distribution<float> smokeSideDistribution(-kSmokeMaxSideSpeed, kSmokeMaxSideSpeed);
+        std::uniform_real_distribution<float> smokeUpDistribution(kSmokeMinUpSpeed, kSmokeMaxUpSpeed);
+        std::uniform_real_distribution<float> smokeSizeDistribution(kSmokeMinSize, kSmokeMaxSize);
+        std::uniform_real_distribution<float> smokeLifeDistribution(kSmokeMinLifetime, kSmokeMaxLifetime);
 
         constexpr int kSmokeParticleCount = 64;
         for (int index = 0; index < kSmokeParticleCount; ++index) {
             const float smokeSize = smokeSizeDistribution(randomEngine);
             Vector3 smokePosition = {
-                explosionPosition.x + smokeSideDistribution(randomEngine) * 0.55f,
-                explosionPosition.y + 0.25f,
-                explosionPosition.z + smokeSideDistribution(randomEngine) * 0.55f
+                explosionPosition.x + smokeSideDistribution(randomEngine) * kSmokeSideOffset,
+                explosionPosition.y + kSmokeUpOffset,
+                explosionPosition.z + smokeSideDistribution(randomEngine) * kSmokeSideOffset
             };
             Vector3 smokeVelocity = {
                 smokeSideDistribution(randomEngine),
@@ -2060,9 +2119,9 @@ void Player::EmitGrenadeExplosion(const Vector3& explosionPosition)
             };
 
             // 濃い灰色と焦げ茶色を混ぜ、火球とは別の煙に見せる
-            Vector4 smokeColor = (index % 3 == 0)
-                ? Vector4{ 0.16f, 0.11f, 0.08f, 0.27f }
-                : Vector4{ 0.12f, 0.12f, 0.12f, 0.22f };
+            Vector4 smokeColor = (index % kRedParticleInterval == 0)
+                ? kSootColor
+                : kSmokeColor;
 
             grenadeSmokeParticleSystem_->Emit(
                 smokePosition,
@@ -2116,7 +2175,7 @@ void Player::RotateToMouse(Camera* camera, bool snap)
     // 角度の境界をまたいでも最短方向へ回し、構え中は素早く狙いへ追従する。
     const float targetYaw = std::atan2(direction.x, direction.z) + frontAngleOffset_;
     const float difference = std::atan2(std::sin(targetYaw - rotate_.y), std::cos(targetYaw - rotate_.y));
-    const float followRate = input_->PushMouseRight() ? 0.55f : 0.32f;
+    const float followRate = input_->PushMouseRight() ? kAimingYawResponse : kNormalYawResponse;
     rotate_.y = snap ? targetYaw : rotate_.y + difference * followRate;
 
     // 回転を反映する

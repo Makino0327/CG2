@@ -1,4 +1,7 @@
 #include "../player/PlayerBullet.h"
+#include <numbers>
+#include "../common/DeathFragmentMotion.h"
+#include "../../engine/utils/FrameTiming.h"
 #include "Enemy.h"
 #include <algorithm>
 #include <cfloat>
@@ -17,6 +20,27 @@
 #include "../common/BloodPool.h"
 
 namespace {
+    // 追跡中の旋回、発電機への移動、経路の再探索に使う調整値。
+    const float kChaseTurnResponse = 0.05f;
+    const float kMaximumYawStep = 0.04f;
+    const float kGeneratorArrivalDistance = 0.35f;
+    const float kGeneratorDirectApproachDistance = 1.0f;
+    const float kGeneratorClearance = 1.25f;
+    const int kGeneratorRetryFrames = 60;
+    const int kNavMeshRefreshFrames = 30;
+    const float kNavMeshWallClearance = 0.15f;
+    const float kWallProbeMinimumHitTime = 0.02f;
+    const float kCornerClearance = 0.9f;
+    const float kBlockedPathPenalty = 120.0f;
+
+    // 姿勢切り替えと移動判定のしきい値。
+    const float kZombieDeathBlendSeconds = 0.12f;
+    const float kZombieMotionBlendSeconds = 0.25f;
+    const float kMovingDistanceSquared = 0.0001f;
+    const float kDirectionEpsilon = 0.001f;
+    const float kIntersectionEpsilon = 0.0001f;
+    const float kDetectDistanceEpsilon = 0.0001f;
+
     // SWATの骨と体を流用したゾンビ。tools/blender/build_zombie_model.py で生成する。
     constexpr char kZombieModel[] = "zombie/Zombie.gltf";
     // プレイヤーと同じ倍率で描き、足元を当たり判定の下端（中心から半径1下）に合わせる。
@@ -100,11 +124,11 @@ namespace {
 
     // 角度を -pi から pi の範囲に収める
     float NormalizeAngle(float angle) {
-        while (angle > 3.14159265f) {
-            angle -= 6.28318530f;
+        while (angle > std::numbers::pi_v<float>) {
+            angle -= (2.0f * std::numbers::pi_v<float>);
         }
-        while (angle < -3.14159265f) {
-            angle += 6.28318530f;
+        while (angle < -std::numbers::pi_v<float>) {
+            angle += (2.0f * std::numbers::pi_v<float>);
         }
         return angle;
     }
@@ -137,7 +161,7 @@ namespace {
             (b.z - c.z) * (a.x - c.x) +
             (c.x - b.x) * (a.z - c.z);
 
-        if (std::fabs(denominator) < 0.0001f) {
+        if (std::fabs(denominator) < kIntersectionEpsilon) {
             return false;
         }
 
@@ -175,7 +199,7 @@ namespace {
             const float direction = endValues[axis] - startValues[axis];
 
             // この軸に沿って動かない線分は、箱の範囲外なら交差しない
-            if (std::fabs(direction) < 0.0001f) {
+            if (std::fabs(direction) < kIntersectionEpsilon) {
                 if (startValues[axis] < minValue || startValues[axis] > maxValue) {
                     return false;
                 }
@@ -214,7 +238,7 @@ namespace {
         const float dirX = end.x - start.x;
         const float dirZ = end.z - start.z;
 
-        if (std::fabs(dirX) < 0.0001f) {
+        if (std::fabs(dirX) < kIntersectionEpsilon) {
             if (start.x < minX || start.x > maxX) {
                 return false;
             }
@@ -233,7 +257,7 @@ namespace {
             }
         }
 
-        if (std::fabs(dirZ) < 0.0001f) {
+        if (std::fabs(dirZ) < kIntersectionEpsilon) {
             if (start.z < minZ || start.z > maxZ) {
                 return false;
             }
@@ -351,7 +375,7 @@ void Enemy::PlayZombieMotion(ZombieMotion motion)
         zombie_->ResetAnimationTime();
         zombie_->SetIsAnimationPlaying(true);
     } else {
-        zombie_->TransitionToAnimation(animation, motion == ZombieMotion::Death ? 0.12f : 0.25f, false);
+        zombie_->TransitionToAnimation(animation, motion == ZombieMotion::Death ? kZombieDeathBlendSeconds : kZombieMotionBlendSeconds, false);
     }
     zombieMotion_ = motion;
 }
@@ -429,7 +453,7 @@ public:
 
             // 実際に進む方向へ少しずつ向く
             const float targetYaw = std::atan2(direction.x, direction.z);
-            enemy.rotation_.y = ApproachAngle(enemy.rotation_.y, targetYaw, 0.05f, 0.04f);
+            enemy.rotation_.y = ApproachAngle(enemy.rotation_.y, targetYaw, kChaseTurnResponse, kMaximumYawStep);
         }
     }
 };
@@ -446,13 +470,13 @@ public:
     void Update(Enemy& enemy, Vector3& nextPosition) const override {
         // 発電機の中心へは入らず、外周の到着地点で停止する
         const float distance = std::sqrt(GetDistanceSqXZ(enemy.position_, enemy.generatorApproachPosition_));
-        if (distance <= 0.35f) {
+        if (distance <= kGeneratorArrivalDistance) {
             enemy.hasReachedGenerator_ = true;
         }
         if (!enemy.hasReachedGenerator_) {
             Vector3 direction;
             // 最後の短い距離は直線で合わせ、経路平滑化による行き過ぎを防ぐ
-            if (distance < 1.0f && !enemy.IsSegmentBlockedByWall(enemy.position_, enemy.generatorApproachPosition_, nullptr)) {
+            if (distance < kGeneratorDirectApproachDistance && !enemy.IsSegmentBlockedByWall(enemy.position_, enemy.generatorApproachPosition_, nullptr)) {
                 direction = {
                     (enemy.generatorApproachPosition_.x - enemy.position_.x) / distance,
                     0.0f,
@@ -465,13 +489,13 @@ public:
             nextPosition.x += direction.x * step;
             nextPosition.z += direction.z * step;
             if (direction.x != 0.0f || direction.z != 0.0f) {
-                enemy.rotation_.y = ApproachAngle(enemy.rotation_.y, std::atan2(direction.x, direction.z), 0.05f, 0.04f);
+                enemy.rotation_.y = ApproachAngle(enemy.rotation_.y, std::atan2(direction.x, direction.z), kChaseTurnResponse, kMaximumYawStep);
             }
         } else {
             // 到着後は発電機を向いて待機し、繰り返し聞こえる音では移動を再開しない
             const float yaw = std::atan2(enemy.generatorSoundPosition_.x - enemy.position_.x,
                 enemy.generatorSoundPosition_.z - enemy.position_.z);
-            enemy.rotation_.y = ApproachAngle(enemy.rotation_.y, yaw, enemy.hearingTurnSpeed_, 0.04f);
+            enemy.rotation_.y = ApproachAngle(enemy.rotation_.y, yaw, enemy.hearingTurnSpeed_, kMaximumYawStep);
         }
     }
 };
@@ -491,7 +515,7 @@ public:
 
         const float lookProgress = 1.0f - static_cast<float>(enemy.lostSightLookTimer_) /
             static_cast<float>(enemy.lostSightLookDuration_);
-        const float lookOffset = std::sin(lookProgress * 6.28318530f) * 1.0f;
+        const float lookOffset = std::sin(lookProgress * (2.0f * std::numbers::pi_v<float>)) * 1.0f;
         enemy.rotation_.y = enemy.lostSightLookStartYaw_ + lookOffset;
 
         if (enemy.lostSightLookTimer_ == 0) {
@@ -525,7 +549,7 @@ public:
             enemy.heardSoundPosition_.z - enemy.position_.z
         };
 
-        if (std::fabs(toSound.x) > 0.001f || std::fabs(toSound.z) > 0.001f) {
+        if (std::fabs(toSound.x) > kDirectionEpsilon || std::fabs(toSound.z) > kDirectionEpsilon) {
             const float targetYaw = std::atan2(toSound.x, toSound.z);
 
             // 最短の回転方向を求めて一定速度で旋回する
@@ -575,7 +599,7 @@ public:
             if (direction.x != 0.0f || direction.z != 0.0f) {
                 nextPosition.x += direction.x * step;
                 nextPosition.z += direction.z * step;
-                enemy.rotation_.y = ApproachAngle(enemy.rotation_.y, std::atan2(direction.x, direction.z), 0.05f, 0.04f);
+                enemy.rotation_.y = ApproachAngle(enemy.rotation_.y, std::atan2(direction.x, direction.z), kChaseTurnResponse, kMaximumYawStep);
             }
         }
     }
@@ -612,7 +636,7 @@ public:
 
                     // 戻り中も急に向きを変えず、進行方向へ少しずつ向く
                     const float targetYaw = std::atan2(direction.x, direction.z);
-                    enemy.rotation_.y = ApproachAngle(enemy.rotation_.y, targetYaw, 0.05f, 0.04f);
+                    enemy.rotation_.y = ApproachAngle(enemy.rotation_.y, targetYaw, kChaseTurnResponse, kMaximumYawStep);
                 }
             }
         } else {
@@ -748,7 +772,7 @@ void Enemy::Update()
     // 実際に動いた距離で歩きと待機を切り替え、近くで見つけたプレイヤーへつかみかかる。
     const float movedX = position_.x - prevPosition_.x;
     const float movedZ = position_.z - prevPosition_.z;
-    PlayZombieMotion(movedX * movedX + movedZ * movedZ > 0.0001f ? ZombieMotion::Walk : ZombieMotion::Idle);
+    PlayZombieMotion(movedX * movedX + movedZ * movedZ > kMovingDistanceSquared ? ZombieMotion::Walk : ZombieMotion::Idle);
     if (zombieAttackCooldown_ > 0) {
         --zombieAttackCooldown_;
     } else if (zombie_ && isTargetInSight_) {
@@ -850,7 +874,7 @@ bool Enemy::TryFindGeneratorDestination(const Vector3& center, const Vector3& si
 {
 
     // 敵の半径に1.25の余白を足した地点を、現在位置から近い順に調べる
-    auto candidates = GetGeneratorApproachPoints(center, size, colliderRadius_ + 1.25f, position_.y);
+    auto candidates = GetGeneratorApproachPoints(center, size, colliderRadius_ + kGeneratorClearance, position_.y);
     std::sort(candidates.begin(), candidates.end(), [this](const Vector3& a, const Vector3& b) {
         return GetDistanceSqXZ(position_, a) < GetDistanceSqXZ(position_, b);
     });
@@ -887,7 +911,7 @@ bool Enemy::TryFindGeneratorDestination(const Vector3& center, const Vector3& si
         return true;
     }
     // ドアが開くなど周辺状況が変わる可能性があるため、後で再検索する
-    generatorApproachRetryTimer_ = 60;
+    generatorApproachRetryTimer_ = kGeneratorRetryFrames;
     return false;
 }
 
@@ -970,11 +994,11 @@ void Enemy::StartDeathEffect()
 
     // 毎回同じ飛び方にならないよう乱数を用意する
     static std::mt19937 randomEngine(std::random_device{}());
-    std::uniform_real_distribution<float> offsetDistribution(-0.45f, 0.45f);
-    std::uniform_real_distribution<float> sideVelocityDistribution(-2.8f, 2.8f);
-    std::uniform_real_distribution<float> upVelocityDistribution(3.5f, 6.0f);
-    std::uniform_real_distribution<float> rotationDistribution(-3.14f, 3.14f);
-    std::uniform_real_distribution<float> angularDistribution(-7.0f, 7.0f);
+    std::uniform_real_distribution<float> offsetDistribution(-DeathFragmentMotion::kSpawnOffset, DeathFragmentMotion::kSpawnOffset);
+    std::uniform_real_distribution<float> sideVelocityDistribution(-DeathFragmentMotion::kMaxSideSpeed, DeathFragmentMotion::kMaxSideSpeed);
+    std::uniform_real_distribution<float> upVelocityDistribution(DeathFragmentMotion::kMinUpSpeed, DeathFragmentMotion::kMaxUpSpeed);
+    std::uniform_real_distribution<float> rotationDistribution(-DeathFragmentMotion::kMaxInitialRotation, DeathFragmentMotion::kMaxInitialRotation);
+    std::uniform_real_distribution<float> angularDistribution(-DeathFragmentMotion::kMaxAngularSpeed, DeathFragmentMotion::kMaxAngularSpeed);
     std::uniform_real_distribution<float> scaleDistribution(0.18f, 0.32f);
 
     for (DeathFragment& fragment : deathFragments_) {
@@ -1017,7 +1041,7 @@ void Enemy::StartDeathEffect()
         const float fragmentScale = scaleDistribution(randomEngine);
         fragment.scale = {
             fragmentScale,
-            fragmentScale * 0.7f,
+            fragmentScale * DeathFragmentMotion::kVerticalScale,
             fragmentScale
         };
         fragment.isLanded = false;
@@ -1118,7 +1142,7 @@ void Enemy::UpdateDeathFragments()
 {
     if (isReadyToRemove_) { return; }
     // 現在のEnemy::Updateがフレーム単位なので60FPS相当で計算する
-    constexpr float kDeltaTime = 1.0f / 60.0f;
+    constexpr float kDeltaTime = FrameTiming::kSecondsPerFrame;
 
     if (zombie_) {
         if (corpseMode_ == CorpseMode::Sink) {
@@ -1214,10 +1238,10 @@ void Enemy::UpdateDeathFragments()
                     fragment.position.y = groundY + fragmentBottomOffset;
 
                     // 落下速度が大きい間は小さく跳ね返す
-                    if (fragment.velocity.y < -1.2f) {
-                        fragment.velocity.y *= -0.22f;
-                        fragment.velocity.x *= 0.55f;
-                        fragment.velocity.z *= 0.55f;
+                    if (fragment.velocity.y < -DeathFragmentMotion::kMinimumBounceSpeed) {
+                        fragment.velocity.y *= -DeathFragmentMotion::kBounceRestitution;
+                        fragment.velocity.x *= DeathFragmentMotion::kFloorFriction;
+                        fragment.velocity.z *= DeathFragmentMotion::kFloorFriction;
                     } else {
                         // 勢いが弱くなったら床で停止させる
                         fragment.velocity = { 0.0f, 0.0f, 0.0f };
@@ -1446,7 +1470,7 @@ Vector3 Enemy::CalculateNavMeshChaseDirection(const Vector3& chaseTarget)
     // 経路を頻繁に作り直すと三角形をまたぐたびに目標が跳ねるので、少し長めに保持する
     if (navMeshPathRefreshTimer_ <= 0 || navMeshPath_.empty() || navMeshPath_.back() != goalTriangle) {
         FindNavMeshPath(startTriangle, goalTriangle, navMeshPath_);
-        navMeshPathRefreshTimer_ = 30;
+        navMeshPathRefreshTimer_ = kNavMeshRefreshFrames;
     } else {
         navMeshPathRefreshTimer_--;
     }
@@ -1490,7 +1514,7 @@ Vector3 Enemy::CalculateNavMeshChaseDirection(const Vector3& chaseTarget)
     };
 
     const float distanceSq = toRouteTarget.x * toRouteTarget.x + toRouteTarget.z * toRouteTarget.z;
-    if (distanceSq <= 0.0001f) {
+    if (distanceSq <= kMovingDistanceSquared) {
         return { 0.0f, 0.0f, 0.0f };
     }
 
@@ -1498,8 +1522,8 @@ Vector3 Enemy::CalculateNavMeshChaseDirection(const Vector3& chaseTarget)
 
     // 進行方向を少しずつ混ぜて、左右に急反転する動きを抑える
     const bool hasSmoothDirection =
-        std::fabs(navMeshSmoothedDirection_.x) > 0.001f ||
-        std::fabs(navMeshSmoothedDirection_.z) > 0.001f;
+        std::fabs(navMeshSmoothedDirection_.x) > kDirectionEpsilon ||
+        std::fabs(navMeshSmoothedDirection_.z) > kDirectionEpsilon;
 
     if (!hasSmoothDirection) {
         navMeshSmoothedDirection_ = desiredDirection;
@@ -1515,7 +1539,7 @@ Vector3 Enemy::CalculateNavMeshChaseDirection(const Vector3& chaseTarget)
     };
 
     const float mixedDistanceSq = mixedDirection.x * mixedDirection.x + mixedDirection.z * mixedDirection.z;
-    if (mixedDistanceSq <= 0.0001f) {
+    if (mixedDistanceSq <= kMovingDistanceSquared) {
         navMeshSmoothedDirection_ = desiredDirection;
         return desiredDirection;
     }
@@ -1535,7 +1559,7 @@ bool Enemy::IsSegmentBlockedByWall(
         return false;
     }
 
-    const float margin = colliderRadius_ + 0.15f;
+    const float margin = colliderRadius_ + kNavMeshWallClearance;
     float nearestT = FLT_MAX;
     const LevelColliderData* nearestWall = nullptr;
 
@@ -1560,7 +1584,7 @@ bool Enemy::IsSegmentBlockedByWall(
         }
 
         // 自分の足元の壁判定は無視して、進行方向にある壁だけ拾う
-        if (enterT < 0.02f || enterT >= nearestT) {
+        if (enterT < kWallProbeMinimumHitTime || enterT >= nearestT) {
             continue;
         }
 
@@ -1625,7 +1649,7 @@ Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
     const float directDistanceSq =
         directToTarget.x * directToTarget.x +
         directToTarget.z * directToTarget.z;
-    if (directDistanceSq <= 0.0001f) {
+    if (directDistanceSq <= kMovingDistanceSquared) {
         return { 0.0f, 0.0f, 0.0f };
     }
 
@@ -1634,7 +1658,7 @@ Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
 
     if (IsSegmentBlockedByWall(position_, chaseTarget, &blockingWall) && blockingWall) {
         // 遮っている壁の外側四隅を一時目標にして、最も短く回り込める角を選ぶ
-        const float cornerMargin = colliderRadius_ + 0.9f;
+        const float cornerMargin = colliderRadius_ + kCornerClearance;
         const float halfX = blockingWall->size.x * 0.5f + cornerMargin;
         const float halfZ = blockingWall->size.z * 0.5f + cornerMargin;
         const Vector3 cornerTargets[] = {
@@ -1662,7 +1686,7 @@ Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
 
             // 角からプレイヤーまでがまだ壁越しなら、少し優先度を下げる
             if (IsSegmentBlockedByWall(cornerTarget, chaseTarget, nullptr)) {
-                score += 120.0f;
+                score += kBlockedPathPenalty;
             }
 
             if (score < bestScore) {
@@ -1681,7 +1705,7 @@ Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
     const float desiredDistanceSq =
         desired.x * desired.x +
         desired.z * desired.z;
-    if (desiredDistanceSq <= 0.0001f) {
+    if (desiredDistanceSq <= kMovingDistanceSquared) {
         return { 0.0f, 0.0f, 0.0f };
     }
 
@@ -1762,7 +1786,7 @@ bool Enemy::CheckTargetInSight() const
     );
 
     // 距離が短すぎるか射程外なら見えていない
-    if (distance3D <= 0.0001f || distanceXZ > detectRange_) {
+    if (distance3D <= kDetectDistanceEpsilon || distanceXZ > detectRange_) {
         return false;
     }
 

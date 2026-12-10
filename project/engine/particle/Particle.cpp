@@ -1,4 +1,5 @@
 #include "Particle.h"
+#include "../../Resources/shaders/ComputeThreadGroups.h"
 
 #include "../base/DirectX/DirectXCommon.h"
 #include "ParticleCommon.h"
@@ -865,17 +866,19 @@ void ParticleSystem::InitializeParticleCS()
     commandList->ResourceBarrier(1, &barrierToUav);
 
     // u0 : Particleデータ
-    commandList->SetComputeRootDescriptorTable(0, particleUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(ParticleInitializeBinding::kParticles, particleUavHandleGPU_);
 
     // u1 : FreeListの先頭Index
-    commandList->SetComputeRootDescriptorTable(1, freeListIndexUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(ParticleInitializeBinding::kFreeListIndex, freeListIndexUavHandleGPU_);
 
     // u2 : FreeList本体
-    commandList->SetComputeRootDescriptorTable(2, freeListUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(ParticleInitializeBinding::kFreeList, freeListUavHandleGPU_);
 
 
     // 10 個の Particle を初期化するので 1 グループだけ起動する
-    commandList->Dispatch((kNumInstance + 255) / 256, 1, 1);
+    // 端数の要素も処理できるよう、グループ数を切り上げる。
+    constexpr uint32_t kThreadsPerGroup = CG2_PARTICLE_THREADS_PER_GROUP;
+    commandList->Dispatch((kNumInstance + kThreadsPerGroup - 1) / kThreadsPerGroup, 1, 1);
 
 
     // UAV 書き込み完了を保証する
@@ -980,22 +983,22 @@ void ParticleSystem::DispatchEmitParticleCS()
 
     // b0 : Emitter
     commandList->SetComputeRootConstantBufferView(
-        0,
+        ParticleEmitBinding::kEmitter,
         emitterResource_->GetGPUVirtualAddress());
 
     // b1 : PerFrame
     commandList->SetComputeRootConstantBufferView(
-        1,
+        ParticleEmitBinding::kFrame,
         perFrameResourceForCS_->GetGPUVirtualAddress());
 
     // u0 : Particle
-    commandList->SetComputeRootDescriptorTable(2, particleUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(ParticleEmitBinding::kParticles, particleUavHandleGPU_);
 
     // u1 : FreeListの先頭Index
-    commandList->SetComputeRootDescriptorTable(3, freeListIndexUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(ParticleEmitBinding::kFreeListIndex, freeListIndexUavHandleGPU_);
 
     // u2 : FreeList本体
-    commandList->SetComputeRootDescriptorTable(4, freeListUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(ParticleEmitBinding::kFreeList, freeListUavHandleGPU_);
 
 
     // Emitterは1個だけなので1thread groupでよい
@@ -1012,22 +1015,24 @@ void ParticleSystem::DispatchUpdateParticleCS()
 
     // b0 : PerFrame
     commandList->SetComputeRootConstantBufferView(
-        0,
+        ParticleUpdateBinding::kFrame,
         perFrameResourceForCS_->GetGPUVirtualAddress());
 
     // u0 : Particle
-    commandList->SetComputeRootDescriptorTable(1, particleUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(ParticleUpdateBinding::kParticles, particleUavHandleGPU_);
 
     // u1 : FreeListの先頭Index
-    commandList->SetComputeRootDescriptorTable(2, freeListIndexUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(ParticleUpdateBinding::kFreeListIndex, freeListIndexUavHandleGPU_);
 
     // u2 : FreeList本体
-    commandList->SetComputeRootDescriptorTable(3, freeListUavHandleGPU_);
+    commandList->SetComputeRootDescriptorTable(ParticleUpdateBinding::kFreeList, freeListUavHandleGPU_);
 
 
     // 1024個をまとめて更新する
         // 256threadずつ4グループで1024個を更新する
-    commandList->Dispatch((kNumInstance + 255) / 256, 1, 1);
+    // 端数の要素も処理できるよう、グループ数を切り上げる。
+    constexpr uint32_t kThreadsPerGroup = CG2_PARTICLE_THREADS_PER_GROUP;
+    commandList->Dispatch((kNumInstance + kThreadsPerGroup - 1) / kThreadsPerGroup, 1, 1);
 
 
     // UAVの書き込み完了を保証する

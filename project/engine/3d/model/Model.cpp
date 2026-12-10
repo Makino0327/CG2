@@ -1,4 +1,5 @@
 #include "Model.h"
+#include "../obj3d/Object3dBindings.h"
 
 #include <cstring>
 #include <cctype>
@@ -9,6 +10,12 @@
 
 
 namespace {
+	// glTFがアクセサの成分型を識別するために定めた番号。
+	constexpr int kGltfUnsignedByte = 5121;
+	constexpr int kGltfUnsignedShort = 5123;
+	constexpr int kGltfUnsignedInt = 5125;
+	constexpr int kGltfFloat = 5126;
+
 
 	struct GltfAccessor {
 		uint32_t bufferView = 0;
@@ -563,7 +570,7 @@ void Model::Draw(const Vector4& color, const MeshMaterialBuffer& meshMaterials)
 		BindMeshMaterial(meshIndex, color, meshMaterials);
 
 		commandList->SetGraphicsRootDescriptorTable(
-			5,
+			Object3dBinding::kModelTexture,
 			TextureManager::GetInstance()->GetSrvHandleGPU(
 				mesh.material.textureFilePath));
 
@@ -911,7 +918,7 @@ ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::strin
 			FindUIntValue(skinObject, "inverseBindMatrices");
 		const GltfAccessor& inverseBindAccessor =
 			accessors[inverseBindMatricesAccessorIndex];
-		assert(inverseBindAccessor.componentType == 5126);
+		assert(inverseBindAccessor.componentType == kGltfFloat);
 		assert(inverseBindAccessor.type == "MAT4");
 
 		const uint8_t* inverseBindData = getAccessorPointer(inverseBindAccessor, binary);
@@ -963,7 +970,7 @@ ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::strin
 			assert(foundPosition);
 
 			const GltfAccessor& positionAccessor = accessors[positionAccessorIndex];
-			assert(positionAccessor.componentType == 5126);
+			assert(positionAccessor.componentType == kGltfFloat);
 			assert(positionAccessor.type == "VEC3");
 			const uint8_t* positionData = getAccessorPointer(positionAccessor, binary);
 			const uint32_t positionStride = getAccessorStride(positionAccessor, sizeof(float), 3);
@@ -972,7 +979,7 @@ ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::strin
 			uint32_t normalStride = 0;
 			if (foundNormal) {
 				const GltfAccessor& normalAccessor = accessors[normalAccessorIndex];
-				assert(normalAccessor.componentType == 5126);
+				assert(normalAccessor.componentType == kGltfFloat);
 				normalData = getAccessorPointer(normalAccessor, binary);
 				normalStride = getAccessorStride(normalAccessor, sizeof(float), 3);
 			}
@@ -981,7 +988,7 @@ ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::strin
 			uint32_t texcoordStride = 0;
 			if (hasTexcoord) {
 				const GltfAccessor& texcoordAccessor = accessors[texcoordAccessorIndex];
-				assert(texcoordAccessor.componentType == 5126);
+				assert(texcoordAccessor.componentType == kGltfFloat);
 				texcoordData = getAccessorPointer(texcoordAccessor, binary);
 				texcoordStride = getAccessorStride(texcoordAccessor, sizeof(float), 2);
 			}
@@ -1036,12 +1043,12 @@ ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::strin
 				const uint8_t* indexData = getAccessorPointer(indexAccessor, binary);
 				meshData.indices.resize(indexAccessor.count);
 				for (uint32_t index = 0; index < indexAccessor.count; ++index) {
-					if (indexAccessor.componentType == 5121) {
+					if (indexAccessor.componentType == kGltfUnsignedByte) {
 						meshData.indices[index] = indexData[index];
-					} else if (indexAccessor.componentType == 5123) {
+					} else if (indexAccessor.componentType == kGltfUnsignedShort) {
 						const uint16_t* indices = reinterpret_cast<const uint16_t*>(indexData);
 						meshData.indices[index] = indices[index];
-					} else if (indexAccessor.componentType == 5125) {
+					} else if (indexAccessor.componentType == kGltfUnsignedInt) {
 						const uint32_t* indices = reinterpret_cast<const uint32_t*>(indexData);
 						meshData.indices[index] = indices[index];
 					} else {
@@ -1058,12 +1065,12 @@ ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::strin
 			if (hasJoints && hasWeights && !jointNames.empty()) {
 				const GltfAccessor& jointsAccessor = accessors[jointsAccessorIndex];
 				const GltfAccessor& weightsAccessor = accessors[weightsAccessorIndex];
-				assert(jointsAccessor.componentType == 5121 || jointsAccessor.componentType == 5123);
-				assert(weightsAccessor.componentType == 5126);
+				assert(jointsAccessor.componentType == kGltfUnsignedByte || jointsAccessor.componentType == kGltfUnsignedShort);
+				assert(weightsAccessor.componentType == kGltfFloat);
 				const uint8_t* jointsData = getAccessorPointer(jointsAccessor, binary);
 				const uint8_t* weightsData = getAccessorPointer(weightsAccessor, binary);
 				const uint32_t jointComponentSize =
-					(jointsAccessor.componentType == 5121) ? sizeof(uint8_t) : sizeof(uint16_t);
+					(jointsAccessor.componentType == kGltfUnsignedByte) ? sizeof(uint8_t) : sizeof(uint16_t);
 				const uint32_t jointsStride = getAccessorStride(jointsAccessor, jointComponentSize, 4);
 				const uint32_t weightsStride = getAccessorStride(weightsAccessor, sizeof(float), 4);
 
@@ -1079,7 +1086,7 @@ ModelData Model::LoadGltfFile(const std::string& directoryPath, const std::strin
 						}
 
 						uint32_t jointIndex = 0;
-						if (jointsAccessor.componentType == 5121) {
+						if (jointsAccessor.componentType == kGltfUnsignedByte) {
 							jointIndex = vertexJoints[influenceIndex];
 						} else {
 							const uint16_t* jointsU16 = reinterpret_cast<const uint16_t*>(vertexJoints);
@@ -1217,11 +1224,11 @@ void Model::DrawInstanced(UINT instanceCount, const Vector4& color)
 		// meshごとのマテリアル色に、Object3d側の色を掛け合わせる
 		materialData_->color = MultiplyColor(mesh.material.baseColor, color);
 		commandList->SetGraphicsRootConstantBufferView(
-			0,
+			Object3dBinding::kMaterial,
 			materialResource_->GetGPUVirtualAddress());
 
 		commandList->SetGraphicsRootDescriptorTable(
-			5,
+			Object3dBinding::kModelTexture,
 			TextureManager::GetInstance()->GetSrvHandleGPU(
 				mesh.material.textureFilePath));
 
@@ -1402,7 +1409,7 @@ void Model::BindMeshMaterial(size_t meshIndex, const Vector4& color, const MeshM
 	if (!meshMaterials.data) {
 		// 呼び出し側が専用のバッファを持たない場合は、従来どおり共有のバッファを使う。
 		materialData_->color = meshColor;
-		commandList->SetGraphicsRootConstantBufferView(0, materialResource_->GetGPUVirtualAddress());
+		commandList->SetGraphicsRootConstantBufferView(Object3dBinding::kMaterial, materialResource_->GetGPUVirtualAddress());
 		return;
 	}
 	static_assert(sizeof(Material) <= kMeshMaterialStride);
@@ -1410,13 +1417,14 @@ void Model::BindMeshMaterial(size_t meshIndex, const Vector4& color, const MeshM
 	Material material = *materialData_;
 	material.color = meshColor;
 	std::memcpy(meshMaterials.data + meshIndex * kMeshMaterialStride, &material, sizeof(Material));
-	commandList->SetGraphicsRootConstantBufferView(0, meshMaterials.address + meshIndex * kMeshMaterialStride);
+	commandList->SetGraphicsRootConstantBufferView(Object3dBinding::kMaterial, meshMaterials.address + meshIndex * kMeshMaterialStride);
 }
 
+// スキニング済みのメッシュを描画し、指定の接頭辞で始まるメッシュを省く。
 void Model::DrawWithSkinnedVertexBuffer(
 	const D3D12_VERTEX_BUFFER_VIEW& skinnedVertexBufferView,
 	const Vector4& color,
-	std::string_view hiddenMeshPrefix,
+	const std::string_view& hiddenMeshPrefix,
 	const MeshMaterialBuffer& meshMaterials)
 {
 	ID3D12GraphicsCommandList* commandList = modelCommon_->GetDxCommon()->GetCommandList();
@@ -1433,7 +1441,7 @@ void Model::DrawWithSkinnedVertexBuffer(
 		BindMeshMaterial(meshIndex, color, meshMaterials);
 
 		commandList->SetGraphicsRootDescriptorTable(
-			5,
+			Object3dBinding::kModelTexture,
 			TextureManager::GetInstance()->GetSrvHandleGPU(
 				mesh.material.textureFilePath));
 
@@ -1473,7 +1481,7 @@ void Model::DrawInstancedWithSkinnedVertexBuffer(
 		BindMeshMaterial(meshIndex, color, meshMaterials);
 
 		commandList->SetGraphicsRootDescriptorTable(
-			5,
+			Object3dBinding::kModelTexture,
 			TextureManager::GetInstance()->GetSrvHandleGPU(
 				mesh.material.textureFilePath));
 

@@ -2,6 +2,7 @@
 #include <Windows.h>
 #include <cstdint>
 #include <cassert>
+#include "../../../Resources/shaders/RenderDimensions.h"
 
 #include "../../../externals/imgui/imgui.h"
 #include "../../../externals/imgui/imgui_impl_win32.h"
@@ -43,7 +44,7 @@ private:
 
 public:
 	// 画面サイズ
-	static constexpr int32_t kClientWidth = 1280;
-	static constexpr int32_t kClientHeight = 720;
+	static constexpr int32_t kClientWidth = CG2_RENDER_WIDTH;
+	static constexpr int32_t kClientHeight = CG2_RENDER_HEIGHT;
 };
 

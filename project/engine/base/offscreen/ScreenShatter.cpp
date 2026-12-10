@@ -1,4 +1,5 @@
 #include "ScreenShatter.h"
+#include "../../../Resources/shaders/ScreenShatterKinds.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -7,6 +8,43 @@
 #include <random>
 
 namespace {
+    // 着弾位置と割れ方を決める固定シード・境界条件。
+    const float kImpactUvInset = 0.15f;
+    const float kImpactUvLimit = 0.85f;
+    const uint32_t kFractureRandomSeed = 7319;
+    const float kRayEpsilon = 0.00001f;
+    const float kRayNoIntersection = 10000.0f;
+    const float kFractureRadiusBaseScale = 0.85f;
+    const float kFractureRadiusVariation = 0.30f;
+    const float kFragmentDistanceFalloff = 6.0f;
+    const float kFragmentTravelDelay = 0.06f;
+    const float kFragmentDelayJitterDistance = 0.1f;
+    const float kFragmentDelayJitter = 0.025f;
+
+    // 着弾と破砕の二段階で出す粒子と画面の揺れ。
+    const int kImpactParticlesPerBurst = 48;
+    const int kSparksPerBurst = 32;
+    const float kImpactKickSeconds = 0.025f;
+    const float kImpactReboundDelay = 0.085f;
+    const float kImpactReboundSeconds = 0.024f;
+    const float kBreakShakeDecay = 14.0f;
+    const float kBreakShakeFrequencyX = 85.0f;
+    const float kBreakShakeFrequencyY = 68.0f;
+    const float kKickAmplitudeX = 0.012f;
+    const float kKickAmplitudeY = 0.052f;
+    const float kReboundAmplitudeX = 0.004f;
+    const float kReboundAmplitudeY = 0.014f;
+    const float kBreakAmplitudeX = 0.020f;
+    const float kBreakAmplitudeY = 0.026f;
+    const float kBreakPunchSeconds = 0.045f;
+    const float kImpactPunchSeconds = 0.03f;
+    const float kFragmentFadeSeconds = 0.3f;
+    const float kImpactParticleGravity = 1.4f;
+    const float kBulletExitProgress = 0.999f;
+    const float kBulletWidth = 0.035f;
+    const float kBulletTipWidthRatio = 2.5f;
+    const float kBulletTipLengthLimit = 0.4f;
+
     // 光るヒビの溜めを見せてから割り、破片がスローモーションで漂う時間を取る。
     constexpr float kDuration = ScreenShatter::kBulletFlightTime + ScreenShatter::kBreakDelay + 1.5f;
     constexpr float kPi = 3.14159265f;
@@ -38,7 +76,9 @@ void ScreenShatter::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) 
     vertexView_.SizeInBytes = static_cast<UINT>(sizeof(Vertex) * kMaxVertices);
     vertexView_.StrideInBytes = sizeof(Vertex);
     // 定数バッファは256バイト単位で確保する。
-    parameters_ = dxCommon_->CreateBufferResource((sizeof(Parameters)+255) & ~static_cast<size_t>(255));
+    // 定数バッファのサイズをDirect3Dのアラインメントまで切り上げる。
+    constexpr size_t kAlignmentMask = D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT - 1;
+    parameters_ = dxCommon_->CreateBufferResource((sizeof(Parameters) + kAlignmentMask) & ~kAlignmentMask);
     parameters_->Map(0, nullptr, reinterpret_cast<void**>(&parameterData_));
     CreatePipeline();
 }
@@ -111,7 +151,7 @@ void ScreenShatter::CreatePipeline() {
 void ScreenShatter::Start(const Vector2& impactUV) {
     if (playing_) { return; }
     // 端に寄りすぎると細長い破片ばかりになるため、着弾点を画面内へ収める。
-    impactUV_ = { std::clamp(impactUV.x, 0.15f, 0.85f), std::clamp(impactUV.y, 0.15f, 0.85f) };
+    impactUV_ = { std::clamp(impactUV.x, kImpactUvInset, kImpactUvLimit), std::clamp(impactUV.y, kImpactUvInset, kImpactUvLimit) };
     time_ = 0.0f;
     playing_ = capturePending_ = true;
     CreateShards();
@@ -120,7 +160,7 @@ void ScreenShatter::Start(const Vector2& impactUV) {
 
 void ScreenShatter::CreateShards() {
     shards_.clear();
-    std::mt19937 random(7319);
+    std::mt19937 random(kFractureRandomSeed);
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
     const float aspect = static_cast<float>(WinApp::kClientWidth) / WinApp::kClientHeight;
     // 放射状の線に四隅へ向かう線も加え、画面全体を隙間なく分割する。
@@ -143,13 +183,13 @@ void ScreenShatter::CreateShards() {
     std::vector<std::array<bool, kRings>> active(count);
     for (size_t i = 0; i < count; ++i) {
         const Vector2 ray{ std::cos(angles[i].first) / aspect, std::sin(angles[i].first) };
-        const float tx = std::abs(ray.x) < 0.00001f ? 10000.0f :
+        const float tx = std::abs(ray.x) < kRayEpsilon ? kRayNoIntersection :
             (ray.x > 0 ? 1.0f - impactUV_.x : -impactUV_.x) / ray.x;
-        const float ty = std::abs(ray.y) < 0.00001f ? 10000.0f :
+        const float ty = std::abs(ray.y) < kRayEpsilon ? kRayNoIntersection :
             (ray.y > 0 ? 1.0f - impactUV_.y : -impactUV_.y) / ray.y;
         const float boundary = std::min(tx, ty);
         for (size_t ring = 0; ring < kRings; ++ring) {
-            const float radius = radii[ring] * (ring == kRings-1 ? 1.0f : 0.85f + unit(random) * 0.30f);
+            const float radius = radii[ring] * (ring == kRings-1 ? 1.0f : kFractureRadiusBaseScale + unit(random) * kFractureRadiusVariation);
             rings[i][ring] = { impactUV_.x + ray.x * boundary * radius, impactUV_.y + ray.y * boundary * radius };
             // 放射状の亀裂を外周まで残し、破片を重ならない三角形・四角形にする。
             active[i][ring] = true;
@@ -175,7 +215,7 @@ void ScreenShatter::CreateShards() {
         const float dy = impactUV_.y-center.y;
         const float distance = std::hypot(dx, dy);
         // 中心から外へ勢いよく飛ばし、割れる瞬間の広がりを大きく見せる。
-        const float closeness = std::exp(-distance*6.0f);
+        const float closeness = std::exp(-distance*kFragmentDistanceFalloff);
         const float direction = std::atan2(dy, dx)+(unit(random)-0.5f)*0.5f;
         // 外側の破片ほど画面の外へ向かって大きく広がるよう、距離に応じて速さを足す。
         const float speed = (0.75f+0.95f*closeness+1.2f*distance)*(0.8f+unit(random)*0.8f);
@@ -186,7 +226,7 @@ void ScreenShatter::CreateShards() {
         const float spinScale = std::clamp(0.65f/std::max(size, 0.001f), 0.6f, 1.8f)*(1.0f+2.4f*closeness);
         shard.spin = { (unit(random)-0.5f)*spinScale, (unit(random)-0.5f)*spinScale, (unit(random)-0.5f)*spinScale*0.8f };
         // 中心から外へ一気に弾けるよう、割れ始めの時間差は短めにする。
-        shard.delay = kBulletFlightTime + kBreakDelay + distance*0.06f + (distance > 0.1f ? unit(random)*0.025f : 0.0f);
+        shard.delay = kBulletFlightTime + kBreakDelay + distance*kFragmentTravelDelay + (distance > kFragmentDelayJitterDistance ? unit(random)*kFragmentDelayJitter : 0.0f);
         shards_.push_back(std::move(shard));
     };
     size_t triangles = 0;
@@ -212,8 +252,8 @@ void ScreenShatter::CreateShards() {
     }
     // 着弾と画面が砕ける瞬間に、それぞれ48個の火花と小片を出す。
     impactParticles_.clear();
-    for (int i = 0; i < 96; ++i) {
-        const bool spark = i%48 < 32;
+    for (int i = 0; i < 2 * kImpactParticlesPerBurst; ++i) {
+        const bool spark = i%kImpactParticlesPerBurst < kSparksPerBurst;
         const float angle = unit(random)*2.0f*kPi;
         const float speed = spark ? 3.0f+unit(random)*5.0f : 1.0f+unit(random)*2.0f;
         impactParticles_.push_back({
@@ -221,7 +261,7 @@ void ScreenShatter::CreateShards() {
             spark ? 0.15f+unit(random)*0.14f : 0.32f+unit(random)*0.22f,
             spark ? 0.0025f+unit(random)*0.0045f : 0.008f+unit(random)*0.014f,
             unit(random)*2.0f*kPi, spark,
-            i < 48 ? 0.012f : kBreakDelay+unit(random)*0.03f });
+            i < kImpactParticlesPerBurst ? 0.012f : kBreakDelay+unit(random)*0.03f });
     }
     // 弾の曳光に使う6頂点も予約する。
     assert(triangles*3+impactParticles_.size()*6+6 <= kMaxVertices);
@@ -252,25 +292,25 @@ void ScreenShatter::UpdateVertices() {
         return a.velocity.z*Travel(a) > b.velocity.z*Travel(b);
     });
     // 撃った反動でカメラが跳ね上がるため、画面は一瞬下へ沈んで小さく戻る。
-    const float kickAge = time_/0.025f;
+    const float kickAge = time_/kImpactKickSeconds;
     const float kick = kickAge*std::exp(1.0f-kickAge);
-    const float reboundAge = (time_-0.085f)/0.024f;
+    const float reboundAge = (time_-kImpactReboundDelay)/kImpactReboundSeconds;
     const float rebound = std::exp(-reboundAge*reboundAge);
     // 割れる瞬間にも短い振動を足し、画面全体へ衝撃が伝わるようにする。
     const float breakAge = std::max(0.0f, impactTime-kBreakDelay);
-    const float breakShake = impactTime >= kBreakDelay ? std::exp(-breakAge*14.0f) : 0.0f;
-    const float shakeX = 0.012f*kick-0.004f*rebound+0.020f*std::sin(breakAge*85.0f)*breakShake;
-    const float shakeY = -0.052f*kick+0.014f*rebound+0.026f*std::sin(breakAge*68.0f)*breakShake;
+    const float breakShake = impactTime >= kBreakDelay ? std::exp(-breakAge*kBreakShakeDecay) : 0.0f;
+    const float shakeX = kKickAmplitudeX*kick-kReboundAmplitudeX*rebound+kBreakAmplitudeX*std::sin(breakAge*kBreakShakeFrequencyX)*breakShake;
+    const float shakeY = -kKickAmplitudeY*kick+kReboundAmplitudeY*rebound+kBreakAmplitudeY*std::sin(breakAge*kBreakShakeFrequencyY)*breakShake;
     // 着弾直後の拡大で揺れの隙間を隠し、溜めの間はじわじわ寄って緊張感を出す。
     // 割れる瞬間には画面を前へ打ち出すように一度だけ大きく拡大する。
     // 弾が当たった瞬間にも小さく打ち込む。
     auto Punch = [](float age) { return age > 0.0f ? age*std::exp(1.0f-age) : 0.0f; };
-    const float punch = Punch((impactTime-kBreakDelay)/0.045f);
-    const float hitPunch = Punch(impactTime/0.03f);
+    const float punch = Punch((impactTime-kBreakDelay)/kBreakPunchSeconds);
+    const float hitPunch = Punch(impactTime/kImpactPunchSeconds);
     const float zoom = 1.0f+0.10f*std::exp(-time_*13.0f)+0.05f*hitPunch
         +0.04f*std::clamp(impactTime/kBreakDelay,0.0f,1.0f)+0.16f*punch;
     // 演出の終わりに残った破片を消し、本編の読み込み前の黒画面へつなぐ。
-    const float fadeOut = std::clamp((kDuration-time_)/0.3f,0.0f,1.0f);
+    const float fadeOut = std::clamp((kDuration-time_)/kFragmentFadeSeconds,0.0f,1.0f);
     size_t index = 0;
     for (const Shard& shard : shards_) {
         // 移動も回転も同じ減速で止まり、飛び散った形のまま宙に浮いて見える。
@@ -328,7 +368,7 @@ void ScreenShatter::UpdateVertices() {
             : particle.size*(1.0f+age*3.0f);
         const float halfWidth = particle.size*(particle.spark ? 1.0f : 1.0f+age*3.0f);
         const float centerX = (impactUV_.x-0.5f)*2.0f*aspect+particle.velocity.x*age;
-        const float centerY = (0.5f-impactUV_.y)*2.0f+particle.velocity.y*age-age*age*1.4f;
+        const float centerY = (0.5f-impactUV_.y)*2.0f+particle.velocity.y*age-age*age*kImpactParticleGravity;
         for (const Vector2& corner : corners) {
             const float x = corner.x*halfLength, y = corner.y*halfWidth;
             Vertex& vertex = vertexData_[index++];
@@ -337,7 +377,7 @@ void ScreenShatter::UpdateVertices() {
             vertex.uv = { (corner.x+1.0f)*0.5f, (corner.y+1.0f)*0.5f };
             vertex.barycentric = { 0, 0, 0 };
             // 負の値は着弾粒子の印。通常の破片の陰影とは区別する。
-            vertex.appearance = { particle.spark ? -1.0f : -2.0f, alpha };
+            vertex.appearance = { particle.spark ? CG2_SHATTER_SPARK_APPEARANCE : CG2_SHATTER_CHIP_APPEARANCE, alpha };
         }
     }
     // 撃った弾を、画面右下の手前から着弾点へ遠ざかりながら飛ぶ曳光として描く。
@@ -345,7 +385,7 @@ void ScreenShatter::UpdateVertices() {
     constexpr float kBulletTailDelay = 0.05f;
     const float headProgress = std::clamp(time_/kBulletFlightTime, 0.0f, 1.0f);
     const float tailProgress = std::clamp((time_-kBulletTailDelay)/kBulletFlightTime, 0.0f, 1.0f);
-    if (tailProgress < 0.999f) {
+    if (tailProgress < kBulletExitProgress) {
         // 手前の開始位置は、画面の右下の角のすぐ外に見える位置にする。
         const Vector2 startWorld{ 0.30f*aspect, -0.32f };
         const Vector2 impactWorld{ (impactUV_.x-0.5f)*2.0f*aspect, (0.5f-impactUV_.y)*2.0f };
@@ -364,8 +404,8 @@ void ScreenShatter::UpdateVertices() {
         const Vector2 normal{ -direction.y, direction.x };
         // 先端を平らな太い辺にすると、尾の方へ向かう矢印に見えて弾が逆向きに見える。
         // 先端を尖らせ、そのすぐ後ろを一番太くして、尾へ細く伸ばす。
-        const float bodyWidth = 0.035f/headDepth;
-        const float tipLength = std::min(bodyWidth*2.5f, length*0.4f);
+        const float bodyWidth = kBulletWidth/headDepth;
+        const float tipLength = std::min(bodyWidth*kBulletTipWidthRatio, length*kBulletTipLengthLimit);
         const Vector2 body{ head.x-direction.x*tipLength, head.y-direction.y*tipLength };
         const float bodyAlong = 1.0f-tipLength/length;
         const Vector2 points[] = {
@@ -381,7 +421,7 @@ void ScreenShatter::UpdateVertices() {
             vertex.uv = uvs[corner];
             vertex.barycentric = { 0, 0, 0 };
             // -4は弾の曳光の印。
-            vertex.appearance = { -4.0f, 1.0f };
+            vertex.appearance = { CG2_SHATTER_BULLET_APPEARANCE, 1.0f };
         }
     }
     assert(index <= kMaxVertices);

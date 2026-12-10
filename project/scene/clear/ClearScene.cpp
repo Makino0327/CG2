@@ -1,4 +1,6 @@
 #include "ClearScene.h"
+#include "../../engine/base/winapp/WinApp.h"
+#include "../../engine/utils/FrameTiming.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -7,11 +9,35 @@
 #include "../TransitionScanEffect.h"
 
 namespace {
+    // 戦績カードの外枠、内側、区切り線と見出しの配置。
+    const Vector2 kSummaryCardPosition{ 222.0f, 130.0f };
+    const Vector2 kSummaryCardSize{ 836.0f, 460.0f };
+    const Vector2 kSummaryInnerPosition{ kSummaryCardPosition.x + 1.0f, kSummaryCardPosition.y + 1.0f };
+    const Vector2 kSummaryInnerSize{ kSummaryCardSize.x - 2.0f, kSummaryCardSize.y - 2.0f };
+    const Vector4 kSummaryInnerColor{ 0.008f, 0.014f, 0.01f, 1.0f };
+    const Vector2 kSummaryTitlePosition{ 250.0f, 149.0f };
+    const Vector2 kSummaryTitleTextureSize{ 480.0f, 96.0f };
+    const Vector2 kSummaryTitleSize{ 280.0f, 56.0f };
+    const Vector2 kSummaryRankTextureSize{ 224.0f, 224.0f };
+    const Vector2 kSummaryRankPosition{ 357.0f, 359.0f };
+    const float kSummaryRankTextureY = 400.0f;
+    const Vector2 kStatLabelTextureSize{ 304.0f, 48.0f };
+    const Vector2 kStatLabelSize{ 190.0f, 30.0f };
+    const Vector2 kStatDigitTextureSize{ 48.0f, 64.0f };
+    const float kStatDigitTextureY = 624.0f;
+
+    // 戦績の表示間隔と選択色。
+    const float kFirstStatY = 238.0f;
+    const float kStatRowHeight = 50.0f;
+    const float kClearSelectedOpacity = 0.33f;
+    const float kClearIdleOpacity = 0.15f;
+    const float kClearIdleMarkerOpacity = 0.6f;
+
     // クリア画面の配置・色・表示時刻は、変更前の値を維持する。
     constexpr int kFadeDuration = 30;
-    constexpr int kDemoClearConfirmFrame = 3 * 60;
+    constexpr int kDemoClearConfirmFrame = 3 * FrameTiming::kFramesPerSecond;
     constexpr float kButtonWidth = 240.0f;
-    constexpr float kButtonX = (1280.0f - kButtonWidth) * 0.5f;
+    constexpr float kButtonX = (WinApp::kClientWidth - kButtonWidth) * 0.5f;
     constexpr float kButtonHeight = 44.0f;
     constexpr float kButtonTopY = 519.0f;
     constexpr int kFirstStatFrame = 12;
@@ -54,7 +80,7 @@ void ClearScene::CreateContent() {
     CreateLabel(kTitleButtonLeftTop, kButtonTextureSize,
         { kButtonX, kButtonTopY + 7 }, { kButtonWidth, 30 }, kLabelTexture);
     // フェードは一番最後に描画して、画面全体を覆う
-    fadeSprite_ = CreateUiRect({ 0,0 }, { 1280,720 }, { 0,0,0,0 });
+    fadeSprite_ = CreateUiRect({ 0,0 }, { WinApp::kClientWidth, WinApp::kClientHeight }, { 0,0,0,0 });
 }
 
 void ClearScene::CreateClearSummary() {
@@ -73,9 +99,9 @@ void ClearScene::CreateClearSummary() {
     clearScan_ = std::make_unique<TransitionScanEffect>();
     clearScan_->Initialize(GetContext().spriteCommon, GetUiLightResource());
     // 一枚のパネルに細い仕切りを引き、戦績を一覧で読めるようにする。
-    CreateUiRect({ 222, 130 }, { 836, 460 }, divider);
-    CreateUiRect({ 223, 131 }, { 834, 458 }, { 0.008f, 0.014f, 0.01f, 1 });
-    placeText({ 0, 0 }, { 480, 96 }, { 250, 149 }, { 280, 56 }, kClearAccentColor);
+    CreateUiRect(kSummaryCardPosition, kSummaryCardSize, divider);
+    CreateUiRect(kSummaryInnerPosition, kSummaryInnerSize, kSummaryInnerColor);
+    placeText({ 0, 0 }, kSummaryTitleTextureSize, kSummaryTitlePosition, kSummaryTitleSize, kClearAccentColor);
     CreateUiRect({ 250, 210 }, { 780, 1 }, divider);
     CreateUiRect({ 472, 232 }, { 1, 243 }, divider);
     placeText({ 480, 0 }, { 224, 64 }, { 297, 259 }, { 120, 34 }, muted);
@@ -84,8 +110,8 @@ void ClearScene::CreateClearSummary() {
     const auto rank = std::find_if(kRankTimeLimits.begin(), kRankTimeLimits.end(), [this](double limit) {
         return clearResult_.clearSeconds < limit;
     });
-    const float rankX = 224.0f * static_cast<float>(rank - kRankTimeLimits.begin());
-    clearRankValue_ = placeText({ rankX, 400 }, { 224, 224 }, { 357, 359 }, kRankSize, kClearRankColor);
+    const float rankX = kSummaryRankTextureSize.x * static_cast<float>(rank - kRankTimeLimits.begin());
+    clearRankValue_ = placeText({ rankX, kSummaryRankTextureY }, kSummaryRankTextureSize, kSummaryRankPosition, kRankSize, kClearRankColor);
     clearRankValue_->SetAnchorPoint({ 0.5f, 0.5f });
 
     // 数字を右揃えにして、タイムと回数を読み比べやすくする。
@@ -100,22 +126,22 @@ void ClearScene::CreateClearSummary() {
         FormatClearTime(clearResult_.bossSeconds), std::to_string(clearResult_.enemiesDefeated),
         accuracy, std::to_string(clearResult_.damageTakenCount) };
     for (size_t row = 0; row < values.size(); ++row) {
-        const float y = 238.0f + 50.0f * static_cast<float>(row);
+        const float y = kFirstStatY + kStatRowHeight * static_cast<float>(row);
         if (row > 0) { CreateUiRect({ 504, y - 8 }, { 502, 1 }, divider); }
-        placeText({ 0, 104.0f + 48.0f * static_cast<float>(row) }, { 304, 48 },
-            { 504, y + 3 }, { 190, 30 }, muted);
+        placeText({ 0, 104.0f + kStatLabelTextureSize.y * static_cast<float>(row) }, kStatLabelTextureSize,
+            { 504, y + 3 }, kStatLabelSize, muted);
         auto& rowSprites = clearStatValues_[row];
         if (row == values.size() - 1 && clearResult_.damageTakenCount == 0) {
-            rowSprites.push_back(placeText({ 0, 344 }, { 304, 48 },
-                { valueRight - 190, y + 3 }, { 190, 30 }, kClearValueColor));
+            rowSprites.push_back(placeText({ 0, 344 }, kStatLabelTextureSize,
+                { valueRight - kStatLabelSize.x, y + 3 }, kStatLabelSize, kClearValueColor));
             continue;
         }
         // 文字画像の余白を少し重ね、数字の間隔を詰める。
         float x = valueRight - digitWidth - digitSpacing * static_cast<float>(values[row].size() - 1);
         for (char digit : values[row]) {
             const auto glyph = std::find(std::begin(glyphs), std::end(glyphs), digit);
-            rowSprites.push_back(placeText({ 48.0f * static_cast<float>(glyph - std::begin(glyphs)), 624 },
-                { 48, 64 }, { x, y }, { digitWidth, 36 }, kClearValueColor));
+            rowSprites.push_back(placeText({ kStatDigitTextureSize.x * static_cast<float>(glyph - std::begin(glyphs)), kStatDigitTextureY },
+                kStatDigitTextureSize, { x, y }, { digitWidth, 36 }, kClearValueColor));
             x += digitSpacing;
         }
     }
@@ -153,9 +179,9 @@ void ClearScene::UpdateMenuVisuals(bool menuReady, int hovered) {
     clearScan_->Update(static_cast<float>(GetFrame()), 1.0f);
     // ボタンと画面全体の暗転を更新する。
     const bool highlight = IsDemoMode() ? IsLeaving() : menuReady && hovered == 0;
-    clearButtonBackground_->SetColor({ 0.035f, 0.26f, 0.10f, highlight ? 0.33f : 0.15f });
+    clearButtonBackground_->SetColor({ 0.035f, 0.26f, 0.10f, highlight ? kClearSelectedOpacity : kClearIdleOpacity });
     Vector4 markerColor = kClearAccentColor;
-    markerColor.w = highlight ? 1.0f : 0.6f;
+    markerColor.w = highlight ? 1.0f : kClearIdleMarkerOpacity;
     clearButtonMarker_->SetColor(markerColor);
     const float fade = IsLeaving() ? SmoothReveal(static_cast<float>(GetTransitionTimer()) / kFadeDuration) : 0.0f;
     fadeSprite_->SetColor({ 0, 0, 0, fade });

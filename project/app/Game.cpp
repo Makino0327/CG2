@@ -1,10 +1,17 @@
 #include "Game.h"
+#include "../engine/utils/FrameTiming.h"
 #include "../scene/gameplay/GamePlayScene.h"
 #include "../scene/title/TitleScene.h"
 #include "../scene/gameover/GameOverScene.h"
 #include <string_view>
 
 #include <memory> // make_unique
+
+namespace {
+    // 画面に配置するスプライトやモデルの大きさ・色・姿勢。
+    const Vector2 kDemoStatusLabelSize{ 256.0f, 48.0f };
+
+}
 
 void Game::Initialize() {
     Framework::Initialize();
@@ -39,7 +46,7 @@ void Game::Initialize() {
     demoStatusLabel_ = std::make_unique<Sprite>();
     demoStatusLabel_->Initialize(spriteCommon_.get(), demoStatusLight_.Get(), "Resources/hud/demo_status.png");
     demoStatusLabel_->SetPosition({ static_cast<float>(WinApp::kClientWidth) - 276.0f, 20.0f });
-    demoStatusLabel_->SetSize({ 256.0f, 48.0f });
+    demoStatusLabel_->SetSize(kDemoStatusLabelSize);
     demoStatusLabel_->Update();
 
     // 3d オブジェクト共通を初期化する
@@ -180,7 +187,7 @@ void Game::Update() {
     if (offscreenRenderer_ && input_) {
         offscreenRenderer_->Update(
             // ポーズ中は衝撃波などの画面エフェクトも同じ状態で止める。
-            sceneManager_ && sceneManager_->IsPaused() ? 0.0f : 1.0f / 60.0f,
+            sceneManager_ && sceneManager_->IsPaused() ? 0.0f : FrameTiming::kSecondsPerFrame,
             input_->GetMousePosition(),
             // デモ中は右クリックによる画面側の操作も受け付けない。
             !demoActive && input_->PushMouseRight());

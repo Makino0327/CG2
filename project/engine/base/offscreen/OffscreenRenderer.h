@@ -72,6 +72,13 @@ public:
     void StopShockwave();
 
     // ゲームシーンから衝撃波の最大サイズを変更する
+    // デバッグ画面で衝撃波の時間と大きさを調整するときの入力範囲。
+    static constexpr float kShockwaveEditorStep = 0.01f;
+    static constexpr float kShockwaveEditorMinDuration = 0.05f;
+    static constexpr float kShockwaveEditorMaxDuration = 1.0f;
+    static constexpr float kShockwaveEditorMinRadius = 0.05f;
+    static constexpr float kShockwaveEditorMaxRadius = 0.40f;
+
     void SetShockwaveMaxRadius(float radius) { shockwaveMaxRadius_ = radius; }
     float GetShockwaveMaxRadius() const { return shockwaveMaxRadius_; }
 

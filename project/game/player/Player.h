@@ -242,7 +242,8 @@ private:
     void PrepareAimingAnimations();
     void CreateArmedLocomotion(size_t direction, Motion idleMotion, Motion firstMotion, float timeScale);
     void CreateKnifeWalkMotion(Animation motion, size_t direction, float timeScale);
-    bool IsJointInBranch(const std::string& name, std::string_view root) const;
+    // 指定した骨から親をたどり、基準となる骨があるかを調べる。
+    bool IsJointInBranch(const std::string& name, const std::string_view& root) const;
     size_t animationLoadStep_ = 0;
     std::vector<std::string> loadingAnimationNames_;
     bool loadingAnimations_ = false;

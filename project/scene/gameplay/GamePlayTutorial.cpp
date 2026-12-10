@@ -1,4 +1,5 @@
 #include "GamePlayScene.h"
+#include "../../engine/utils/FrameTiming.h"
 #include "../title/TitleScene.h"
 #include "../SceneManager.h"
 #include "../../engine/2d/sprite/Sprite.h"
@@ -17,6 +18,39 @@
 
 namespace {
     constexpr const char* kTutorialLevelPath = "Resources/level/tutorial.json";
+    // チュートリアル表示の余白、通知の大きさ、出入りの時間。
+    const float kControlsGuideMargin = 20.0f;
+    const float kControlsGuideAccentWidth = 3.0f;
+    const float kTaskPanelAppearFrames = 18.0f;
+    const float kTaskPanelSlideDistance = 24.0f;
+    const float kTaskPanelBottomPadding = 8.0f;
+    const float kTaskAccentWidth = 4.0f;
+    const float kTaskTextInset = 20.0f;
+    const float kTaskDividerOffset = 4.0f;
+    const float kTaskDividerOpacity = 0.55f;
+    const float kTaskPipSize = 10.0f;
+    const float kTaskPipSpacing = 14.0f;
+    const float kTaskPipRightMargin = 18.0f;
+    const float kTaskPipTopOffset = 14.0f;
+    const float kCheckBoxSize = 14.0f;
+    const float kCheckFillSize = 10.0f;
+    const float kCheckLabelInset = 46.0f;
+    const float kCheckCountRightInset = 60.0f;
+    const float kCheckCountBaselineOffset = 3.0f;
+    const float kBannerFadeInFrames = 10.0f;
+    const float kBannerFadeOutFrames = 20.0f;
+    const float kBannerPopFrames = 12.0f;
+    const float kBannerPopScale = 0.08f;
+    const float kBannerLineOpenFrames = 14.0f;
+    const float kBannerSecondRowOffset = 58.0f;
+    const float kBannerTopPadding = 8.0f;
+    const float kBannerWidth = 660.0f;
+    const float kBannerHeight = 128.0f;
+
+    // チェック欄に表示する数字のサイズ。
+    const Vector2 kCheckGlyphSize{ 13.0f, 26.0f };
+    constexpr int kRequiredGunCount = 3;
+
     constexpr const char* kTutorialMinimapPath = "Resources/level/tutorial_minimap.json";
     constexpr const char* kTutorialLabels = "Resources/hud/tutorial_labels.png";
     constexpr const char* kControlsGuide = "Resources/hud/controls_guide.png";
@@ -26,7 +60,9 @@ namespace {
     // 課題ごとに「見出し・説明1・説明2」の3行、その後にチェック項目とお知らせが続く。
     constexpr float kRowWidth = 1024.0f;
     constexpr float kRowHeight = 64.0f;
-    constexpr int kCheckLabelRow = TutorialFlow::kStepCount * 3;
+    // 各工程の本文はアトラス上で同じ行数を占める。
+    constexpr int kTextRowsPerStep = 3;
+    constexpr int kCheckLabelRow = TutorialFlow::kStepCount * kTextRowsPerStep;
     enum CheckLabel {
         kCheckWalk, kCheckRoll, kCheckDefeat, kCheckPickup, kCheckGuns, kCheckGenerator, kCheckPortal, kCheckCount
     };
@@ -78,10 +114,10 @@ namespace {
         { { kBannerFinished, kBannerBackToTitle }, kUiWhite, kUiGreen },
     }};
 
-    Vector4 WithAlpha(Vector4 color, float alpha)
+    Vector4 WithAlpha(const Vector4& color, float alpha)
     {
-        color.w *= alpha;
-        return color;
+        // RGBを使い、アルファだけを調整した色を返す。
+        return { color.x, color.y, color.z, color.w * alpha };
     }
 
     float SmoothStep(float value)
@@ -133,7 +169,7 @@ void GamePlayScene::ConfigureTutorialEnemy(Enemy& enemy, const std::string& name
 void GamePlayScene::ResetTutorial(const std::vector<LevelObjectData>& allObjects)
 {
     tutorial_.Reset();
-    tutorialStepState_ = &GetTutorialStepState(1);
+    tutorialStepState_ = &GetTutorialStepState(TutorialFlow::kWalkStep);
     tutorialReachedGoal_ = false;
     tutorialDidRoll_ = false;
     tutorialFiredWeapons_ = 0;
@@ -235,7 +271,7 @@ private:
 
 class GamePlayScene::WalkTutorialStep final : public GamePlayScene::TutorialStepState {
 public:
-    WalkTutorialStep() : TutorialStepState(1) {}
+    WalkTutorialStep() : TutorialStepState(TutorialFlow::kWalkStep) {}
     int GetChecks(const GamePlayScene& owner, std::array<TutorialCheck, 2>& checks) const override {
         checks[0] = { kCheckWalk, 0, 0, owner.tutorialReachedGoal_ };
         checks[1] = { kCheckRoll, 0, 0, owner.tutorialDidRoll_ };
@@ -271,7 +307,7 @@ public:
 
 class GamePlayScene::AmmoTutorialStep final : public GamePlayScene::TutorialStepState {
 public:
-    AmmoTutorialStep() : TutorialStepState(3) {}
+    AmmoTutorialStep() : TutorialStepState(TutorialFlow::kAmmoStep) {}
     int GetChecks(const GamePlayScene& owner, std::array<TutorialCheck, 2>& checks) const override {
         const size_t remaining = static_cast<size_t>(std::count_if(owner.ammoDrops_.begin(), owner.ammoDrops_.end(),
             [](const AmmoDrop& drop) { return drop.tutorial; }));
@@ -279,7 +315,7 @@ public:
         const int total = static_cast<int>(owner.tutorialAmmoTotal_);
         checks[0] = { kCheckPickup, picked, total, picked >= total };
         const int guns = std::popcount(owner.tutorialFiredWeapons_);
-        checks[1] = { kCheckGuns, guns, 3, guns >= 3 };
+        checks[1] = { kCheckGuns, guns, kRequiredGunCount, guns >= kRequiredGunCount };
         return 2;
     }
     void RecordActions(GamePlayScene& owner) const override {
@@ -292,7 +328,7 @@ public:
 
 class GamePlayScene::GeneratorTutorialStep final : public GamePlayScene::TutorialStepState {
 public:
-    GeneratorTutorialStep() : TutorialStepState(6) {}
+    GeneratorTutorialStep() : TutorialStepState(TutorialFlow::kGeneratorStep) {}
     int GetChecks(const GamePlayScene& owner, std::array<TutorialCheck, 2>& checks) const override {
         const bool active = std::any_of(owner.generators_.begin(), owner.generators_.end(), [](const GeneratorData& generator) {
             return generator.activation.GetState() == GeneratorActivation::State::Active;
@@ -304,7 +340,7 @@ public:
 
 class GamePlayScene::PortalTutorialStep final : public GamePlayScene::TutorialStepState {
 public:
-    PortalTutorialStep() : TutorialStepState(7) {}
+    PortalTutorialStep() : TutorialStepState(TutorialFlow::kPortalStep) {}
     int GetChecks(const GamePlayScene& owner, std::array<TutorialCheck, 2>& checks) const override {
         checks[0] = { kCheckPortal, 0, 0, owner.tutorial_.IsFinished() };
         return 1;
@@ -313,14 +349,14 @@ public:
 
 const GamePlayScene::TutorialStepState& GamePlayScene::GetTutorialStepState(int step) {
     static const WalkTutorialStep walk;
-    static const DefeatTutorialStep<2> knife;
+    static const DefeatTutorialStep<TutorialFlow::kKnifeStep> knife;
     static const AmmoTutorialStep ammo;
-    static const DefeatTutorialStep<4> shooting;
-    static const DefeatTutorialStep<5> grenade;
+    static const DefeatTutorialStep<TutorialFlow::kShootingStep> shooting;
+    static const DefeatTutorialStep<TutorialFlow::kGrenadeStep> grenade;
     static const GeneratorTutorialStep generator;
     static const PortalTutorialStep portal;
-    const std::array<const TutorialStepState*, 7> states{ &walk, &knife, &ammo, &shooting, &grenade, &generator, &portal };
-    return *states.at(static_cast<size_t>(std::clamp(step, 1, TutorialFlow::kStepCount) - 1));
+    const std::array<const TutorialStepState*, TutorialFlow::kStepCount> states{ &walk, &knife, &ammo, &shooting, &grenade, &generator, &portal };
+    return *states.at(static_cast<size_t>(std::clamp(step, static_cast<int>(TutorialFlow::kWalkStep), TutorialFlow::kStepCount) - TutorialFlow::kWalkStep));
 }
 
 int GamePlayScene::GetTutorialChecks(std::array<TutorialCheck, 2>& checks) const {
@@ -350,7 +386,7 @@ void GamePlayScene::UpdateTutorialDeath()
     // 敵とカメラは止めたまま、倒れる動作とお知らせの時間だけを進める
     player_->Update(GetContext().camera);
     tutorial_.Update();
-    constexpr float dt = 1.0f / 60.0f;
+    constexpr float dt = FrameTiming::kSecondsPerFrame;
     if (particleSystem_) { particleSystem_->Update(dt); }
     if (bloodParticleSystem_) { bloodParticleSystem_->Update(dt); }
     if (grenadeSmokeParticleSystem_) { grenadeSmokeParticleSystem_->Update(dt); }
@@ -387,7 +423,7 @@ void GamePlayScene::EmitTutorialMarker(const Vector3& center, float radius, cons
     // テレポーターと同じ螺旋の光を、色を変えて足元から上げる
     constexpr int kArmCount = 3;
     constexpr float kTwoPi = 6.28318530f;
-    const float time = static_cast<float>(tutorial_.GetStepAge()) / 60.0f;
+    const float time = static_cast<float>(tutorial_.GetStepAge()) / FrameTiming::kFramesPerSecond;
     for (int arm = 0; arm < kArmCount; ++arm) {
         const float angle = time * 3.0f + kTwoPi * static_cast<float>(arm) / static_cast<float>(kArmCount);
         const float c = std::cos(angle);
@@ -431,8 +467,8 @@ void GamePlayScene::InitializeTutorialUi()
         tutorialCheckFills_[i] = create("Resources/white2x2.png");
         for (auto& digit : tutorialCheckCounts_[i]) {
             digit = create("Resources/hud/count_glyphs.png");
-            digit->SetTextureSize({ 32.0f, 64.0f });
-            digit->SetSize({ 13.0f, 26.0f });
+            digit->SetTextureSize(kCountGlyphTextureSize);
+            digit->SetSize(kCheckGlyphSize);
         }
     }
     for (auto& pip : tutorialStepPips_) { pip = create("Resources/white2x2.png"); }
@@ -447,12 +483,12 @@ void GamePlayScene::InitializeTutorialUi()
     TextureManager::GetInstance()->LoadTexture(kControlsGuide);
     tutorialControls_ = create(kControlsGuide);
     tutorialControls_->SetSize(kControlsGuideSize);
-    tutorialControls_->SetPosition({ static_cast<float>(WinApp::kClientWidth) - kControlsGuideSize.x - 20.0f,
-        static_cast<float>(WinApp::kClientHeight) - kControlsGuideSize.y - 20.0f });
+    tutorialControls_->SetPosition({ static_cast<float>(WinApp::kClientWidth) - kControlsGuideSize.x - kControlsGuideMargin,
+        static_cast<float>(WinApp::kClientHeight) - kControlsGuideSize.y - kControlsGuideMargin });
     tutorialControls_->Update();
     // 操作説明の左端にも、課題パネルと同じ緑の線を引く
     tutorialControlsAccent_->SetPosition(tutorialControls_->GetPosition());
-    tutorialControlsAccent_->SetSize({ 3.0f, kControlsGuideSize.y });
+    tutorialControlsAccent_->SetSize({ kControlsGuideAccentWidth, kControlsGuideSize.y });
     tutorialControlsAccent_->SetColor(kUiDeepGreen);
     tutorialControlsAccent_->Update();
 }
@@ -475,10 +511,11 @@ void GamePlayScene::DrawTutorialUi()
     const bool cleared = tutorial_.IsStepCleared(step);
 
     // 課題が切り替わったら、左から少し滑り込ませて表示する
-    const float appear = SmoothStep(static_cast<float>(tutorial_.GetStepAge()) / 18.0f);
+    const float appear = SmoothStep(static_cast<float>(tutorial_.GetStepAge()) / kTaskPanelAppearFrames);
     const float alpha = appear;
-    const float offsetX = (1.0f - appear) * -24.0f;
-    auto place = [](Sprite& sprite, Vector2 position, Vector4 color) {
+    const float offsetX = (1.0f - appear) * -kTaskPanelSlideDistance;
+    // 描画に使う色を読み取り専用で受け取る。
+    auto place = [](Sprite& sprite, Vector2 position, const Vector4& color) {
         sprite.SetPosition(position);
         sprite.SetColor(color);
         sprite.Update();
@@ -486,14 +523,14 @@ void GamePlayScene::DrawTutorialUi()
     };
 
     // 緑がかった黒いパネルと、左端の緑の線。達成すると明るい緑に変わる
-    const float panelHeight = kCheckTop - kPanelY + static_cast<float>(checkCount) * kCheckSpacing + 8.0f;
+    const float panelHeight = kCheckTop - kPanelY + static_cast<float>(checkCount) * kCheckSpacing + kTaskPanelBottomPadding;
     tutorialPanel_->SetSize({ kPanelWidth, panelHeight });
     place(*tutorialPanel_, { kPanelX + offsetX, kPanelY }, WithAlpha(kUiPanel, alpha));
-    tutorialAccent_->SetSize({ 4.0f, panelHeight });
+    tutorialAccent_->SetSize({ kTaskAccentWidth, panelHeight });
     place(*tutorialAccent_, { kPanelX + offsetX, kPanelY }, WithAlpha(cleared ? kUiGreen : kUiDeepGreen, alpha));
     // 説明とチェック項目の間に、薄い緑の区切り線を引く
     tutorialDivider_->SetSize({ kPanelWidth - 40.0f, 1.0f });
-    place(*tutorialDivider_, { kPanelX + 20.0f + offsetX, kCheckTop - 4.0f }, WithAlpha(kUiDeepGreen, alpha * 0.55f));
+    place(*tutorialDivider_, { kPanelX + kTaskTextInset + offsetX, kCheckTop - kTaskDividerOffset }, WithAlpha(kUiDeepGreen, alpha * kTaskDividerOpacity));
 
     // 右上に全体の進み具合を課題の数だけ四角で出す。済みは緑、今は白
     for (size_t i = 0; i < tutorialStepPips_.size(); ++i) {
@@ -501,17 +538,17 @@ void GamePlayScene::DrawTutorialUi()
         Vector4 color = WithAlpha(kUiInactive, alpha);
         if (tutorial_.IsStepCleared(pipStep)) { color = WithAlpha(kUiGreen, alpha); }
         else if (pipStep == step) { color = WithAlpha(kUiWhite, alpha); }
-        tutorialStepPips_[i]->SetSize({ 10.0f, 10.0f });
-        const float x = kPanelX + kPanelWidth - 18.0f - static_cast<float>(tutorialStepPips_.size() - i) * 14.0f;
-        place(*tutorialStepPips_[i], { x + offsetX, kPanelY + 14.0f }, color);
+        tutorialStepPips_[i]->SetSize({ kTaskPipSize, kTaskPipSize });
+        const float x = kPanelX + kPanelWidth - kTaskPipRightMargin - static_cast<float>(tutorialStepPips_.size() - i) * kTaskPipSpacing;
+        place(*tutorialStepPips_[i], { x + offsetX, kPanelY + kTaskPipTopOffset }, color);
     }
 
     // 見出しと2行の説明
     const float textY[] = { kPanelY + 6.0f, kPanelY + 48.0f, kPanelY + 74.0f };
     for (size_t i = 0; i < tutorialTextRows_.size(); ++i) {
-        const float row = static_cast<float>((step - 1) * 3 + static_cast<int>(i));
+        const float row = static_cast<float>((step - TutorialFlow::kWalkStep) * kTextRowsPerStep + static_cast<int>(i));
         tutorialTextRows_[i]->SetTextureLeftTop({ 0.0f, row * kRowHeight });
-        place(*tutorialTextRows_[i], { kPanelX + 20.0f + offsetX, textY[i] },
+        place(*tutorialTextRows_[i], { kPanelX + kTaskTextInset + offsetX, textY[i] },
             WithAlpha(i == 0 ? kUiWhite : kUiSubText, alpha));
     }
 
@@ -520,22 +557,22 @@ void GamePlayScene::DrawTutorialUi()
         const TutorialCheck& check = checks[i];
         const float y = kCheckTop + static_cast<float>(i) * kCheckSpacing;
         const Vector4 color = WithAlpha(check.done ? kUiGreen : kUiWhite, alpha);
-        tutorialCheckBoxes_[i]->SetSize({ 14.0f, 14.0f });
+        tutorialCheckBoxes_[i]->SetSize({ kCheckBoxSize, kCheckBoxSize });
         place(*tutorialCheckBoxes_[i], { kPanelX + 22.0f + offsetX, y + 9.0f },
             check.done ? color : WithAlpha(kUiSubText, alpha));
-        tutorialCheckFills_[i]->SetSize({ 10.0f, 10.0f });
+        tutorialCheckFills_[i]->SetSize({ kCheckFillSize, kCheckFillSize });
         place(*tutorialCheckFills_[i], { kPanelX + 24.0f + offsetX, y + 11.0f },
             check.done ? color : Vector4{ kUiPanel.x, kUiPanel.y, kUiPanel.z, alpha });
         tutorialCheckLabels_[i]->SetTextureLeftTop({ 0.0f, static_cast<float>(kCheckLabelRow + check.label) * kRowHeight });
-        place(*tutorialCheckLabels_[i], { kPanelX + 46.0f + offsetX, y }, color);
+        place(*tutorialCheckLabels_[i], { kPanelX + kCheckLabelInset + offsetX, y }, color);
         if (check.target <= 0) { continue; }
         // 「1/3」の3文字を、数字画像(0〜9と/)から切り出して並べる
-        const int glyphs[] = { std::min(check.value, 9), 10, std::min(check.target, 9) };
-        for (size_t g = 0; g < 3; ++g) {
+        const int glyphs[] = { std::min(check.value, 9), kCountSlashGlyph, std::min(check.target, 9) };
+        for (size_t g = 0; g < std::size(glyphs); ++g) {
             auto& digit = *tutorialCheckCounts_[i][g];
-            digit.SetTextureLeftTop({ static_cast<float>(glyphs[g]) * 32.0f, 0.0f });
-            const float x = kPanelX + kPanelWidth - 60.0f + static_cast<float>(g) * 13.0f;
-            place(digit, { x + offsetX, y + 3.0f }, color);
+            digit.SetTextureLeftTop({ static_cast<float>(glyphs[g]) * kCountGlyphTextureSize.x, 0.0f });
+            const float x = kPanelX + kPanelWidth - kCheckCountRightInset + static_cast<float>(g) * kCheckGlyphSize.x;
+            place(digit, { x + offsetX, y + kCheckCountBaselineOffset }, color);
         }
     }
 
@@ -551,22 +588,22 @@ void GamePlayScene::DrawTutorialNotice()
 
     // 出始めと消え際をなめらかにする
     const float elapsed = static_cast<float>(tutorial_.GetNoticeDuration() - tutorial_.GetNoticeFrames());
-    const float alpha = SmoothStep(elapsed / 10.0f) * SmoothStep(static_cast<float>(tutorial_.GetNoticeFrames()) / 20.0f);
-    const float pop = 1.0f + 0.08f * (1.0f - SmoothStep(elapsed / 12.0f));
+    const float alpha = SmoothStep(elapsed / kBannerFadeInFrames) * SmoothStep(static_cast<float>(tutorial_.GetNoticeFrames()) / kBannerFadeOutFrames);
+    const float pop = 1.0f + kBannerPopScale * (1.0f - SmoothStep(elapsed / kBannerPopFrames));
 
     const float centerX = static_cast<float>(WinApp::kClientWidth) * 0.5f;
     // チェック項目が2つある時の課題パネル(下端y=200)と重ならない高さに置く
     constexpr float kBannerTop = 222.0f;
-    tutorialBannerBack_->SetPosition({ centerX - 330.0f, kBannerTop - 8.0f });
-    tutorialBannerBack_->SetSize({ 660.0f, 128.0f });
+    tutorialBannerBack_->SetPosition({ centerX - kBannerWidth * 0.5f, kBannerTop - kBannerTopPadding });
+    tutorialBannerBack_->SetSize({ kBannerWidth, kBannerHeight });
     tutorialBannerBack_->SetColor(WithAlpha(kUiPanel, alpha));
     tutorialBannerBack_->Update();
     tutorialBannerBack_->Draw();
     // 開始演出のシャッターの合わせ目と同じく、上下の線を中央から左右へ伸ばす
-    const float lineWidth = 660.0f * (1.0f - std::pow(1.0f - SmoothStep(elapsed / 14.0f), 3.0f));
+    const float lineWidth = kBannerWidth * (1.0f - std::pow(1.0f - SmoothStep(elapsed / kBannerLineOpenFrames), 3.0f));
     for (size_t i = 0; i < tutorialBannerLines_.size(); ++i) {
         auto& line = *tutorialBannerLines_[i];
-        line.SetPosition({ centerX, i == 0 ? kBannerTop - 8.0f : kBannerTop + 120.0f });
+        line.SetPosition({ centerX, i == 0 ? kBannerTop - kBannerTopPadding : kBannerTop - kBannerTopPadding + kBannerHeight });
         line.SetSize({ lineWidth, 2.0f });
         line.SetColor(WithAlpha(style.lineColor, alpha));
         line.Update();
@@ -578,7 +615,7 @@ void GamePlayScene::DrawTutorialNotice()
         const float scale = i == 0 ? pop : 1.0f;
         label.SetTextureLeftTop({ 0.0f, static_cast<float>(kBannerRow + style.rows[i]) * kRowHeight });
         label.SetSize({ kRowWidth * scale, kRowHeight * scale });
-        label.SetPosition({ centerX, kBannerTop + (i == 0 ? 0.0f : 58.0f) - (scale - 1.0f) * kRowHeight * 0.5f });
+        label.SetPosition({ centerX, kBannerTop + (i == 0 ? 0.0f : kBannerSecondRowOffset) - (scale - 1.0f) * kRowHeight * 0.5f });
         label.SetColor(WithAlpha(i == 0 ? style.mainColor : kUiSubText, alpha));
         label.Update();
         label.Draw();

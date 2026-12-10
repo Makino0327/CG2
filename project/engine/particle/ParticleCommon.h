@@ -9,6 +9,19 @@ enum class ParticleBlendMode {
 	Alpha,
 };
 
+// コンピュート処理ごとにルートシグネチャとコマンドが使うスロットを揃える。
+namespace ParticleInitializeBinding {
+    enum Slot : uint32_t { kParticles, kFreeListIndex, kFreeList, kSlotCount };
+}
+
+namespace ParticleEmitBinding {
+    enum Slot : uint32_t { kEmitter, kFrame, kParticles, kFreeListIndex, kFreeList, kSlotCount };
+}
+
+namespace ParticleUpdateBinding {
+    enum Slot : uint32_t { kFrame, kParticles, kFreeListIndex, kFreeList, kSlotCount };
+}
+
 class ParticleCommon
 {
 public:

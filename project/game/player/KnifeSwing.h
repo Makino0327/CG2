@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../engine/animation/Animation.h"
+#include "../../engine/utils/FrameTiming.h"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +10,7 @@
 namespace KnifeSwing {
     // 再生時間に合わせて、振り抜きと構えに戻る時刻を同じ割合で縮める。
     inline constexpr int kFrameCount = 39;
-    inline constexpr float kFramesPerSecond = 60.0f;
+    inline constexpr float kFramesPerSecond = FrameTiming::kFramesPerSecond;
     inline constexpr float kDuration = kFrameCount / kFramesPerSecond;
     inline constexpr float kTimingScale = kDuration / 0.90f;
     // 斬撃が正面を横切る時刻。画面と命中判定で同じ値を使う。

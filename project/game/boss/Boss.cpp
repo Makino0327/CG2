@@ -1,4 +1,7 @@
 #include <array>
+#include <numbers>
+#include "../common/DeathFragmentMotion.h"
+#include "../../engine/utils/FrameTiming.h"
 #include "../player/PlayerBullet.h"
 #include "Boss.h"
 
@@ -16,6 +19,66 @@
 #include "../../scene/LevelLoader.h"
 
 namespace {
+    // 撃破時の膨張と震え、破片から出る血の軌跡。
+    const float kDeathSwellAmount = 0.43f;
+    const float kDeathTremorBase = 0.025f;
+    const float kDeathTremorGain = 0.18f;
+    const int kFragmentBloodInterval = 3;
+    const int kFragmentSplashCount = 6;
+    const float kFragmentSplashFloorOffset = 0.05f;
+    const size_t kFallbackFragmentPoolCapacity = 128;
+    const float kFragmentMinStretch = 0.6f;
+    const float kFragmentMaxStretch = 1.35f;
+    const float kFragmentBloodSizeScale = 0.35f;
+
+    // ボスが近接攻撃や突進を選ぶ距離。
+    const float kMeleeExtraReach = 4.0f;
+    const float kChargeStartDistance = 14.0f;
+
+    // 攻撃ごとの溜め時間、硬直、再突進までの待ち時間。単位はフレーム。
+    const int kSlamWindupFrames = 54;
+    const int kStompWindupFrames = 72;
+    const int kSlamRecoveryFrames = 60;
+    const int kStompRecoveryFrames = 84;
+    const int kChargeRecoveryFrames = 90;
+    const int kChargeCooldownFrames = 180;
+    const int kChargeRetryFrames = 60;
+    const float kRecoveryPoseFrames = 24.0f;
+
+    // 踏みつけの頻度と、通常攻撃の範囲。
+    const int kAttacksPerStomp = 3;
+    const float kStompExtraRadius = 4.5f;
+    const float kSlamExtraRadius = 0.5f;
+    const float kSlamExtraForwardReach = 1.0f;
+    // ボスの追跡姿勢、近接攻撃の予告と着地、突進の表示。
+    const float kColliderScale = 1.1f;
+    const float kDirectionEpsilon = 0.001f;
+    const float kMaxYawStep = 0.035f;
+    const float kChaseStepPhase = 0.09f;
+    const float kChaseRoll = 0.045f;
+    const float kChaseBounce = 0.12f;
+    const float kChargeWindupLean = 0.2f;
+    const float kChargeRunLean = 0.3f;
+    const float kChargeStepPhase = 0.55f;
+    const float kChargeBounce = 0.2f;
+    const float kStompWindupLean = 0.12f;
+    const float kSlamWindupLean = 0.35f;
+    const float kStompWindupRise = 0.9f;
+    const float kSlamWindupRise = 0.3f;
+    const float kWindupGreenReduction = 0.7f;
+    const float kWindupBlueReduction = 0.8f;
+    const float kStompImpactLean = 0.12f;
+    const float kSlamImpactLean = 0.45f;
+    const float kImpactScaleY = 0.8f;
+    const float kRecoverySquashAmount = 0.2f;
+    const float kAttackWarningFloorOffset = 0.1f;
+    const float kChargeWarningFloorOffset = 0.07f;
+    const float kAttackVerticalReach = 3.0f;
+
+    // 溜めと被弾で使う赤い点滅色。
+    const Vector4 kBossAlertColor{ 1.0f, 0.25f, 0.15f, 1.0f };
+
+
     // 大きさの違う破片を混ぜ、大きな塊から細かい肉片まで飛び散らせる。
     struct FragmentTier {
         int count;
@@ -55,7 +118,7 @@ void Boss::Initialize(
     if (baseScale_.z > maxScale) {
         maxScale = baseScale_.z;
     }
-    colliderRadius_ = maxScale * 1.1f;
+    colliderRadius_ = maxScale * kColliderScale;
 
     // 再生成時にHPと撃破状態を初期化する
     hp_ = maxHp_;
@@ -111,24 +174,24 @@ public:
         const float dx = targetPosition.x - boss.position_.x;
         const float dz = targetPosition.z - boss.position_.z;
         const float distance = std::sqrt(dx * dx + dz * dz);
-        if (distance > 0.001f) {
+        if (distance > kDirectionEpsilon) {
             // 向きを少しずつ変え、巨体の重さを表現する
             const float yawDifference = std::remainder(
-                std::atan2(dx, dz) - boss.rotation_.y, 6.2831853f);
-            boss.rotation_.y += std::clamp(yawDifference, -0.035f, 0.035f);
+                std::atan2(dx, dz) - boss.rotation_.y, (2.0f * std::numbers::pi_v<float>));
+            boss.rotation_.y += std::clamp(yawDifference, -kMaxYawStep, kMaxYawStep);
         }
-        if (distance <= boss.colliderRadius_ + 4.0f) {
+        if (distance <= boss.colliderRadius_ + kMeleeExtraReach) {
             boss.BeginAttack(targetPosition);
-        } else if (distance >= 14.0f && boss.chargeCooldown_ == 0 && boss.BeginCharge(targetPosition)) {
+        } else if (distance >= kChargeStartDistance && boss.chargeCooldown_ == 0 && boss.BeginCharge(targetPosition)) {
             // 遠い相手には、追跡の代わりに1秒の予告付き突進を選ぶ。
         } else {
             boss.MoveTowards(targetPosition);
-            boss.walkPhase_ += 0.09f;
+            boss.walkPhase_ += kChaseStepPhase;
         }
         pose.position = boss.position_;
         pose.rotation = boss.rotation_;
-        pose.rotation.z += std::sin(boss.walkPhase_) * 0.045f;
-        pose.position.y += std::abs(std::sin(boss.walkPhase_)) * 0.12f;
+        pose.rotation.z += std::sin(boss.walkPhase_) * kChaseRoll;
+        pose.position.y += std::abs(std::sin(boss.walkPhase_)) * kChaseBounce;
     }
 };
 
@@ -142,18 +205,18 @@ public:
         pose.position = boss.position_;
         pose.rotation = boss.rotation_;
         // 溜めでは身を引き、走り出したら前傾して勢いを見せる。
-        pose.rotation.x += windingUp ? -0.2f * boss.charge_.GetWindupProgress() : 0.3f;
+        pose.rotation.x += windingUp ? -kChargeWindupLean * boss.charge_.GetWindupProgress() : kChargeRunLean;
         if (windingUp) {
-            boss.object_->SetColor({ 1.0f, 0.25f, 0.15f, 1.0f });
+            boss.object_->SetColor(kBossAlertColor);
         } else {
-            boss.walkPhase_ += 0.55f;
-            pose.position.y += std::abs(std::sin(boss.walkPhase_)) * 0.2f;
+            boss.walkPhase_ += kChargeStepPhase;
+            pose.position.y += std::abs(std::sin(boss.walkPhase_)) * kChargeBounce;
         }
         if (boss.charge_.IsFinished()) {
             boss.action_ = Action::Recovery;
             boss.actionTimer_ = 0;
             boss.chargeRecovery_ = true;
-            boss.chargeCooldown_ = 180;
+            boss.chargeCooldown_ = kChargeCooldownFrames;
         }
     }
 };
@@ -163,12 +226,12 @@ public:
     // 行動の計算結果を姿勢へ反映し、モデルの更新は共通側で一度だけ行う。
     void Update(Boss& boss, const Vector3&, DrawPose& pose) const override {
         // 叩きつけは0.9秒、踏みつけは1.2秒溜めてから攻撃する。
-        const int windupFrames = boss.stompAttack_ ? 72 : 54;
+        const int windupFrames = boss.stompAttack_ ? kStompWindupFrames : kSlamWindupFrames;
         const float progress = static_cast<float>(++boss.actionTimer_) /
             static_cast<float>(windupFrames);
-        pose.rotation.x -= progress * (boss.stompAttack_ ? 0.12f : 0.35f);
-        pose.position.y += progress * (boss.stompAttack_ ? 0.9f : 0.3f);
-        boss.object_->SetColor({ 1.0f, 1.0f - progress * 0.7f, 1.0f - progress * 0.8f, 1.0f });
+        pose.rotation.x -= progress * (boss.stompAttack_ ? kStompWindupLean : kSlamWindupLean);
+        pose.position.y += progress * (boss.stompAttack_ ? kStompWindupRise : kSlamWindupRise);
+        boss.object_->SetColor({ 1.0f, 1.0f - progress * kWindupGreenReduction, 1.0f - progress * kWindupBlueReduction, 1.0f });
         if (boss.actionTimer_ >= windupFrames) {
             // 溜め終わりに一度だけ範囲攻撃を発生させる
             boss.impactThisFrame_ = true;
@@ -176,8 +239,8 @@ public:
             boss.actionTimer_ = 0;
             pose.position = boss.position_;
             pose.rotation = boss.rotation_;
-            pose.rotation.x += boss.stompAttack_ ? 0.12f : 0.45f;
-            pose.scale.y *= 0.8f;
+            pose.rotation.x += boss.stompAttack_ ? kStompImpactLean : kSlamImpactLean;
+            pose.scale.y *= kImpactScaleY;
             boss.object_->SetColor({ 1.0f, 1.0f, 1.0f, 1.0f });
         }
     }
@@ -188,11 +251,12 @@ public:
     // 行動の計算結果を姿勢へ反映し、モデルの更新は共通側で一度だけ行う。
     void Update(Boss& boss, const Vector3&, DrawPose& pose) const override {
         // 攻撃後の隙を短くし、叩きつけは1秒、踏みつけは1.4秒で次の行動へ戻る。
-        const int recoveryFrames = boss.chargeRecovery_ ? 90 : (boss.stompAttack_ ? 84 : 60);
+        const int recoveryFrames = boss.chargeRecovery_ ? kChargeRecoveryFrames
+            : (boss.stompAttack_ ? kStompRecoveryFrames : kSlamRecoveryFrames);
         const float recovery = 1.0f - std::clamp(
-            static_cast<float>(++boss.actionTimer_) / 24.0f, 0.0f, 1.0f);
-        pose.rotation.x += recovery * (boss.stompAttack_ ? 0.12f : 0.45f);
-        pose.scale.y *= 1.0f - recovery * 0.2f;
+            static_cast<float>(++boss.actionTimer_) / kRecoveryPoseFrames, 0.0f, 1.0f);
+        pose.rotation.x += recovery * (boss.stompAttack_ ? kStompImpactLean : kSlamImpactLean);
+        pose.scale.y *= 1.0f - recovery * kRecoverySquashAmount;
         if (boss.actionTimer_ >= recoveryFrames) {
             boss.action_ = Action::Chase;
             boss.actionTimer_ = 0;
@@ -242,7 +306,7 @@ void Boss::Update(const Vector3& targetPosition, bool canAttack)
             pose.rotation.y = hitStagger_.GetFacingYaw(position_, rotation_.y);
             // 追跡中と攻撃後は向きを更新する。予告済みの攻撃方向は再開時に使う。
             if (action_ == Action::Chase || action_ == Action::Recovery) { rotation_.y = pose.rotation.y; }
-            object_->SetColor({ 1.0f, 0.25f, 0.15f, 1.0f });
+            object_->SetColor(kBossAlertColor);
         } else {
             SelectActionBehavior().Update(*this, targetPosition, pose);
         }
@@ -271,8 +335,8 @@ void Boss::UpdateDeathEffect()
     if (deathTimer_ < kDeathBurstFrame) {
         // 徐々に膨らみ、爆発が近づくほど揺れを強める。足元は床の高さに残す。
         const float progress = static_cast<float>(deathTimer_) / kDeathBurstFrame;
-        const float swell = 1.0f + 0.43f * progress * progress;
-        const float tremor = (0.025f + 0.18f * progress * progress) * colliderRadius_;
+        const float swell = 1.0f + kDeathSwellAmount * progress * progress;
+        const float tremor = (kDeathTremorBase + kDeathTremorGain * progress * progress) * colliderRadius_;
         const float phase = static_cast<float>(deathTimer_);
         object_->SetScale({ baseScale_.x * swell, baseScale_.y * swell, baseScale_.z * swell });
         object_->SetTranslate({ position_.x + std::sin(phase * 1.9f) * tremor,
@@ -287,7 +351,7 @@ void Boss::UpdateDeathEffect()
     if (deathTimer_ == kDeathBurstFrame) { SpawnDeathFragments(); }
 
     // 通常の敵と同じく、重力で落として床で数回跳ね、時間が来たら縮めて消す。
-    constexpr float kDeltaTime = 1.0f / 60.0f;
+    constexpr float kDeltaTime = FrameTiming::kSecondsPerFrame;
     constexpr float kGravity = 12.0f;
     const int fragmentFrame = deathTimer_ - kDeathBurstFrame;
     float shrinkRatio = 1.0f;
@@ -308,7 +372,7 @@ void Boss::UpdateDeathEffect()
             fragment.rotation.z += fragment.spin.z * kDeltaTime;
             // 大きめの破片は、飛んでいる間に血の筋を引く。
             if (!fragment.hasSplashed && --fragment.trailTimer <= 0) {
-                fragment.trailTimer = 3;
+                fragment.trailTimer = kFragmentBloodInterval;
                 EmitFragmentBlood(fragment.position, fragment.bloodSize, 1, false);
             }
             // OBJは中心から上下1の箱なので、Yの拡大率が床から中心までの高さになる。
@@ -319,14 +383,14 @@ void Boss::UpdateDeathEffect()
                 if (!fragment.hasSplashed) {
                     // 最初に床へ叩きつけられた瞬間だけ、足元へ血を跳ねさせる。
                     fragment.hasSplashed = true;
-                    EmitFragmentBlood({ fragment.position.x, floorY + 0.05f, fragment.position.z },
-                        fragment.bloodSize, 6, true);
+                    EmitFragmentBlood({ fragment.position.x, floorY + kFragmentSplashFloorOffset, fragment.position.z },
+                        fragment.bloodSize, kFragmentSplashCount, true);
                 }
-                if (fragment.velocity.y < -1.2f) {
+                if (fragment.velocity.y < -DeathFragmentMotion::kMinimumBounceSpeed) {
                     // 落下の勢いが残っている間は小さく跳ね返す
-                    fragment.velocity.y *= -0.22f;
-                    fragment.velocity.x *= 0.55f;
-                    fragment.velocity.z *= 0.55f;
+                    fragment.velocity.y *= -DeathFragmentMotion::kBounceRestitution;
+                    fragment.velocity.x *= DeathFragmentMotion::kFloorFriction;
+                    fragment.velocity.z *= DeathFragmentMotion::kFloorFriction;
                 } else {
                     fragment.velocity = {};
                     fragment.spin = {};
@@ -348,7 +412,7 @@ void Boss::UpdateDeathEffect()
 void Boss::SpawnDeathFragments()
 {
     deathFragments_.clear();
-    if (!fragmentPool_) { fragmentPool_ = std::make_shared<ObjectPool<Object3d>>(128); }
+    if (!fragmentPool_) { fragmentPool_ = std::make_shared<ObjectPool<Object3d>>(kFallbackFragmentPoolCapacity); }
     // 通常の敵と同じく、本体のOBJを小さくした破片を中心付近からランダムに飛ばす。
     // ボスは体が大きいので、出現範囲・飛ぶ速さ・破片の大きさを体格に合わせて広げる。
     const Vector3 center = object_->GetTranslate();
@@ -357,13 +421,16 @@ void Boss::SpawnDeathFragments()
     const float speedScale = std::sqrt(bodySize);
     static std::mt19937 randomEngine{ std::random_device{}() };
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
-    std::uniform_real_distribution<float> offsetDistribution(-0.45f, 0.45f);
-    std::uniform_real_distribution<float> sideVelocityDistribution(-2.8f, 2.8f);
-    std::uniform_real_distribution<float> upVelocityDistribution(3.5f, 6.0f);
-    std::uniform_real_distribution<float> rotationDistribution(-3.14f, 3.14f);
-    std::uniform_real_distribution<float> angularDistribution(-7.0f, 7.0f);
-    std::uniform_real_distribution<float> stretchDistribution(0.6f, 1.35f);
-    deathFragments_.reserve(std::size(kFragmentTiers) * 26);
+    std::uniform_real_distribution<float> offsetDistribution(-DeathFragmentMotion::kSpawnOffset, DeathFragmentMotion::kSpawnOffset);
+    std::uniform_real_distribution<float> sideVelocityDistribution(-DeathFragmentMotion::kMaxSideSpeed, DeathFragmentMotion::kMaxSideSpeed);
+    std::uniform_real_distribution<float> upVelocityDistribution(DeathFragmentMotion::kMinUpSpeed, DeathFragmentMotion::kMaxUpSpeed);
+    std::uniform_real_distribution<float> rotationDistribution(-DeathFragmentMotion::kMaxInitialRotation, DeathFragmentMotion::kMaxInitialRotation);
+    std::uniform_real_distribution<float> angularDistribution(-DeathFragmentMotion::kMaxAngularSpeed, DeathFragmentMotion::kMaxAngularSpeed);
+    std::uniform_real_distribution<float> stretchDistribution(kFragmentMinStretch, kFragmentMaxStretch);
+    // 破片の予約数を各段階の設定から求める。
+    size_t fragmentCount = 0;
+    for (const auto& tier : kFragmentTiers) { fragmentCount += tier.count; }
+    deathFragments_.reserve(fragmentCount);
     for (const FragmentTier& tier : kFragmentTiers) {
         std::uniform_real_distribution<float> scaleDistribution(tier.minScale, tier.maxScale);
         for (int index = 0; index < tier.count; ++index) {
@@ -398,11 +465,11 @@ void Boss::SpawnDeathFragments()
             const float fragmentScale = scaleDistribution(randomEngine);
             fragment.scale = {
                 fragmentScale * stretchDistribution(randomEngine) * bodyScale.x,
-                fragmentScale * stretchDistribution(randomEngine) * 0.7f * bodyScale.y,
+                fragmentScale * stretchDistribution(randomEngine) * DeathFragmentMotion::kVerticalScale * bodyScale.y,
                 fragmentScale * stretchDistribution(randomEngine) * bodyScale.z,
             };
-            fragment.bloodSize = tier.bloodSize * bodySize * 0.35f;
-            fragment.trailTimer = static_cast<int>(unit(randomEngine) * 3.0f);
+            fragment.bloodSize = tier.bloodSize * bodySize * kFragmentBloodSizeScale;
+            fragment.trailTimer = static_cast<int>(unit(randomEngine) * kFragmentBloodInterval);
             fragment.object->SetCamera(camera_);
             fragment.object->SetModel("boss/boss.obj");
             fragment.object->SetLightingType(LightingType::HalfLambert);
@@ -447,7 +514,10 @@ bool Boss::FindFragmentFloor(const Vector3& position, float previousHeight, floa
             std::abs(position.x - floor.center.x) > floor.size.x * 0.5f ||
             std::abs(position.z - floor.center.z) > floor.size.z * 0.5f) { continue; }
         const float top = floor.center.y + floor.size.y * 0.5f;
-        if (top <= previousHeight + 0.05f) { floorY = (std::max)(floorY, top); }
+        // 破片を受け止める床の高さに設ける余白。
+        const float kFragmentFloorTolerance = 0.05f;
+
+        if (top <= previousHeight + kFragmentFloorTolerance) { floorY = (std::max)(floorY, top); }
     }
     return floorY != std::numeric_limits<float>::lowest();
 }
@@ -457,7 +527,7 @@ void Boss::MoveTowards(const Vector3& targetPosition)
     const float dx = targetPosition.x - position_.x;
     const float dz = targetPosition.z - position_.z;
     const float distance = std::sqrt(dx * dx + dz * dz);
-    if (distance <= 0.001f) {
+    if (distance <= kDirectionEpsilon) {
         return;
     }
 
@@ -499,21 +569,24 @@ void Boss::BeginAttack(const Vector3& targetPosition)
     charge_.Reset();
     action_ = Action::Windup;
     actionTimer_ = 0;
-    stompAttack_ = (++attackCount_ % 3 == 0);
+    stompAttack_ = (++attackCount_ % kAttacksPerStomp == 0);
 
     // 攻撃開始時に向きと攻撃地点を固定する。溜め中はプレイヤーを追尾しない
     const float dx = targetPosition.x - position_.x;
     const float dz = targetPosition.z - position_.z;
-    if (dx * dx + dz * dz > 0.000001f) {
+    // 目標とほぼ同じ座標で向きが急に変わるのを防ぐ。
+    const float kMinAttackDirectionSquared = 0.000001f;
+
+    if (dx * dx + dz * dz > kMinAttackDirectionSquared) {
         rotation_.y = std::atan2(dx, dz);
     }
     attackCenter_ = position_;
     // モデルの足元に予告円を置く。現在のボスステージは平らな床を使用する
-    attackCenter_.y -= std::abs(baseScale_.y) - 0.1f;
-    attackRadius_ = stompAttack_ ? colliderRadius_ + 4.5f : colliderRadius_ + 0.5f;
+    attackCenter_.y -= std::abs(baseScale_.y) - kAttackWarningFloorOffset;
+    attackRadius_ = colliderRadius_ + (stompAttack_ ? kStompExtraRadius : kSlamExtraRadius);
     if (!stompAttack_) {
         // 両腕の叩きつけはボスの前方に着地する
-        const float reach = colliderRadius_ + 1.0f;
+        const float reach = colliderRadius_ + kSlamExtraForwardReach;
         attackCenter_.x += std::sin(rotation_.y) * reach;
         attackCenter_.z += std::cos(rotation_.y) * reach;
     }
@@ -522,7 +595,7 @@ void Boss::BeginAttack(const Vector3& targetPosition)
 bool Boss::BeginCharge(const Vector3& targetPosition)
 {
     // 壁で進めない場合は通常の追跡へ戻し、次の再判定まで少し間を空ける。
-    chargeCooldown_ = 60;
+    chargeCooldown_ = kChargeRetryFrames;
     if (!charge_.Begin(position_, targetPosition, colliderRadius_, wallColliders_)) { return false; }
     action_ = Action::Charge;
     actionTimer_ = 0;
@@ -541,7 +614,7 @@ void Boss::DrawAttackWarning()
     const float length = std::hypot(end.x - start.x, end.z - start.z);
     // 本体の半径を含む通過範囲を示し、予告の外へ横に避けられるようにする。
     chargeWarning_->SetTranslate({ start.x - direction.x * colliderRadius_,
-        position_.y - std::abs(baseScale_.y) + 0.07f, start.z - direction.z * colliderRadius_ });
+        position_.y - std::abs(baseScale_.y) + kChargeWarningFloorOffset, start.z - direction.z * colliderRadius_ });
     chargeWarning_->SetRotate({ 0.0f, rotation_.y, 0.0f });
     chargeWarning_->SetScale({ colliderRadius_, 1.0f, length + colliderRadius_ * 2.0f });
     chargeWarning_->SetColor({ 1.0f, 0.08f, 0.02f, 0.25f + charge_.GetWindupProgress() * 0.2f });
@@ -563,7 +636,7 @@ bool Boss::IsAttackHit(const SphereCollider& target)
     const float dz = target.center.z - attackCenter_.z;
     const float radius = attackRadius_ + target.radius;
     return dx * dx + dz * dz <= radius * radius &&
-        std::abs(target.center.y - attackCenter_.y) <= 3.0f + target.radius;
+        std::abs(target.center.y - attackCenter_.y) <= kAttackVerticalReach + target.radius;
 }
 
 void Boss::Draw()
@@ -597,7 +670,7 @@ void Boss::OnHit()
 
     // 被弾した瞬間だけ赤く光らせる
     if (object_) {
-        object_->SetColor({ 1.0f, 0.25f, 0.15f, 1.0f });
+        object_->SetColor(kBossAlertColor);
     }
 
     if (hp_ <= 0) {

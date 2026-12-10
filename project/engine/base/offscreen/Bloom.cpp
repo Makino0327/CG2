@@ -2,6 +2,12 @@
 #include <cassert>
 
 namespace {
+    // Bloomでは画面を縮小して処理し、光のぼかし用のパラメータを最後のルートに渡す。
+    constexpr uint32_t kDownsampleFactor = 2;
+    constexpr uint32_t kTextureInputCount = 3;
+    constexpr uint32_t kParametersRoot = kTextureInputCount;
+    constexpr UINT kTriangleVertexCount = 3;
+
     // 各パスの入力画像を読み取り状態、出力画像を描画状態へ切り替える。
     void TransitionBloom(ID3D12GraphicsCommandList* list, ID3D12Resource* resource,
         D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
@@ -18,8 +24,8 @@ namespace {
 void Bloom::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
     dxCommon_ = dxCommon;
     srvManager_ = srvManager;
-    const uint32_t width = (WinApp::kClientWidth+1)/2;
-    const uint32_t height = (WinApp::kClientHeight+1)/2;
+    const uint32_t width = (WinApp::kClientWidth + kDownsampleFactor - 1) / kDownsampleFactor;
+    const uint32_t height = (WinApp::kClientHeight + kDownsampleFactor - 1) / kDownsampleFactor;
     brightTexture_ = std::make_unique<RenderTexture>();
     blurTexture_ = std::make_unique<RenderTexture>();
     // 小さな光の値がぼかし中に失われないよう、中間画像は浮動小数点で保持する。
@@ -31,9 +37,9 @@ void Bloom::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager) {
 }
 
 void Bloom::CreatePipeline() {
-    D3D12_DESCRIPTOR_RANGE ranges[3]{};
-    D3D12_ROOT_PARAMETER roots[4]{};
-    for (uint32_t index = 0; index < 3; ++index) {
+    D3D12_DESCRIPTOR_RANGE ranges[kTextureInputCount]{};
+    D3D12_ROOT_PARAMETER roots[kParametersRoot + 1]{};
+    for (uint32_t index = 0; index < kTextureInputCount; ++index) {
         // 元画像・ぼかした光・ぼかす前の光を、それぞれt0・t1・t2へ渡す。
         ranges[index].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
         ranges[index].NumDescriptors = 1;
@@ -45,10 +51,10 @@ void Bloom::CreatePipeline() {
     }
     // 定数をコマンドへ直接保存し、横と縦のパスで方向が上書きされるのを防ぐ。
     static_assert(sizeof(Parameters) == 32);
-    roots[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-    roots[3].Constants.Num32BitValues = sizeof(Parameters)/sizeof(uint32_t);
-    roots[3].Constants.ShaderRegister = 0;
-    roots[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    roots[kParametersRoot].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    roots[kParametersRoot].Constants.Num32BitValues = sizeof(Parameters)/sizeof(uint32_t);
+    roots[kParametersRoot].Constants.ShaderRegister = 0;
+    roots[kParametersRoot].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_STATIC_SAMPLER_DESC sampler{};
     sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
     sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -98,8 +104,8 @@ void Bloom::CreatePipeline() {
 
 void Bloom::Draw(uint32_t inputSrvIndex, uint32_t emissionSrvIndex, D3D12_CPU_DESCRIPTOR_HANDLE outputRTV) {
     ID3D12GraphicsCommandList* list = dxCommon_->GetCommandList();
-    const uint32_t width = (WinApp::kClientWidth+1)/2;
-    const uint32_t height = (WinApp::kClientHeight+1)/2;
+    const uint32_t width = (WinApp::kClientWidth + kDownsampleFactor - 1) / kDownsampleFactor;
+    const uint32_t height = (WinApp::kClientHeight + kDownsampleFactor - 1) / kDownsampleFactor;
     const auto draw = [&](ID3D12PipelineState* pipeline, uint32_t input, uint32_t glow,
         D3D12_CPU_DESCRIPTOR_HANDLE output, uint32_t targetWidth, uint32_t targetHeight, Vector2 direction) {
         list->OMSetRenderTargets(1, &output, FALSE, nullptr);
@@ -120,8 +126,8 @@ void Bloom::Draw(uint32_t inputSrvIndex, uint32_t emissionSrvIndex, D3D12_CPU_DE
         srvManager_->SetGraphicsRootDescriptorTable(2, emissionSrvIndex);
         Parameters passParameters = parameters_;
         passParameters.direction = direction;
-        list->SetGraphicsRoot32BitConstants(3, sizeof(Parameters)/sizeof(uint32_t), &passParameters, 0);
-        list->DrawInstanced(3, 1, 0, 0);
+        list->SetGraphicsRoot32BitConstants(kParametersRoot, sizeof(Parameters)/sizeof(uint32_t), &passParameters, 0);
+        list->DrawInstanced(kTriangleVertexCount, 1, 0, 0);
     };
 
     // 全画面ではなく、個別に指定された発光用画像だけを半分の解像度へ集める。

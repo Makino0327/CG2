@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include "Object3dBindings.h"
 #include "../../base/DirectX/DirectXCommon.h"
 #include "../../base/srv/SrvManager.h"
 #include "../../math/Math.h"
@@ -126,7 +127,7 @@ public:
     void Bind(ID3D12GraphicsCommandList* list, bool depthPass) const {
         // 影描画中は同じ画像を読み書きしない。通常描画時だけt3へ渡す。
         list->SetGraphicsRootConstantBufferView(8, parameterResource_->GetGPUVirtualAddress());
-        if (!depthPass) { srvManager_->SetGraphicsRootDescriptorTable(9, srvIndex_); }
+        if (!depthPass) { srvManager_->SetGraphicsRootDescriptorTable(Object3dBinding::kShadowMap, srvIndex_); }
     }
 
     Vector3 GetLightDirection() const { return Normalize(lightDirection_); }

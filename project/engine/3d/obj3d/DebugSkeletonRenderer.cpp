@@ -1,4 +1,5 @@
 #include "DebugSkeletonRenderer.h"
+#include <numbers>
 
 #include <cmath>
 
@@ -74,7 +75,7 @@ void DebugSkeletonRenderer::AddWireSphere(const Vector3& center, float radius, c
 {
     // 点として見せたいので分割数は少なめにする
     const int kSubdivision = 8;
-    const float kPi = 3.1415926535f;
+    const float kPi = std::numbers::pi_v<float>;
 
     // 3つの平面に小さい円を描いて関節点に見せる
     for (int axis = 0; axis < 3; ++axis) {
@@ -166,7 +167,10 @@ bool DebugSkeletonRenderer::ProjectToScreen(const Vector3& worldPosition, Vector
         worldPosition.z * viewProjectionMatrix_.m[2][3] +
         viewProjectionMatrix_.m[3][3];
 
-    if (clipW <= 0.001f) {
+    // カメラの手前や投影が不安定な点を描画対象から外す。
+    constexpr float kMinClipW = 0.001f;
+
+    if (clipW <= kMinClipW) {
         return false;
     }
 

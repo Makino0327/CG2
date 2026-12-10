@@ -2,13 +2,13 @@
 #include "SpriteCommon.h"
 #include "../engine/base/winapp/WinApp.h"
 
-void Sprite::Initialize(SpriteCommon* spriteCommon, ID3D12Resource* directionalLightResource, std::string textureFilePath)
+void Sprite::Initialize(SpriteCommon* spriteCommon, ID3D12Resource* directionalLightResource, const std::string& textureFilePath)
 {
 	// 引数をメンバ変数にセット
 	spriteCommon_ = spriteCommon;
 	// ライト情報リソースをセット
 	directionalLightResource_ = directionalLightResource;
-	// ★追加：ファイルパスを保持（資料のstring運用）
+	// 描画やサイズ計算で使うパスをメンバーに保存する。
 	textureFilePath_ = textureFilePath;
 
 	// ★追加：ここで読み込み（読み込み済みなら中で弾かれる）

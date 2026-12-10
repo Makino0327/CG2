@@ -1,4 +1,5 @@
 #include "BloodPool.h"
+#include <numbers>
 
 #include <algorithm>
 #include <random>
@@ -23,7 +24,7 @@ void BloodPool::Start(Object3dCommon* object3dCommon, Camera* camera, Layers lay
     layers_ = {};
     layerCount_ = layers == Layers::MainOnly ? 1 : layers_.size();
     static std::mt19937 randomEngine{ std::random_device{}() };
-    std::uniform_real_distribution<float> angle(0.0f, 6.2831853f);
+    std::uniform_real_distribution<float> angle(0.0f, (2.0f * std::numbers::pi_v<float>));
     std::uniform_real_distribution<float> variation(0.88f, 1.12f);
     const float sideSign = (randomEngine() & 1u) ? 1.0f : -1.0f;
 

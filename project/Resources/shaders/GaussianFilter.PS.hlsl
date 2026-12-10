@@ -1,4 +1,5 @@
 #include "CopyImage.hlsli"
+#include "RenderDimensions.h"
 
 Texture2D<float4> gTexture : register(t0);
 SamplerState gSampler : register(s0);
@@ -28,8 +29,12 @@ PixelShaderOutput main(VertexShaderOutput input)
 {
     PixelShaderOutput output;
 
+    // カーネルの幅とガウス分布の標準偏差。
+    static const int kKernelWidth = 3;
+    static const float kSigma = 2.0f;
+
     // 中心から見た周囲9マスの相対位置
-    static const float2 kIndex3x3[3][3] =
+    static const float2 kIndex3x3[kKernelWidth][kKernelWidth] =
     {
         { { -1.0f, -1.0f }, { 0.0f, -1.0f }, { 1.0f, -1.0f } },
         { { -1.0f, 0.0f }, { 0.0f, 0.0f }, { 1.0f, 0.0f } },
@@ -37,25 +42,22 @@ PixelShaderOutput main(VertexShaderOutput input)
     };
 
     // 1テクセル分のUV移動量を画面サイズから計算する
-    float2 uvStepSize = float2(1.0f / 1280.0f, 1.0f / 720.0f);
-
-    // ぼかしの広がりを決める値
-    float sigma = 2.0f;
+    const float2 uvStepSize = 1.0f / float2(CG2_RENDER_WIDTH, CG2_RENDER_HEIGHT);
 
     // 合計色と重み合計を初期化する
     float3 color = float3(0.0f, 0.0f, 0.0f);
     float weight = 0.0f;
 
     // 周囲3x3のテクセルを取得して、ガウス関数の重みで加算する
-    for (int x = 0; x < 3; ++x)
+    for (int x = 0; x < kKernelWidth; ++x)
     {
-        for (int y = 0; y < 3; ++y)
+        for (int y = 0; y < kKernelWidth; ++y)
         {
             // 現在参照するマスの中心からの相対位置を取得する
             float2 index = kIndex3x3[x][y];
 
             // 相対位置からガウス関数の重みを計算する
-            float kernel = Gauss(index.x, index.y, sigma);
+            float kernel = Gauss(index.x, index.y, kSigma);
 
             // 現在のUVから、周囲テクセル分だけずらしたUVを作る
             float2 texcoord = input.texcoord + index * uvStepSize;

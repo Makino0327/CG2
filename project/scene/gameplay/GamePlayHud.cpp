@@ -10,7 +10,48 @@
 #include "../../engine/base/DirectX/DirectXCommon.h"
 #include "../../engine/base/winapp/WinApp.h"
 
+// 初期化時と表示中で同じHUDの色を参照する。
+const Vector4 GamePlayScene::kAmmoPanelColor{ 0.0f, 0.0f, 0.0f, 0.35f };
+const Vector4 GamePlayScene::kBossHealthBarColor{ 0.95f, 0.05f, 0.03f, 0.95f };
+
 namespace {
+    // 画面に配置するスプライトやモデルの大きさ・色・姿勢。
+    const Vector4 kBossHpBackgroundSpriteColor{ 0.0f, 0.0f, 0.0f, 0.0f };
+    const Vector4 kBossHpFrameSpriteColor{ 1.0f, 1.0f, 1.0f, 0.0f };
+    const Vector4 kObjectivePanelColor{ 0.02f, 0.025f, 0.03f, 0.78f };
+
+    // 弾薬パネル内での弾アイコンの位置と表示の追従速度。
+    const float kAmmoPanelLeft = 32.0f;
+    const float kAmmoPanelBottomOffset = 58.0f;
+    const float kAmmoBulletOpacity = 0.95f;
+    const float kAmmoBulletEntryDistance = 40.0f;
+    const float kAmmoPanelHeaderPadding = 4.0f;
+    const float kAmmoIconPositionResponse = 0.30f;
+    const float kAmmoIconOpacityResponse = 0.35f;
+    const float kAmmoEffectRise = 70.0f;
+    const float kAmmoEffectOpacity = 0.95f;
+    const float kAmmoReservePadding = 10.0f;
+    const float kGrenadePanelLeftOffset = 4.0f;
+    const float kGrenadePanelTopOffset = 58.0f;
+    const float kGrenadeCountLeftOffset = 52.0f;
+    const float kGrenadeCountSpacing = 18.0f;
+    const float kGrenadeCountTopOffset = 24.0f;
+
+    // 目標パネルの幅・高さと数字の表示位置。
+    const float kObjectivePortalPanelWidth = 320.0f;
+    const float kObjectivePanelMinWidth = 416.0f;
+    const float kObjectivePanelWidthWithoutCount = 348.0f;
+    const float kObjectivePanelHeight = 76.0f;
+    const float kObjectiveCountLeft = 352.0f;
+    const float kObjectiveCountTop = 122.0f;
+
+    // 数字アトラスの最後のセルは区切り記号のスラッシュ。
+    const Vector2 kObjectiveGlyphSize{ 16.0f, 32.0f };
+    const Vector2 kObjectivePanelPosition{ 20.0f, 88.0f };
+    const Vector2 kObjectiveLabelPosition{ 36.0f, 94.0f };
+    constexpr Vector2 kObjectiveLabelTextureSize{ 640.0f, 128.0f };
+    const Vector2 kObjectiveLabelSize{ 320.0f, 64.0f };
+
 
     // 残弾の見た目と武器名の画像行を、Player::AttackMode の銃の順に並べる。
     struct AmmoUiStyle {
@@ -87,7 +128,7 @@ void GamePlayScene::UpdateAmmoUiSprites()
     const int bulletsPerRow = style.bulletsPerRow > 0 ? style.bulletsPerRow : std::max(1, maxAmmo);
     const AmmoUiLayout layout{
         style.bulletSize, style.gap.x, style.gap.y, bulletsPerRow,
-        32.0f, static_cast<float>(WinApp::kClientHeight) - 58.0f
+        kAmmoPanelLeft, static_cast<float>(WinApp::kClientHeight) - kAmmoPanelBottomOffset
     };
     const Vector4& ammoColor = style.ammoColor;
 
@@ -100,7 +141,7 @@ void GamePlayScene::UpdateAmmoUiSprites()
              ++index) {
             ammoBulletAnims_[index].position =
                 GetAmmoBulletPosition(layout, currentAmmo, index);
-            ammoBulletAnims_[index].alpha = 0.95f;
+            ammoBulletAnims_[index].alpha = kAmmoBulletOpacity;
             ammoBulletAnims_[index].delay = 0.0f;
         }
         for (AmmoFireEffect& effect : ammoFireEffects_) {
@@ -124,7 +165,7 @@ void GamePlayScene::UpdateAmmoUiSprites()
         for (int index = ammoUiPrevAmmo_ - 1; index >= 0; --index) {
             ammoBulletAnims_[index + addedCount] = ammoBulletAnims_[index];
         }
-        const float entryX = layout.startX - layout.bulletSize.x - 40.0f;
+        const float entryX = layout.startX - layout.bulletSize.x - kAmmoBulletEntryDistance;
         for (int index = 0; index < addedCount; ++index) {
             const Vector2 target =
                 GetAmmoBulletPosition(layout, currentAmmo, index);
@@ -161,10 +202,10 @@ void GamePlayScene::UpdateAmmoUiSprites()
         const float topY = layout.startY -
             static_cast<float>(rowCount - 1) * (layout.bulletSize.y + layout.gapY) -
             layout.bulletSize.y * 0.5f - padding;
-        const float headerHeight = weaponNameSprite_->GetSize().y + 4.0f;
+        const float headerHeight = weaponNameSprite_->GetSize().y + kAmmoPanelHeaderPadding;
         ammoBackgroundSprite_->SetPosition({ layout.startX - padding, topY - headerHeight });
         ammoBackgroundSprite_->SetSize({ width, height + headerHeight });
-        ammoBackgroundSprite_->SetColor({ 0.0f, 0.0f, 0.0f, 0.35f });
+        ammoBackgroundSprite_->SetColor(kAmmoPanelColor);
         ammoBackgroundSprite_->Update();
 
         // 武器を切り替えたフレームで、残弾の上に選択中の武器名を出す。
@@ -203,9 +244,9 @@ void GamePlayScene::UpdateAmmoUiSprites()
         if (anim.delay > 0.0f) {
             anim.delay -= 1.0f;
         } else {
-            anim.position.x += (target.x - anim.position.x) * 0.30f;
-            anim.position.y += (target.y - anim.position.y) * 0.30f;
-            anim.alpha += (0.95f - anim.alpha) * 0.35f;
+            anim.position.x += (target.x - anim.position.x) * kAmmoIconPositionResponse;
+            anim.position.y += (target.y - anim.position.y) * kAmmoIconPositionResponse;
+            anim.alpha += (kAmmoBulletOpacity - anim.alpha) * kAmmoIconOpacityResponse;
         }
 
         sprite->SetPosition(anim.position);
@@ -267,11 +308,11 @@ void GamePlayScene::UpdateAmmoFireEffects()
         // サイズは変えずにそのまま真上へ勢いよく飛ばす
         const Vector2 position = {
             effect.position.x,
-            effect.position.y - 70.0f * pop
+            effect.position.y - kAmmoEffectRise * pop
         };
 
         // 飛びながら徐々に薄くなっていき、上がり切ったところで消える
-        const float alpha = 0.95f * (1.0f - t);
+        const float alpha = kAmmoEffectOpacity * (1.0f - t);
 
         sprite->SetPosition(position);
         sprite->SetSize(effect.size);
@@ -316,13 +357,13 @@ void GamePlayScene::DrawAmmoUiSprites()
         const Vector2& glyphSize = reserveAmmoSprites_.front()->GetSize();
         const Vector2& panelPosition = ammoBackgroundSprite_->GetPosition();
         const Vector2& panelSize = ammoBackgroundSprite_->GetSize();
-        float x = panelPosition.x + panelSize.x - 10.0f - glyphSize.x * static_cast<float>(reserveText.size());
-        const float headerHeight = weaponNameSprite_->GetSize().y + 4.0f;
+        float x = panelPosition.x + panelSize.x - kAmmoReservePadding - glyphSize.x * static_cast<float>(reserveText.size());
+        const float headerHeight = weaponNameSprite_->GetSize().y + kAmmoPanelHeaderPadding;
         const float y = panelPosition.y + headerHeight + (panelSize.y - headerHeight - glyphSize.y) * 0.5f;
         for (size_t index = 0; index < reserveText.size(); ++index) {
             auto& sprite = reserveAmmoSprites_[index];
-            const int glyph = reserveText[index] == '/' ? 10 : reserveText[index] - '0';
-            sprite->SetTextureLeftTop({ 32.0f * static_cast<float>(glyph), 0.0f });
+            const int glyph = reserveText[index] == '/' ? kCountSlashGlyph : reserveText[index] - '0';
+            sprite->SetTextureLeftTop({ kCountGlyphTextureSize.x * static_cast<float>(glyph), 0.0f });
             sprite->SetPosition({ x, y });
             sprite->Update();
             sprite->Draw();
@@ -342,8 +383,8 @@ void GamePlayScene::DrawGrenadeUi()
 
     // 銃ごとに弾の段数が変わっても、武器名の上へ追従させる。
     const Vector2& panelPosition = ammoBackgroundSprite_->GetPosition();
-    const float left = panelPosition.x + 4.0f;
-    const float top = panelPosition.y - 58.0f;
+    const float left = panelPosition.x + kGrenadePanelLeftOffset;
+    const float top = panelPosition.y - kGrenadePanelTopOffset;
     constexpr float kIconSize = 48.0f;
     auto* commandList = GetContext().dxCommon->GetCommandList();
 
@@ -379,8 +420,8 @@ void GamePlayScene::DrawGrenadeUi()
         : Vector4{ 0.5f, 0.5f, 0.5f, 1.0f };
     for (size_t index = 0; index < grenadeCountSprites_.size(); ++index) {
         auto& sprite = grenadeCountSprites_[index];
-        sprite->SetTextureLeftTop({ 32.0f * static_cast<float>(glyphs[index]), 0.0f });
-        sprite->SetPosition({ left + 52.0f + 18.0f * static_cast<float>(index), top + 24.0f });
+        sprite->SetTextureLeftTop({ kCountGlyphTextureSize.x * static_cast<float>(glyphs[index]), 0.0f });
+        sprite->SetPosition({ left + kGrenadeCountLeftOffset + kGrenadeCountSpacing * static_cast<float>(index), top + kGrenadeCountTopOffset });
         sprite->SetColor(color);
         sprite->Update();
         sprite->Draw();
@@ -410,15 +451,15 @@ void GamePlayScene::UpdateBossHpUiSprites()
     if (!activeBoss) {
         // ボスがいない時はHPバーを透明にする
         if (bossHpBackgroundSprite_) {
-            bossHpBackgroundSprite_->SetColor({ 0.0f, 0.0f, 0.0f, 0.0f });
+            bossHpBackgroundSprite_->SetColor(kBossHpBackgroundSpriteColor);
             bossHpBackgroundSprite_->Update();
         }
         if (bossHpFillSprite_) {
-            bossHpFillSprite_->SetColor({ 0.95f, 0.05f, 0.03f, 0.0f });
+            bossHpFillSprite_->SetColor({ kBossHealthBarColor.x, kBossHealthBarColor.y, kBossHealthBarColor.z, 0.0f });
             bossHpFillSprite_->Update();
         }
         if (bossHpFrameSprite_) {
-            bossHpFrameSprite_->SetColor({ 1.0f, 1.0f, 1.0f, 0.0f });
+            bossHpFrameSprite_->SetColor(kBossHpFrameSpriteColor);
             bossHpFrameSprite_->Update();
         }
         return;
@@ -459,7 +500,7 @@ void GamePlayScene::UpdateBossHpUiSprites()
             barPosition.y
         });
         bossHpFillSprite_->SetSize({ kBarWidth * hpRate, kBarHeight });
-        bossHpFillSprite_->SetColor({ 0.95f, 0.05f, 0.03f, 0.95f });
+        bossHpFillSprite_->SetColor(kBossHealthBarColor);
         bossHpFillSprite_->Update();
     }
 }
@@ -498,12 +539,12 @@ void GamePlayScene::InitializeGuideUi()
         return sprite;
     };
     objectivePanel_ = createSprite("Resources/white2x2.png");
-    objectivePanel_->SetPosition({ 20.0f, 88.0f });
-    objectivePanel_->SetColor({ 0.02f, 0.025f, 0.03f, 0.78f });
+    objectivePanel_->SetPosition(kObjectivePanelPosition);
+    objectivePanel_->SetColor(kObjectivePanelColor);
     objectiveLabel_ = createSprite("Resources/hud/objective_labels.png");
-    objectiveLabel_->SetPosition({ 36.0f, 94.0f });
-    objectiveLabel_->SetTextureSize({ 640.0f, 128.0f });
-    objectiveLabel_->SetSize({ 320.0f, 64.0f });
+    objectiveLabel_->SetPosition(kObjectiveLabelPosition);
+    objectiveLabel_->SetTextureSize(kObjectiveLabelTextureSize);
+    objectiveLabel_->SetSize(kObjectiveLabelSize);
     objectiveCountSprites_.clear();
 
 
@@ -537,11 +578,11 @@ void GamePlayScene::DrawGuideUi()
     }
 
     const std::string countText = std::to_string(activeCount) + "/" + std::to_string(generators_.size());
-    objectivePanel_->SetSize({ showPortal ? 320.0f :
-        std::max(416.0f, 348.0f + static_cast<float>(countText.size()) * 16.0f), 76.0f });
+    objectivePanel_->SetSize({ showPortal ? kObjectivePortalPanelWidth :
+        std::max(kObjectivePanelMinWidth, kObjectivePanelWidthWithoutCount + static_cast<float>(countText.size()) * kObjectiveGlyphSize.x), kObjectivePanelHeight });
     objectivePanel_->Update();
     objectivePanel_->Draw();
-    objectiveLabel_->SetTextureLeftTop({ 0.0f, showPortal ? 128.0f : 0.0f });
+    objectiveLabel_->SetTextureLeftTop({ 0.0f, showPortal ? kObjectiveLabelTextureSize.y : 0.0f });
     objectiveLabel_->Update();
     objectiveLabel_->Draw();
     if (showPortal) {
@@ -554,18 +595,18 @@ void GamePlayScene::DrawGuideUi()
         for (size_t index = 0; index < countText.size(); ++index) {
             auto digit = std::make_unique<Sprite>();
             digit->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/hud/count_glyphs.png");
-            digit->SetTextureSize({ 32.0f, 64.0f });
-            digit->SetSize({ 16.0f, 32.0f });
+            digit->SetTextureSize(kCountGlyphTextureSize);
+            digit->SetSize(kObjectiveGlyphSize);
             digit->SetColor({ 1.0f, 0.9f, 0.3f, 1.0f });
             objectiveCountSprites_.push_back(std::move(digit));
         }
     }
     for (size_t index = 0; index < countText.size(); ++index) {
         // 画像は数字0〜9とスラッシュの順に横へ並べてある
-        const int glyph = countText[index] == '/' ? 10 : countText[index] - '0';
+        const int glyph = countText[index] == '/' ? kCountSlashGlyph : countText[index] - '0';
         auto& digit = objectiveCountSprites_[index];
-        digit->SetTextureLeftTop({ static_cast<float>(glyph) * 32.0f, 0.0f });
-        digit->SetPosition({ 352.0f + static_cast<float>(index) * 16.0f, 122.0f });
+        digit->SetTextureLeftTop({ static_cast<float>(glyph) * kCountGlyphTextureSize.x, 0.0f });
+        digit->SetPosition({ kObjectiveCountLeft + static_cast<float>(index) * kObjectiveGlyphSize.x, kObjectiveCountTop });
         digit->Update();
         digit->Draw();
     }

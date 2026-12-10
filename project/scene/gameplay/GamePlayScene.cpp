@@ -1,10 +1,12 @@
 #include "GamePlayScene.h"
+#include "../../engine/utils/FrameTiming.h"
 
 #include <algorithm>
 #include <cassert>
 #include <string>
 #include <memory>
 #include <cmath>
+#include <numbers>
 #include <random>
 
 #include "../engine/base/directX/DirectXCommon.h"
@@ -31,6 +33,32 @@
 #ifdef USE_IMGUI
 #include "../externals/imgui/imgui.h"
 #endif
+
+// レベルの読み込み結果をデバッグ表示に残すフレーム数。
+const uint32_t GamePlayScene::kReloadNoticeFrames = 180;
+
+namespace {
+    // ボスの着地衝撃と、弾薬の浮遊演出を調整する。
+    const float kBossImpactScatterSpeed = 6.0f;
+    const float kBossImpactRiseSpeed = 1.5f;
+    const float kBossImpactParticleSize = 0.7f;
+    const float kBossWarningParticleSize = 0.25f;
+    const float kBossImpactLifetime = 0.45f;
+    const float kBossWarningLifetime = 0.04f;
+    const float kBossLandingShakePower = 0.45f;
+    const int kBossLandingShakeFrames = 18;
+    const float kAmmoHoverStep = 0.05f;
+    const float kAmmoHoverAmplitude = 0.055f;
+
+    // 弾薬の光とラベル画像の1セルの幅。
+    const float kAmmoDropGlowHeight = 0.16f;
+
+    // ハンドガン、ライフル、ショットガンの順でドロップの抽選重みを指定する。
+    constexpr std::array kAmmoDropWeights{ 50, 25, 25 };
+
+    // 敵・ボスの破片を共有するプールの最大数。
+    constexpr size_t kFragmentPoolCapacity = 512;
+}
 
 // ワールド座標を画面のUVに変換し、画面内に映っているかを返す。
 bool GamePlayScene::TryConvertWorldToScreenUV(
@@ -99,7 +127,7 @@ public:
     void Update(GamePlayScene& owner) const override {
         if (UpdateDeathIfNeeded(owner)) { return; }
         owner.playerDeadFrames_ = 0;
-        if (!owner.IsDemo() && owner.UpdatePauseMenu(1.0f / 60.0f)) {
+        if (!owner.IsDemo() && owner.UpdatePauseMenu(FrameTiming::kSecondsPerFrame)) {
             owner.resumeFlow_ = this;
             owner.ChangeFlow(Flow::Paused);
             FreezeGeneratorClock(owner);
@@ -158,7 +186,7 @@ public:
 class GamePlayScene::PausedFlow final : public GamePlayScene::FlowState {
 public:
     void Update(GamePlayScene& owner) const override {
-        if (owner.UpdatePauseMenu(1.0f / 60.0f)) { FreezeGeneratorClock(owner); return; }
+        if (owner.UpdatePauseMenu(FrameTiming::kSecondsPerFrame)) { FreezeGeneratorClock(owner); return; }
         owner.flowState_ = owner.resumeFlow_;
         owner.resumeFlow_->Continue(owner);
     }
@@ -220,7 +248,7 @@ const GamePlayScene::FlowState& GamePlayScene::GetFlowState(Flow flow) {
 }
 
 GamePlayScene::GamePlayScene() : flowState_(&GetFlowState(Flow::Playing)),
-    fragmentPool_(std::make_shared<ObjectPool<Object3d>>(512)) {}
+    fragmentPool_(std::make_shared<ObjectPool<Object3d>>(kFragmentPoolCapacity)) {}
 void GamePlayScene::ChangeFlow(Flow flow)
 {
     // ポーズや死亡演出などに入ったら、手持ちと着地点を片付ける。
@@ -240,7 +268,7 @@ void GamePlayScene::Update() {
 
 void GamePlayScene::UpdatePlaying()
 {
-    const float dt = 1.0f / 60.0f; // 通常プレイ中の更新間隔。
+    const float dt = FrameTiming::kSecondsPerFrame; // 通常プレイ中の更新間隔。
 #ifdef USE_IMGUI
     // F7で通常の被弾を確認できる。無敵時間中はダメージも演出も再発生しない。
     if (!IsDemo() && GetContext().input && GetContext().input->TriggerKey(DIK_F7) && player_) {
@@ -515,17 +543,17 @@ void GamePlayScene::UpdateBosses()
                     center.x + x * boss->GetAttackRadius(), center.y,
                     center.z + z * boss->GetAttackRadius()
                 };
-                const Vector3 velocity = impact ? Vector3{ x * 6.0f, 1.5f, z * 6.0f } : Vector3{};
+                const Vector3 velocity = impact ? Vector3{ x * kBossImpactScatterSpeed, kBossImpactRiseSpeed, z * kBossImpactScatterSpeed } : Vector3{};
                 const Vector4 color = impact ? Vector4{ 1.0f, 0.65f, 0.25f, 0.9f }
                     : Vector4{ 1.0f, 0.08f, 0.03f, 0.8f };
-                const float size = impact ? 0.7f : 0.25f;
+                const float size = impact ? kBossImpactParticleSize : kBossWarningParticleSize;
                 particleSystem_->Emit(position, { size, size, size }, velocity, color,
-                    impact ? 0.45f : 0.04f);
+                    impact ? kBossImpactLifetime : kBossWarningLifetime);
             }
         }
         if (boss->IsImpactFrame() && followCamera_) {
             // 攻撃が外れても、重い着地の振動をカメラで伝える
-            followCamera_->StartShake(0.45f, 18);
+            followCamera_->StartShake(kBossLandingShakePower, kBossLandingShakeFrames);
         }
     }
 
@@ -663,7 +691,7 @@ void GamePlayScene::Draw()
     // 描画直前に銃口の光を設定し、床や壁にも一瞬だけ暖かい光を当てる。
     if (player_) {
         GetContext().object3dCommon->SetMuzzleLight(
-            player_->GetMuzzleLightPosition(), { 1.0f, 0.65f, 0.30f },
+            player_->GetMuzzleLightPosition(), ShootingBloom::kMuzzleLightColor,
             ShootingBloom::GetMuzzleLightRadius(), player_->GetMuzzleLightIntensity());
     }
 
@@ -923,16 +951,29 @@ void GamePlayScene::DamageAmmoCrate(size_t index, int damage)
     wallColliders_[crate.wallColliderIndex].hasCollider = false;
     const Vector3& center = crate.collider.center;
     const float groundY = center.y - crate.collider.halfSize.y;
+    // 木箱から出る左右の弾薬を重ならない位置へ置く。
+    const float kAmmoDropSideOffset = 0.75f;
+
     // 1箱につきライフル15発とショットガン3発を、重ならない位置へ出す。
-    SpawnAmmoDrop({ center.x - 0.75f, groundY, center.z }, 1);
-    SpawnAmmoDrop({ center.x + 0.75f, groundY, center.z }, 2);
+    SpawnAmmoDrop({ center.x - kAmmoDropSideOffset, groundY, center.z }, 1);
+    SpawnAmmoDrop({ center.x + kAmmoDropSideOffset, groundY, center.z }, 2);
     if (particleSystem_) {
-        // 茶色い破片を短く散らして、木箱が壊れたことを伝える。
-        for (int piece = 0; piece < 16; ++piece) {
-            const float angle = static_cast<float>(piece) * 6.2831853f / 16.0f;
-            particleSystem_->Emit(center, { 0.25f, 0.25f, 0.25f },
-                { std::cos(angle) * 3.0f, 1.5f, std::sin(angle) * 3.0f },
-                { 0.65f, 0.35f, 0.12f, 0.9f }, 0.4f);
+        // 木箱の破片を360度に等間隔で散らす。
+        const int kCrateFragmentCount = 16;
+        constexpr float kFullTurn = 2.0f * std::numbers::pi_v<float>;
+        const Vector3 kCrateFragmentScale{ 0.25f, 0.25f, 0.25f };
+        const float kCrateFragmentHorizontalSpeed = 3.0f;
+        const float kCrateFragmentUpSpeed = 1.5f;
+        const Vector4 kCrateFragmentColor{ 0.65f, 0.35f, 0.12f, 0.9f };
+        const float kCrateFragmentLifetime = 0.4f;
+
+        for (int piece = 0; piece < kCrateFragmentCount; ++piece) {
+            const float angle = static_cast<float>(piece) * kFullTurn
+                / static_cast<float>(kCrateFragmentCount);
+            particleSystem_->Emit(center, kCrateFragmentScale,
+                { std::cos(angle) * kCrateFragmentHorizontalSpeed, kCrateFragmentUpSpeed,
+                    std::sin(angle) * kCrateFragmentHorizontalSpeed },
+                kCrateFragmentColor, kCrateFragmentLifetime);
         }
     }
 }
@@ -948,9 +989,9 @@ void GamePlayScene::UpdateAmmoDrops()
     // 天面のイラストが逆さにならないよう、水平のまま軽く上下させる。
     for (auto& drop : ammoDrops_) {
         if (drop.pickupDelay > 0) { --drop.pickupDelay; }
-        drop.hoverPhase = std::fmod(drop.hoverPhase + 0.05f, 6.2831853f);
+        drop.hoverPhase = std::fmod(drop.hoverPhase + kAmmoHoverStep, 2.0f * std::numbers::pi_v<float>);
         Vector3 position = drop.object->GetTranslate();
-        position.y = drop.groundY + kHoverHeight + 0.055f * std::sin(drop.hoverPhase);
+        position.y = drop.groundY + kHoverHeight + kAmmoHoverAmplitude * std::sin(drop.hoverPhase);
         drop.object->SetTranslate(position);
         drop.object->UpdateTransform();
     }
@@ -977,7 +1018,7 @@ void GamePlayScene::UpdateAmmoDrops()
         // 銃・ナイフ・グレネードの撃破を、ドロップと同じタイミングで1回だけ数える。
         ++runStats_.enemiesDefeated;
         static std::mt19937 randomEngine{ std::random_device{}() };
-        static std::discrete_distribution<size_t> dropStyle{ 50, 25, 25 };
+        static std::discrete_distribution<size_t> dropStyle(kAmmoDropWeights.begin(), kAmmoDropWeights.end());
         const size_t styleIndex = dropStyle(randomEngine);
         const SphereCollider collider = enemy->GetCollider();
         const float groundY = collider.center.y - collider.radius;
@@ -986,11 +1027,11 @@ void GamePlayScene::UpdateAmmoDrops()
 
     if (particleSystem_) {
         // 弾種ごとの色で光らせる。回収と同時に光も消す。
-        constexpr float kGlowLife = 1.0f / 60.0f;
+        constexpr float kGlowLife = FrameTiming::kSecondsPerFrame;
         constexpr float kGlowStrength = 0.9f;
         for (const auto& drop : ammoDrops_) {
             Vector3 position = drop.object->GetTranslate();
-            position.y = drop.groundY + 0.16f;
+            position.y = drop.groundY + kAmmoDropGlowHeight;
             if (!particleSystem_->IsSegmentVisible(position, position)) { continue; }
             const auto& style = kAmmoDropStyles[drop.styleIndex];
             particleSystem_->Emit(position, { style.glowSize, style.glowSize, style.glowSize }, {},
@@ -1027,7 +1068,7 @@ void GamePlayScene::DrawAmmoDropLabel()
 
     // アトラスから弾種に合うラベルを選び、モデルの少し下に表示する。
     const auto& style = kAmmoDropStyles[nearestDrop->styleIndex];
-    ammoDropLabel_->SetTextureLeftTop({ 64.0f * static_cast<float>(nearestDrop->styleIndex), 0.0f });
+    ammoDropLabel_->SetTextureLeftTop({ kAmmoLabelTextureSize.x * static_cast<float>(nearestDrop->styleIndex), 0.0f });
     ammoDropLabel_->SetPosition({ labelUV.x * WinApp::kClientWidth,
         labelUV.y * WinApp::kClientHeight + style.labelOffsetY });
     ammoDropLabel_->Update();
@@ -1075,10 +1116,12 @@ void GamePlayScene::DrawImGui()
         bool isWhiteWaveEnabled = GetContext().offscreenRenderer->IsShockwaveWhiteWaveEnabled();
 
         ImGui::Begin("Bullet Shockwave");
-        if (ImGui::DragFloat("Duration", &shockwaveDuration, 0.01f, 0.05f, 1.0f)) {
+        if (ImGui::DragFloat("Duration", &shockwaveDuration, OffscreenRenderer::kShockwaveEditorStep,
+            OffscreenRenderer::kShockwaveEditorMinDuration, OffscreenRenderer::kShockwaveEditorMaxDuration)) {
             GetContext().offscreenRenderer->SetShockwaveDuration(shockwaveDuration);
         }
-        if (ImGui::DragFloat("Size", &shockwaveSize, 0.01f, 0.05f, 0.40f)) {
+        if (ImGui::DragFloat("Size", &shockwaveSize, OffscreenRenderer::kShockwaveEditorStep,
+            OffscreenRenderer::kShockwaveEditorMinRadius, OffscreenRenderer::kShockwaveEditorMaxRadius)) {
             GetContext().offscreenRenderer->SetShockwaveMaxRadius(shockwaveSize);
         }
         if (ImGui::Checkbox("White Wave", &isWhiteWaveEnabled)) {
@@ -1125,20 +1168,20 @@ void GamePlayScene::DrawImGui()
     ImGui::Begin("Shooting Bloom");
     // 編集用のコピーを使い、変更時に設定クラスで範囲を確認する。
     float bulletTrailStrength = ShootingBloom::GetBulletTrailStrength();
-    if (ImGui::SliderFloat("Bullet Trail", &bulletTrailStrength, 0.0f, 3.0f)) {
+    if (ImGui::SliderFloat("Bullet Trail", &bulletTrailStrength, 0.0f, ShootingBloom::kMaxBulletTrailStrength)) {
         ShootingBloom::SetBulletTrailStrength(bulletTrailStrength);
     }
     float muzzleFlashStrength = ShootingBloom::GetMuzzleFlashStrength();
-    if (ImGui::SliderFloat("Muzzle Flash", &muzzleFlashStrength, 0.0f, 3.0f)) {
+    if (ImGui::SliderFloat("Muzzle Flash", &muzzleFlashStrength, 0.0f, ShootingBloom::kMaxMuzzleFlashStrength)) {
         ShootingBloom::SetMuzzleFlashStrength(muzzleFlashStrength);
     }
     // 発射炎のBloomとは別に、周囲へ当たる実際のライトを調整する。
     float muzzleLightIntensity = ShootingBloom::GetMuzzleLightIntensity();
-    if (ImGui::SliderFloat("Muzzle Light Intensity", &muzzleLightIntensity, 0.0f, 20.0f)) {
+    if (ImGui::SliderFloat("Muzzle Light Intensity", &muzzleLightIntensity, 0.0f, ShootingBloom::kMaxMuzzleLightIntensity)) {
         ShootingBloom::SetMuzzleLightIntensity(muzzleLightIntensity);
     }
     float muzzleLightRadius = ShootingBloom::GetMuzzleLightRadius();
-    if (ImGui::SliderFloat("Muzzle Light Radius", &muzzleLightRadius, 1.0f, 10.0f)) {
+    if (ImGui::SliderFloat("Muzzle Light Radius", &muzzleLightRadius, ShootingBloom::kMinMuzzleLightRadius, ShootingBloom::kMaxMuzzleLightRadius)) {
         ShootingBloom::SetMuzzleLightRadius(muzzleLightRadius);
     }
     bool previewMuzzleLight = ShootingBloom::IsMuzzleLightPreviewEnabled();

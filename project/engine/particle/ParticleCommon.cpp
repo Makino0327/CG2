@@ -239,25 +239,25 @@ void ParticleCommon::CreateInitializeParticleComputeRootSignature()
     freeListRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
     freeListRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    D3D12_ROOT_PARAMETER rootParameters[3]{};
+    D3D12_ROOT_PARAMETER rootParameters[ParticleInitializeBinding::kSlotCount]{};
 
     // u0 : Particle
-    rootParameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[0].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[0].DescriptorTable.pDescriptorRanges = &particleRange;
+    rootParameters[ParticleInitializeBinding::kParticles].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[ParticleInitializeBinding::kParticles].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleInitializeBinding::kParticles].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[ParticleInitializeBinding::kParticles].DescriptorTable.pDescriptorRanges = &particleRange;
 
     // u1 : FreeListIndex
-    rootParameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[1].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[1].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
+    rootParameters[ParticleInitializeBinding::kFreeListIndex].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[ParticleInitializeBinding::kFreeListIndex].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleInitializeBinding::kFreeListIndex].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[ParticleInitializeBinding::kFreeListIndex].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
 
     // u2 : FreeList
-    rootParameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[2].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[2].DescriptorTable.pDescriptorRanges = &freeListRange;
+    rootParameters[ParticleInitializeBinding::kFreeList].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[ParticleInitializeBinding::kFreeList].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleInitializeBinding::kFreeList].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[ParticleInitializeBinding::kFreeList].DescriptorTable.pDescriptorRanges = &freeListRange;
 
     D3D12_ROOT_SIGNATURE_DESC desc{};
     desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
@@ -344,35 +344,35 @@ void ParticleCommon::CreateEmitParticleComputeRootSignature()
     freeListRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
     freeListRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    D3D12_ROOT_PARAMETER rootParameters[5]{};
+    D3D12_ROOT_PARAMETER rootParameters[ParticleEmitBinding::kSlotCount]{};
 
     // b0 : Emitter
-    rootParameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[0].Descriptor.ShaderRegister = 0;
+    rootParameters[ParticleEmitBinding::kEmitter].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[ParticleEmitBinding::kEmitter].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleEmitBinding::kEmitter].Descriptor.ShaderRegister = 0;
 
     // b1 : PerFrame
-    rootParameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[1].Descriptor.ShaderRegister = 1;
+    rootParameters[ParticleEmitBinding::kFrame].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[ParticleEmitBinding::kFrame].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleEmitBinding::kFrame].Descriptor.ShaderRegister = 1;
 
     // u0 : Particle
-    rootParameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[2].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[2].DescriptorTable.pDescriptorRanges = &particleRange;
+    rootParameters[ParticleEmitBinding::kParticles].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[ParticleEmitBinding::kParticles].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleEmitBinding::kParticles].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[ParticleEmitBinding::kParticles].DescriptorTable.pDescriptorRanges = &particleRange;
 
     // u1 : FreeListIndex
-    rootParameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[3].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[3].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
+    rootParameters[ParticleEmitBinding::kFreeListIndex].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[ParticleEmitBinding::kFreeListIndex].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleEmitBinding::kFreeListIndex].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[ParticleEmitBinding::kFreeListIndex].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
 
     // u2 : FreeList
-    rootParameters[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[4].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[4].DescriptorTable.pDescriptorRanges = &freeListRange;
+    rootParameters[ParticleEmitBinding::kFreeList].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[ParticleEmitBinding::kFreeList].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleEmitBinding::kFreeList].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[ParticleEmitBinding::kFreeList].DescriptorTable.pDescriptorRanges = &freeListRange;
 
 
     D3D12_ROOT_SIGNATURE_DESC desc{};
@@ -458,30 +458,30 @@ void ParticleCommon::CreateUpdateParticleComputeRootSignature()
     freeListRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
     freeListRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-    D3D12_ROOT_PARAMETER rootParameters[4]{};
+    D3D12_ROOT_PARAMETER rootParameters[ParticleUpdateBinding::kSlotCount]{};
 
     // b0 : PerFrame
-    rootParameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-    rootParameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[0].Descriptor.ShaderRegister = 0;
+    rootParameters[ParticleUpdateBinding::kFrame].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    rootParameters[ParticleUpdateBinding::kFrame].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleUpdateBinding::kFrame].Descriptor.ShaderRegister = 0;
 
     // u0 : Particle
-    rootParameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[1].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[1].DescriptorTable.pDescriptorRanges = &particleRange;
+    rootParameters[ParticleUpdateBinding::kParticles].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[ParticleUpdateBinding::kParticles].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleUpdateBinding::kParticles].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[ParticleUpdateBinding::kParticles].DescriptorTable.pDescriptorRanges = &particleRange;
 
     // u1 : FreeListIndex
-    rootParameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[2].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[2].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
+    rootParameters[ParticleUpdateBinding::kFreeListIndex].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[ParticleUpdateBinding::kFreeListIndex].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleUpdateBinding::kFreeListIndex].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[ParticleUpdateBinding::kFreeListIndex].DescriptorTable.pDescriptorRanges = &freeListIndexRange;
 
     // u2 : FreeList
-    rootParameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    rootParameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    rootParameters[3].DescriptorTable.NumDescriptorRanges = 1;
-    rootParameters[3].DescriptorTable.pDescriptorRanges = &freeListRange;
+    rootParameters[ParticleUpdateBinding::kFreeList].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    rootParameters[ParticleUpdateBinding::kFreeList].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    rootParameters[ParticleUpdateBinding::kFreeList].DescriptorTable.NumDescriptorRanges = 1;
+    rootParameters[ParticleUpdateBinding::kFreeList].DescriptorTable.pDescriptorRanges = &freeListRange;
 
     D3D12_ROOT_SIGNATURE_DESC desc{};
     desc.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;

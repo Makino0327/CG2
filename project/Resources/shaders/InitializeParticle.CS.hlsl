@@ -1,4 +1,6 @@
-static const uint kMaxParticles = 1024;
+#include "ComputeThreadGroups.h"
+
+static const uint kMaxParticles = CG2_GPU_PARTICLE_CAPACITY;
 
 struct Particle
 {
@@ -14,7 +16,7 @@ RWStructuredBuffer<Particle> gParticles : register(u0);
 RWStructuredBuffer<int> gFreeListIndex : register(u1);
 RWStructuredBuffer<int> gFreeList : register(u2);
 
-[numthreads(256, 1, 1)]
+[numthreads(CG2_PARTICLE_THREADS_PER_GROUP, 1, 1)]
 void main(uint3 DTid : SV_DispatchThreadID)
 {
     uint particleIndex = DTid.x;

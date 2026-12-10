@@ -74,7 +74,8 @@ std::unique_ptr<LoopingSound> SoundManager::CreateLoopingSound(const SoundData& 
     if (!xAudio2_ || soundData.buffer.empty()) {
         return nullptr;
     }
-    auto sound = std::unique_ptr<LoopingSound>(new LoopingSound());
+    // 生成キーを渡し、ループ音を unique_ptr で所有する。
+    auto sound = std::make_unique<LoopingSound>(LoopingSound::ConstructionKey{});
     sound->buffer_ = soundData.buffer;
     if (FAILED(xAudio2_->CreateSourceVoice(&sound->voice_, &soundData.wfex))) {
         return nullptr;

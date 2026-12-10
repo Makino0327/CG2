@@ -1,12 +1,13 @@
 #pragma once
 
 #include <algorithm>
+#include "../../engine/utils/FrameTiming.h"
 #include <array>
 
 // ショットガンの発砲後に行うポンプ操作の時刻と移動量。
 // tools/blender/build_shotgun_animations.py の PUMP_KEYS などと同じ値を使う。
 namespace ShotgunPump {
-    inline constexpr float kFramesPerSecond = 60.0f;
+    inline constexpr float kFramesPerSecond = FrameTiming::kFramesPerSecond;
     // 発砲アニメーション（Shotgun_Shoot）の長さ。
     inline constexpr float kDuration = 0.62f;
     // ポンプを引き切ったときの移動量（OBJ座標）。

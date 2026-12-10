@@ -4,6 +4,11 @@
 #include <cmath>
 #include <vector>
 
+namespace BulletAimDetail {
+    // 銃口と目標が近すぎるときの正規化を避けるための距離。
+    inline constexpr float kMinDirectionLength = 0.0001f;
+}
+
 // マウスの線または弾の射線が最初に触れる敵の表面と、胴体の中心を返す。
 inline bool FindBulletAimTarget(const Vector3& rayStart, const Vector3& rayEnd,
     const std::vector<BoxCollider>& boxes, const std::vector<SphereCollider>& spheres,
@@ -42,28 +47,31 @@ inline Vector3 CalculateDirectBulletAimDirection(const Vector3& muzzle, const Ve
 {
     const Vector3 direction{ target.x-muzzle.x, target.y-muzzle.y, target.z-muzzle.z };
     const float length = std::sqrt(direction.x*direction.x+direction.y*direction.y+direction.z*direction.z);
-    if (length <= 0.0001f) { return { 0, 0, 0 }; }
+    if (length <= BulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
     return { direction.x/length, direction.y/length, direction.z/length };
 }
 
 // 狙う高さへ投影した目標を使い、近い敵の上へ弾が通り抜けない方向を求める。
 inline Vector3 CalculateBulletAimDirection(const Vector3& muzzle, const Vector3& player,
-    Vector3 target, float targetHeight)
+    const Vector3& target, float targetHeight)
 {
     const float dx = target.x-player.x, dz = target.z-player.z;
     const float targetDistance = std::sqrt(dx*dx+dz*dz);
-    if (targetDistance <= 0.0001f) { return { 0, 0, 0 }; }
+    if (targetDistance <= BulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
     const float muzzleX = muzzle.x-player.x, muzzleZ = muzzle.z-player.z;
     const float muzzleDistance = std::sqrt(muzzleX*muzzleX+muzzleZ*muzzleZ);
     // 目標を大きく遠ざけず、銃口より後ろへ撃たないための最小限の余白だけ取る。
     constexpr float kMuzzleClearance = 0.10f;
     const float minimumDistance = muzzleDistance+kMuzzleClearance;
+    // 近すぎる場合は、補正に使う水平座標だけを更新する。
+    float targetX = target.x;
+    float targetZ = target.z;
     if (targetDistance < minimumDistance) {
-        target.x = player.x+dx/targetDistance*minimumDistance;
-        target.z = player.z+dz/targetDistance*minimumDistance;
+        targetX = player.x+dx/targetDistance*minimumDistance;
+        targetZ = player.z+dz/targetDistance*minimumDistance;
     }
-    const Vector3 direction{ target.x-muzzle.x, targetHeight-muzzle.y, target.z-muzzle.z };
+    const Vector3 direction{ targetX-muzzle.x, targetHeight-muzzle.y, targetZ-muzzle.z };
     const float length = std::sqrt(direction.x*direction.x+direction.y*direction.y+direction.z*direction.z);
-    if (length <= 0.0001f) { return { 0, 0, 0 }; }
+    if (length <= BulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
     return { direction.x/length, direction.y/length, direction.z/length };
 }

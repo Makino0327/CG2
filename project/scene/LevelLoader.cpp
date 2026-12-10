@@ -1,4 +1,5 @@
 #include "LevelLoader.h"
+#include <numbers>
 #include <cassert>
 #include <fstream>
 #include <cstdint>
@@ -38,7 +39,7 @@ void LevelNavMeshData::BuildLinks() {
 
 // 度をラジアンへ変換する
 static float ToRadian(float degree) {
-    return degree * 3.1415926535f / 180.0f;
+    return degree * std::numbers::pi_v<float> / 180.0f;
 }
 
 // JSON 配列から Vector3 を作る

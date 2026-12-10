@@ -1,4 +1,6 @@
-static const uint kMaxParticles = 1024;
+#include "ComputeThreadGroups.h"
+
+static const uint kMaxParticles = CG2_GPU_PARTICLE_CAPACITY;
 
 struct Particle
 {
@@ -42,9 +44,27 @@ RWStructuredBuffer<int> gFreeListIndex : register(u1);
 RWStructuredBuffer<int> gFreeList : register(u2);
 
 // 0.0fから1.0fの乱数を返す
+// 粒子の乱数列を用途ごとにずらし、大きさと寿命にばらつきを付ける。
+static const float kHashMultiplier = 43758.5453f;
+static const float3 kHashVectorX = float3(127.1f, 311.7f, 74.7f);
+static const float3 kHashVectorY = float3(269.5f, 183.3f, 246.1f);
+static const float3 kHashVectorZ = float3(113.5f, 271.9f, 124.6f);
+static const float kThreadSeedStep = 0.1234f;
+static const float kSeedStepX = 0.11f;
+static const float kSeedStepY = 0.17f;
+static const float kSeedStepZ = 0.23f;
+static const float kVelocitySeedOffset = 1.234f;
+static const float kColorSeedOffset = 2.345f;
+static const float kScaleSeedOffset = 3.456f;
+static const float kLifetimeSeedOffset = 4.567f;
+static const float kMinParticleScale = 0.1f;
+static const float kParticleScaleSpread = 0.4f;
+static const float kMinParticleLifetime = 0.5f;
+static const float kParticleLifetimeSpread = 1.5f;
+
 float rand1dTo1d(float value)
 {
-    return frac(sin(value) * 43758.5453f);
+    return frac(sin(value) * kHashMultiplier);
 }
 
 // 1つの値から3成分の乱数を作る
@@ -60,11 +80,11 @@ float3 rand1dTo3d(float value)
 // float3 seedから0.0fから1.0fの乱数float3を作る
 float3 rand3dTo3d(float3 value)
 {
-    float x = dot(value, float3(127.1f, 311.7f, 74.7f));
-    float y = dot(value, float3(269.5f, 183.3f, 246.1f));
-    float z = dot(value, float3(113.5f, 271.9f, 124.6f));
+    float x = dot(value, kHashVectorX);
+    float y = dot(value, kHashVectorY);
+    float z = dot(value, kHashVectorZ);
 
-    return frac(sin(float3(x, y, z)) * 43758.5453f);
+    return frac(sin(float3(x, y, z)) * kHashMultiplier);
 }
 
 [numthreads(1, 1, 1)]
@@ -77,7 +97,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
     }
 
     // 時間とthread idからベースseedを作る
-    float3 seed = rand1dTo3d(gPerFrame.time + DTid.x * 0.1234f);
+    float3 seed = rand1dTo3d(gPerFrame.time + DTid.x * kThreadSeedStep);
 
     // count個のParticleを発生させる
     for (uint countIndex = 0; countIndex < gEmitter.count; ++countIndex)
@@ -94,9 +114,9 @@ void main(uint3 DTid : SV_DispatchThreadID)
 
             // countIndexごとに少し別のseedになるようにずらす
             float3 localSeed = seed + float3(
-                (float) countIndex * 0.11f,
-                (float) countIndex * 0.17f,
-                (float) countIndex * 0.23f
+                (float) countIndex * kSeedStepX,
+                (float) countIndex * kSeedStepY,
+                (float) countIndex * kSeedStepZ
             );
 
             // 位置用乱数
@@ -104,17 +124,17 @@ void main(uint3 DTid : SV_DispatchThreadID)
             randomPos = randomPos * 2.0f - 1.0f;
 
             // 速度用乱数
-            float3 randomVelocity = rand3dTo3d(randomPos + 1.234f);
+            float3 randomVelocity = rand3dTo3d(randomPos + kVelocitySeedOffset);
             randomVelocity = randomVelocity * 2.0f - 1.0f;
 
             // 色用乱数
-            float3 randomColor = rand3dTo3d(randomVelocity + 2.345f);
+            float3 randomColor = rand3dTo3d(randomVelocity + kColorSeedOffset);
 
             // scale用乱数
-            float randomScale = 0.1f + rand1dTo1d(localSeed.x + 3.456f) * 0.4f;
+            float randomScale = kMinParticleScale + rand1dTo1d(localSeed.x + kScaleSeedOffset) * kParticleScaleSpread;
 
             // lifeTime用乱数
-            float randomLifeTime = 0.5f + rand1dTo1d(localSeed.y + 4.567f) * 1.5f;
+            float randomLifeTime = kMinParticleLifetime + rand1dTo1d(localSeed.y + kLifetimeSeedOffset) * kParticleLifetimeSpread;
 
             // 発生位置を半径内でずらす
             float3 spawnOffset = randomPos * gEmitter.radius;

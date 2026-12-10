@@ -4,13 +4,20 @@
 #include "../../scene/LevelLoader.h"
 
 namespace BodyContact {
+    // 壁を越えない押し戻しの分割幅と、接触を解消する余白。
+    inline constexpr float kMoveStepDistance = 0.1f;
+    inline constexpr float kContactEpsilon = 0.0001f;
+    inline constexpr float kContactClearance = 0.01f;
+
     // 押し戻しを小分けにし、壁の手前で止めながら水平に移動する。
-    inline Vector3 Move(Vector3 position, const Vector3& movement, float radius,
+    inline Vector3 Move(const Vector3& startPosition, const Vector3& movement, float radius,
         const std::vector<LevelColliderData>* walls,
         const std::vector<LevelColliderData>* floors)
     {
+        // 衝突補正に使う作業用の座標を用意する。
+        Vector3 position = startPosition;
         const float distance = std::sqrt(movement.x * movement.x + movement.z * movement.z);
-        const int steps = (std::max)(1, static_cast<int>(std::ceil(distance / 0.1f)));
+        const int steps = (std::max)(1, static_cast<int>(std::ceil(distance / kMoveStepDistance)));
         const Vector3 step{ movement.x / steps, 0.0f, movement.z / steps };
         for (int i = 0; i < steps; ++i) {
             Vector3 next = position;
@@ -75,21 +82,21 @@ namespace BodyContact {
         Vector3 direction{ player.center.x - enemy.center.x, 0.0f,
             player.center.z - enemy.center.z };
         const float distance = std::sqrt(direction.x * direction.x + direction.z * direction.z);
-        if (distance > 0.0001f) {
+        if (distance > kContactEpsilon) {
             direction.x /= distance;
             direction.z /= distance;
         } else {
             // 中心が一致した場合も、ゼロ除算せずに重なりを解消する。
             direction = { 1.0f, 0.0f, 0.0f };
         }
-        const float separation = player.radius + enemy.radius + 0.01f;
+        const float separation = player.radius + enemy.radius + kContactClearance;
         const float push = (std::max)(0.0f, separation - distance);
         player.center = Move(player.center, { direction.x * push * 0.5f, 0.0f, direction.z * push * 0.5f },
             player.radius, walls, floors);
         const float actualSeparation = (player.center.x - enemy.center.x) * direction.x +
             (player.center.z - enemy.center.z) * direction.z;
         const float remaining = (std::max)(0.0f, separation - actualSeparation);
-        if (remaining > 0.0001f) {
+        if (remaining > kContactEpsilon) {
             enemy.center = Move(enemy.center,
                 { -direction.x * remaining, 0.0f, -direction.z * remaining },
                 enemy.radius, walls, floors);
@@ -98,7 +105,7 @@ namespace BodyContact {
         const float finalSeparation = (player.center.x - enemy.center.x) * direction.x +
             (player.center.z - enemy.center.z) * direction.z;
         const float playerRemainder = (std::max)(0.0f, separation - finalSeparation);
-        if (playerRemainder > 0.0001f) {
+        if (playerRemainder > kContactEpsilon) {
             player.center = Move(player.center,
                 { direction.x * playerRemainder, 0.0f, direction.z * playerRemainder },
                 player.radius, walls, floors);

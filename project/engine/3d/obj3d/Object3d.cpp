@@ -1,4 +1,7 @@
 #include "Object3d.h"
+#include "Object3dBindings.h"
+#include "../../../Resources/shaders/ComputeThreadGroups.h"
+#include "../../utils/FrameTiming.h"
 #include "Object3dCommon.h"
 #include "../model/Model.h"
 #include "../model/ModelManager.h"
@@ -38,7 +41,7 @@ void Object3d::Update(const AnimationPoseLayer& poseLayer)
 
     if (isAnimationPlaying_ && animation_.duration > 0.0f) {
         // ひとまず 60fps 前提で時刻を進める
-        animationTime_ += 1.0f / 60.0f;
+        animationTime_ += FrameTiming::kSecondsPerFrame;
 
         // 一度きりの動作は末尾で止め、歩行などだけを繰り返す。
         animationTime_ = isAnimationLooping_
@@ -53,7 +56,7 @@ void Object3d::Update(const AnimationPoseLayer& poseLayer)
 
     if (hasSkeleton_ && isAnimationPlaying_ && isAnimationOverlayPlaying_) {
         // 足の動作を進めた後、反動に必要な上半身の骨だけを上書きする。
-        animationOverlayTime_ += 1.0f / 60.0f;
+        animationOverlayTime_ += FrameTiming::kSecondsPerFrame;
         if (animationOverlayTime_ >= animationOverlay_.duration) {
             animationOverlayTime_ = animationOverlay_.duration;
             isAnimationOverlayPlaying_ = false;
@@ -96,7 +99,7 @@ void Object3d::Update(const AnimationPoseLayer& poseLayer)
         }
         if (isAnimationPlaying_ && animationBlendDuration_ > 0.0f) {
             // 腰の補正と反動を含めた完成姿勢へ補間し、構えの切り替えも滑らかにする。
-            animationBlendTime_ += 1.0f / 60.0f;
+            animationBlendTime_ += FrameTiming::kSecondsPerFrame;
             BlendSkeletonPose(skeleton_, animationBlendSource_, animationBlendTime_ / animationBlendDuration_);
             if (animationBlendTime_ >= animationBlendDuration_) {
                 animationBlendDuration_ = 0.0f;
@@ -147,11 +150,11 @@ void Object3d::UpdateTransform(const Matrix4x4& parentWorld)
     UpdateTransformMatrix(Multiply(local, parentWorld));
 }
 
-void Object3d::UpdateTransformMatrix(Matrix4x4 worldMatrix)
+void Object3d::UpdateTransformMatrix(const Matrix4x4& baseWorldMatrix)
 {
     assert(transformationMatrixData_);
     // モデルの拡大時も足元を合わせ、当たり判定が使うtransformは維持する。
-    worldMatrix = Multiply(MakeTranslateMatrix(modelOffset_), worldMatrix);
+    const Matrix4x4 worldMatrix = Multiply(MakeTranslateMatrix(modelOffset_), baseWorldMatrix);
 
     Matrix4x4 worldViewProjectionMatrix;
 
@@ -173,7 +176,8 @@ void Object3d::UpdateTransformMatrix(Matrix4x4 worldMatrix)
     }
 }
 
-void Object3d::Draw(std::string_view hiddenMeshPrefix)
+// 省略するメッシュ名の接頭辞を描画中だけ参照する。
+void Object3d::Draw(const std::string_view& hiddenMeshPrefix)
 {
     assert(object3dCommon_);
     DirectXCommon* dxCommon = object3dCommon_->GetDxCommon();
@@ -186,28 +190,28 @@ void Object3d::Draw(std::string_view hiddenMeshPrefix)
     directionalLightData_->intensity = lightIntensity_;
 
     commandList->SetGraphicsRootConstantBufferView(
-        0, materialResource_->GetGPUVirtualAddress());
+        Object3dBinding::kMaterial, materialResource_->GetGPUVirtualAddress());
     commandList->SetGraphicsRootConstantBufferView(
-        1, directionalLightResource_->GetGPUVirtualAddress());
+        Object3dBinding::kDirectionalLight, directionalLightResource_->GetGPUVirtualAddress());
     commandList->SetGraphicsRootConstantBufferView(
-        2, transformationMatrixResource_->GetGPUVirtualAddress());
+        Object3dBinding::kTransform, transformationMatrixResource_->GetGPUVirtualAddress());
     commandList->SetGraphicsRootConstantBufferView(
-        3, cameraResource_->GetGPUVirtualAddress());
+        Object3dBinding::kCamera, cameraResource_->GetGPUVirtualAddress());
     // このオブジェクト専用のディゾルブ設定をb4へ渡す
     commandList->SetGraphicsRootConstantBufferView(
-        7, dissolveResource_->GetGPUVirtualAddress());
+        Object3dBinding::kDissolve, dissolveResource_->GetGPUVirtualAddress());
 
     if (model_) {
         // モデルに設定されているテクスチャを t1 に設定する
         commandList->SetGraphicsRootDescriptorTable(
-            5,
+            Object3dBinding::kModelTexture,
             TextureManager::GetInstance()->GetSrvHandleGPU(
                 model_->GetModelData().material.textureFilePath));
     }
 
     // 環境マップを t2 に設定する
     commandList->SetGraphicsRootDescriptorTable(
-        6,
+        Object3dBinding::kEnvironment,
         TextureManager::GetInstance()->GetSrvHandleGPU(environmentTextureFilePath_));
 
     if (model_) {
@@ -522,28 +526,28 @@ void Object3d::DrawInstanced(UINT instanceCount)
     directionalLightData_->intensity = lightIntensity_;
 
     commandList->SetGraphicsRootConstantBufferView(
-        0, materialResource_->GetGPUVirtualAddress());
+        Object3dBinding::kMaterial, materialResource_->GetGPUVirtualAddress());
     commandList->SetGraphicsRootConstantBufferView(
-        1, directionalLightResource_->GetGPUVirtualAddress());
+        Object3dBinding::kDirectionalLight, directionalLightResource_->GetGPUVirtualAddress());
     commandList->SetGraphicsRootConstantBufferView(
-        2, transformationMatrixResource_->GetGPUVirtualAddress());
+        Object3dBinding::kTransform, transformationMatrixResource_->GetGPUVirtualAddress());
     commandList->SetGraphicsRootConstantBufferView(
-        3, cameraResource_->GetGPUVirtualAddress());
+        Object3dBinding::kCamera, cameraResource_->GetGPUVirtualAddress());
     // インスタンシング描画でも同じディゾルブ設定をb4へ渡す
     commandList->SetGraphicsRootConstantBufferView(
-        7, dissolveResource_->GetGPUVirtualAddress());
+        Object3dBinding::kDissolve, dissolveResource_->GetGPUVirtualAddress());
 
     if (model_) {
         // モデルに設定されているテクスチャを t1 に設定する
         commandList->SetGraphicsRootDescriptorTable(
-            5,
+            Object3dBinding::kModelTexture,
             TextureManager::GetInstance()->GetSrvHandleGPU(
                 model_->GetModelData().material.textureFilePath));
     }
 
     // 環境マップを t2 に設定する
     commandList->SetGraphicsRootDescriptorTable(
-        6,
+        Object3dBinding::kEnvironment,
         TextureManager::GetInstance()->GetSrvHandleGPU(environmentTextureFilePath_));
 
     if (model_) {
@@ -624,33 +628,34 @@ void Object3d::ApplySkinningCompute()
 
     // t0 : MatrixPalette
     commandList->SetComputeRootDescriptorTable(
-        0,
+        SkinningBinding::kMatrixPalette,
         skinCluster_.paletteSrvHandle.second);
 
     // t1 : InputVertices
     commandList->SetComputeRootDescriptorTable(
-        1,
+        SkinningBinding::kInputVertices,
         model_->GetCombinedVertexSrvHandleGPU());
 
 
     // t2 : Influences
     commandList->SetComputeRootDescriptorTable(
-        2,
+        SkinningBinding::kInfluences,
         skinCluster_.influenceSrvHandle.second);
 
 
     // u0 : OutputVertices
     commandList->SetComputeRootDescriptorTable(
-        3,
+        SkinningBinding::kOutputVertices,
         skinCluster_.skinnedVertexUavHandle.second);
 
     // b0 : SkinningInformation
     commandList->SetComputeRootConstantBufferView(
-        4,
+        SkinningBinding::kInformation,
         skinningInformationResource_->GetGPUVirtualAddress());
 
-    // 1024 thread ごとに切り上げて Dispatch する
-    commandList->Dispatch((vertexCount + 255) / 256, 1, 1);
+    // 端数の要素も処理できるよう、グループ数を切り上げる。
+    constexpr uint32_t kThreadsPerGroup = CG2_SKINNING_THREADS_PER_GROUP;
+    commandList->Dispatch((vertexCount + kThreadsPerGroup - 1) / kThreadsPerGroup, 1, 1);
 
 
     // UAV 書き込み完了を保証する

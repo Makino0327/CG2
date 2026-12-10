@@ -26,5 +26,8 @@ private:
     std::vector<Sprite*> gameOverUnderlines_;
     std::vector<Sprite*> gameOverIndicators_;
     std::vector<float> gameOverSelection_;
-    std::vector<std::array<Sprite*,16>> gameOverButtonGlows_;
+    // ボタンの赤いにじみを二重のリングに分け、各リングを等間隔に配置する。
+    static constexpr size_t kGlowsPerRing = 8;
+    static constexpr size_t kGlowRingCount = 2;
+    std::vector<std::array<Sprite*,kGlowsPerRing * kGlowRingCount>> gameOverButtonGlows_;
 };

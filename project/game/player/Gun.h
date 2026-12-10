@@ -147,7 +147,10 @@ public:
         if (trigger.pressed && cooldown_ == 0 && context.emitBullet) {
             const float spread = (std::min)(0.08f, static_cast<float>(continuousShots_)*0.008f);
             fired = Fire([&] { return context.emitBullet(spread); });
-            if (fired) { ++continuousShots_; cooldown_ = 6; }
+        // ライフルは1発ごとに次の射撃までフレームを空ける。
+        constexpr int kRifleShotIntervalFrames = 6;
+
+            if (fired) { ++continuousShots_; cooldown_ = kRifleShotIntervalFrames; }
         }
         if (!trigger.pressed) { continuousShots_ = 0; }
         return fired;

@@ -63,7 +63,7 @@ public:
 	void UpdateTransform(const Matrix4x4& parentWorld);
 
 	// スキニング付きのモデルでは、指定した名前で始まるメッシュを省いて描画できる。
-	void Draw(std::string_view hiddenMeshPrefix = {});
+	void Draw(const std::string_view& hiddenMeshPrefix = {});
 
 	void DrawLightImGui();
 
@@ -169,8 +169,8 @@ private:
 		Vector4 edgeColor;
 	};
 
-	// 通常更新と位置だけの更新で、同じ描画行列の計算を使う。
-	void UpdateTransformMatrix(Matrix4x4 worldMatrix);
+	// 補正前のワールド行列を受け取り、通常更新と位置だけの更新で同じ計算を使う。
+	void UpdateTransformMatrix(const Matrix4x4& baseWorldMatrix);
 
 	// ComputeShader 用の定数バッファを初期化する
 	void InitializeSkinningInformation();

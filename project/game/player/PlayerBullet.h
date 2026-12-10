@@ -125,7 +125,9 @@ private:
     float colliderRadius_ = kColliderRadius;
 
     // 生存フレーム
-    int lifeTime_ = 120;
+    // 飛行を打ち切るまでのフレーム数。再利用時も同じ寿命へ戻す。
+    static constexpr int kLifetimeFrames = 120;
+    int lifeTime_ = kLifetimeFrames;
 
     // 消すかどうか
     bool isDead_ = false;

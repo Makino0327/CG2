@@ -1,4 +1,6 @@
 #include "GamePlayScene.h"
+#include <numbers>
+#include "../../engine/utils/FrameTiming.h"
 
 #include <algorithm>
 #include <chrono>
@@ -23,6 +25,79 @@
 #include "../result/ResultScene.h"
 
 namespace {
+    // デモが通行できる地点を探す距離、方向数、判定の余白。
+    const int kDemoProbeDirectionCount = 8;
+    const float kDemoProbeDistance = 5.0f;
+    const float kDemoProbeTolerance = 0.1f;
+    const float kDemoInitialNearestDistance = 1.0e20f;
+
+    // ボス撃破時に飛び散る粒子の距離、速度、残る時間。
+    const float kBurstOriginHeightScale = 0.34f;
+    const float kBurstBaseSpeed = 4.5f;
+    const float kBurstSpeedSpread = 8.0f;
+    const float kBurstBaseSize = 0.42f;
+    const float kBurstSizeSpread = 0.96f;
+    const float kBurstSpawnRadius = 0.54f;
+    const int kBrightBurstInterval = 3;
+    const float kBurstUpSpeed = 0.2f;
+    const float kBurstUpSpeedSpread = 4.0f;
+    const float kBurstBaseLifetime = 0.46f;
+    const float kBurstLifetimeSpread = 0.38f;
+    const float kBurstLayerVerticalSpread = 1.6f;
+    const float kBurstLayerDownOffset = 0.6f;
+    const float kBurstLayerSpawnScale = 0.4f;
+    const float kBurstLayerMinLifetimeScale = 0.75f;
+    const float kBurstLayerLifetimeVariation = 0.6f;
+    const float kBurstClumpBodyScale = 1.1f;
+    const float kBurstFlashBodyScale = 1.35f;
+    const float kVictoryShakePower = 0.72f;
+    const int kVictoryShakeFrames = 18;
+
+    // 開始演出の扉が開くときの発光と光の線の太さ。
+    const float kIntroFlashOpacity = 0.24f;
+    const float kIntroFlashDecay = 0.32f;
+    const float kIntroSeamOverlap = 4.0f;
+    const float kIntroSeamFadeStart = 0.6f;
+    const float kIntroSeamFadeSpan = 0.4f;
+    const float kIntroSeamThickness = 3.0f;
+    const float kIntroGlowThickness = 22.0f;
+    const float kIntroGlowOpacity = 0.18f;
+
+    // 血の粒と撃破時の粒子を、明るさごとの色で描き分ける。
+    const Vector4 kBurstBrightColor{ 0.66f, 0.018f, 0.010f, 0.77f };
+    const Vector4 kBurstDarkColor{ 0.32f, 0.004f, 0.003f, 0.83f };
+    const Vector4 kBurstLayerBrightColor{ 0.70f, 0.02f, 0.012f, 0.8f };
+    const Vector4 kBurstLayerDarkColor{ 0.30f, 0.004f, 0.003f, 0.86f };
+    const Vector4 kBurstClumpColor{ 0.42f, 0.005f, 0.003f, 0.72f };
+    const Vector4 kBurstFlashColor{ 0.95f, 0.29f, 0.08f, 0.68f };
+
+    // 死亡演出で背景をぼかしてから結果画面へ渡す時間。
+    const float kDeathBlurDelayFrames = 18.0f;
+    const float kDeathBlurRampFrames = 108.0f;
+    const int kDeathResultFrame = 150;
+
+    // 切り替え直前のフレームをゲームオーバーの背景にする。
+    const int kDeathCaptureFrame = kDeathResultFrame - 1;
+
+    // デモでの移動と敵に音を聞かせる進行。
+    const int kDemoOpeningFrames = 90;
+    const int kDemoSideSwitchFrame = 45;
+    const float kDemoOpeningSideSpeed = 0.035f;
+    const float kDemoOpeningForwardSpeed = 0.012f;
+    const float kDemoRushStopDistance = 0.8f;
+    const float kDemoRushSpeed = 0.065f;
+
+    // 作戦開始の文字を表示する時間と表示位置。
+    const float kMissionTitleFadeInFrames = 16.0f;
+    const float kMissionTitleFadeOutFrames = 24.0f;
+    const float kMissionTitleScaleGain = 0.04f;
+    const float kMissionTitleY = 225.0f;
+    const float kMissionTitleWidth = 640.0f;
+    const float kMissionTitleHeight = 100.0f;
+    const float kMissionUnderlineY = 267.0f;
+    const float kMissionUnderlineWidth = 480.0f;
+    const float kMissionUnderlineOpacity = 0.85f;
+
     // 合わせ目の緑の線が左右へ伸びる時間と、扉が開き切るまでの時間（60FPS）
     constexpr int kIntroSeamFrames = 8;
     constexpr int kIntroOpenFrames = 28;
@@ -41,7 +116,7 @@ void GamePlayScene::UpdateDeathSequence()
     if (playerDeadFrames_ == 1) { Logger::Log("[DeathSequence] Collapse started."); }
     // 敵とカメラはその場所に止め、プレイヤーが倒れる動作だけを進める。
     player_->Update(GetContext().camera);
-    constexpr float dt = 1.0f/60.0f;
+    constexpr float dt = FrameTiming::kSecondsPerFrame;
     if (particleSystem_) { particleSystem_->Update(dt); }
     if (bloodParticleSystem_) { bloodParticleSystem_->Update(dt); }
     if (grenadeSmokeParticleSystem_) { grenadeSmokeParticleSystem_->Update(dt); }
@@ -50,18 +125,18 @@ void GamePlayScene::UpdateDeathSequence()
     if (renderer) {
         // 倒れる動作へ入ったら赤い縁を徐々に消し、視界のぼかしへつなぐ。
         renderer->SetLowHealthWarning(0.0f);
-        const float progress = std::clamp((static_cast<float>(playerDeadFrames_)-18.0f)/108.0f,0.0f,1.0f);
+        const float progress = std::clamp((static_cast<float>(playerDeadFrames_)-kDeathBlurDelayFrames)/kDeathBlurRampFrames,0.0f,1.0f);
         renderer->SetDeathBlur(progress*progress*(3.0f-2.0f*progress));
         renderer->SetPostEffectType(PostEffectType::DeathBlur);
         renderer->SetVignetteIntensity(0.0f);
         renderer->SetPostEffectEnabled(PostEffectType::Vignette,false);
         renderer->StopShockwave();
         // 倒れ終わった画面を描画してから保存し、保存完了の次フレームで遷移する。
-        if (playerDeadFrames_ >= 149 && !renderer->HasDeathSceneCapture()) {
+        if (playerDeadFrames_ >= kDeathCaptureFrame && !renderer->HasDeathSceneCapture()) {
             renderer->RequestDeathSceneCapture();
         }
     }
-    if (playerDeadFrames_ >= 150 && (!renderer || renderer->HasDeathSceneCapture())) {
+    if (playerDeadFrames_ >= kDeathResultFrame && (!renderer || renderer->HasDeathSceneCapture())) {
         if (IsDemo()) {
             ShowDemoResult(std::make_unique<GameOverScene>());
             Logger::Log("[GameOverDemo] Game over displayed.");
@@ -93,13 +168,13 @@ void GamePlayScene::PrepareDemoRound()
     Vector3 spawn = origin;
     float bestDistance = 0.0f;
     // 周囲の8方向を壁と床に沿って調べ、展示用の敵を離れた見える場所へ置く。
-    for (int i = 0; i < 8; ++i) {
-        const float angle = static_cast<float>(i) * 0.78539816f;
-        const Vector3 movement{ std::sin(angle) * 5.0f, 0.0f, std::cos(angle) * 5.0f };
+    for (int i = 0; i < kDemoProbeDirectionCount; ++i) {
+        const float angle = static_cast<float>(i) * (2.0f * std::numbers::pi_v<float> / kDemoProbeDirectionCount);
+        const Vector3 movement{ std::sin(angle) * kDemoProbeDistance, 0.0f, std::cos(angle) * kDemoProbeDistance };
         const Vector3 candidate = BodyContact::Move(origin, movement, 1.0f, &wallColliders_, &floorColliders_);
         // 壁で横滑りした候補は使わず、接近できる直線上の床だけを選ぶ。
-        if (std::abs(candidate.x - origin.x - movement.x) > 0.1f ||
-            std::abs(candidate.z - origin.z - movement.z) > 0.1f) { continue; }
+        if (std::abs(candidate.x - origin.x - movement.x) > kDemoProbeTolerance ||
+            std::abs(candidate.z - origin.z - movement.z) > kDemoProbeTolerance) { continue; }
         bool onFloor = false;
         for (const auto& floor : floorColliders_) {
             if (floor.hasCollider && floor.type == "BOX" &&
@@ -120,7 +195,7 @@ void GamePlayScene::PrepareDemoRound()
         enemies_.push_back(std::move(enemy));
     } else {
         // 狭い開始地点では、元の配置の最寄りの敵へ近づく。
-        float nearest = 1.0e20f;
+        float nearest = kDemoInitialNearestDistance;
         for (const auto& enemy : enemies_) {
             const Vector3 position = enemy->GetWorldPosition();
             const float distance = (position.x-origin.x)*(position.x-origin.x) +
@@ -137,16 +212,16 @@ Vector3 GamePlayScene::UpdateDemoMovement()
     ++demoFrames_;
     if (!demoEnemy_) { return {}; }
     // 最初は少し横へ歩き、その後に敵へ近づいて通常の攻撃を受ける。
-    if (demoFrames_ <= 90) {
-        return { demoFrames_ <= 45 ? 0.035f : -0.035f, 0.0f, 0.012f };
+    if (demoFrames_ <= kDemoOpeningFrames) {
+        return { demoFrames_ <= kDemoSideSwitchFrame ? kDemoOpeningSideSpeed : -kDemoOpeningSideSpeed, 0.0f, kDemoOpeningForwardSpeed };
     }
-    if (demoFrames_ == 91) { demoEnemy_->OnHearSound(player_->GetWorldPosition()); }
+    if (demoFrames_ == kDemoOpeningFrames + 1) { demoEnemy_->OnHearSound(player_->GetWorldPosition()); }
     const Vector3 target = demoEnemy_->GetWorldPosition();
     const Vector3 position = player_->GetWorldPosition();
     const Vector3 direction{ target.x-position.x, 0.0f, target.z-position.z };
     const float distance = std::sqrt(direction.x*direction.x + direction.z*direction.z);
-    if (distance <= 0.8f) { return {}; }
-    return { direction.x/distance*0.065f, 0.0f, direction.z/distance*0.065f };
+    if (distance <= kDemoRushStopDistance) { return {}; }
+    return { direction.x/distance*kDemoRushSpeed, 0.0f, direction.z/distance*kDemoRushSpeed };
 }
 
 // クリアデモで、プレイヤーの照準とボスへの射撃を制御する。
@@ -225,7 +300,7 @@ void GamePlayScene::UpdateBossDefeatSequence()
     // 上下の黒帯を短くせり出させ、戦闘を止めたままボスを中央へ寄せる。
     constexpr float kBarHeight = 84.0f;
     constexpr int kBarOpenFrames = 14;
-    constexpr float kDeltaTime = 1.0f / 60.0f;
+    constexpr float kDeltaTime = FrameTiming::kSecondsPerFrame;
     const float progress = std::min(static_cast<float>(++bossDefeatFrame_) / kBarOpenFrames, 1.0f);
     const float height = kBarHeight * progress * progress * (3.0f - 2.0f * progress);
     bossDefeatBars_[0]->SetPosition({ 0.0f, 0.0f });
@@ -260,22 +335,22 @@ void GamePlayScene::EmitBossDeathBurst(const Boss& boss)
     constexpr float kTwoPi = 6.2831853f;
     const SphereCollider body = boss.GetCollider();
     Vector3 origin = body.center;
-    origin.y += body.radius * 0.34f;
+    origin.y += body.radius * kBurstOriginHeightScale;
     static std::mt19937 burstRandom{ std::random_device{}() };
     std::uniform_real_distribution<float> variation(0.0f, 1.0f);
     for (int index = 0; index < kBloodCount && bloodParticleSystem_; ++index) {
         const float angle = kTwoPi * (static_cast<float>(index) + variation(burstRandom)) / kBloodCount;
         const float x = std::cos(angle);
         const float z = std::sin(angle);
-        const float speed = 4.5f + 8.0f * variation(burstRandom);
-        const float size = 0.42f + 0.96f * variation(burstRandom);
-        const Vector3 spawn{ origin.x + x * 0.54f, origin.y + variation(burstRandom), origin.z + z * 0.54f };
+        const float speed = kBurstBaseSpeed + kBurstSpeedSpread * variation(burstRandom);
+        const float size = kBurstBaseSize + kBurstSizeSpread * variation(burstRandom);
+        const Vector3 spawn{ origin.x + x * kBurstSpawnRadius, origin.y + variation(burstRandom), origin.z + z * kBurstSpawnRadius };
         // 暗めの赤を混ぜ、透け方を少し抑えて血の色を濃くする。
-        const Vector4 color = index % 3 == 0 ? Vector4{ 0.66f, 0.018f, 0.010f, 0.77f }
-            : Vector4{ 0.32f, 0.004f, 0.003f, 0.83f };
+        const Vector4 color = index % kBrightBurstInterval == 0 ? kBurstBrightColor
+            : kBurstDarkColor;
         bloodParticleSystem_->Emit(spawn, { size, size, size },
-            { x * speed, 0.2f + 4.0f * variation(burstRandom), z * speed }, color,
-            0.46f + 0.38f * variation(burstRandom));
+            { x * speed, kBurstUpSpeed + kBurstUpSpeedSpread * variation(burstRandom), z * speed }, color,
+            kBurstBaseLifetime + kBurstLifetimeSpread * variation(burstRandom));
     }
     if (bloodParticleSystem_) {
         // 上下にも全方向へ飛ぶ血を、細かい飛沫から大きな塊まで大きさを変えて重ねる。
@@ -289,30 +364,30 @@ void GamePlayScene::EmitBossDeathBurst(const Boss& boss)
             for (int index = 0; index < layer.count; ++index) {
                 // 球面上のランダムな向きを作り、上向きを少し強めて噴き上がって見せる。
                 const float theta = kTwoPi * variation(burstRandom);
-                const float y = variation(burstRandom) * 1.6f - 0.6f;
+                const float y = variation(burstRandom) * kBurstLayerVerticalSpread - kBurstLayerDownOffset;
                 const float ring = std::sqrt((std::max)(0.0f, 1.0f - (std::min)(y * y, 1.0f)));
                 const Vector3 direction{ std::cos(theta) * ring, y, std::sin(theta) * ring };
                 const float speed = layer.minSpeed + (layer.maxSpeed - layer.minSpeed) * variation(burstRandom);
                 const float size = layer.minSize + (layer.maxSize - layer.minSize) * variation(burstRandom);
-                const Vector3 spawn{ origin.x + direction.x * body.radius * 0.4f,
-                    origin.y + direction.y * body.radius * 0.4f, origin.z + direction.z * body.radius * 0.4f };
-                const Vector4 color = index % 3 == 0 ? Vector4{ 0.70f, 0.02f, 0.012f, 0.8f }
-                    : Vector4{ 0.30f, 0.004f, 0.003f, 0.86f };
+                const Vector3 spawn{ origin.x + direction.x * body.radius * kBurstLayerSpawnScale,
+                    origin.y + direction.y * body.radius * kBurstLayerSpawnScale, origin.z + direction.z * body.radius * kBurstLayerSpawnScale };
+                const Vector4 color = index % kBrightBurstInterval == 0 ? kBurstLayerBrightColor
+                    : kBurstLayerDarkColor;
                 bloodParticleSystem_->Emit(spawn, { size, size, size },
                     { direction.x * speed, direction.y * speed + 1.0f, direction.z * speed }, color,
-                    layer.life * (0.75f + 0.6f * variation(burstRandom)));
+                    layer.life * (kBurstLayerMinLifetimeScale + kBurstLayerLifetimeVariation * variation(burstRandom)));
             }
         }
         // 敵の撃破と同じく、中央にしばらく残る大きな血煙を置く。
-        const float clump = body.radius * 1.1f;
+        const float clump = body.radius * kBurstClumpBodyScale;
         bloodParticleSystem_->Emit(origin, { clump, clump, clump }, { 0.0f, 0.3f, 0.0f },
-            { 0.42f, 0.005f, 0.003f, 0.72f }, 1.5f);
+            kBurstClumpColor, 1.5f);
     }
     if (particleSystem_) {
-        const float size = body.radius * 1.35f;
-        particleSystem_->Emit(origin, { size, size, size }, {}, { 0.95f, 0.29f, 0.08f, 0.68f }, 0.14f, 0.9f);
+        const float size = body.radius * kBurstFlashBodyScale;
+        particleSystem_->Emit(origin, { size, size, size }, {}, kBurstFlashColor, 0.14f, 0.9f);
     }
-    if (followCamera_) { followCamera_->StartShake(0.72f, 18); }
+    if (followCamera_) { followCamera_->StartShake(kVictoryShakePower, kVictoryShakeFrames); }
 }
 
 // ミッション開始時のカメラ移動と開始ラベルを更新する。
@@ -328,23 +403,23 @@ void GamePlayScene::UpdateMissionStart()
     GetContext().camera->Update();
 
     // 文字はカメラが引き始める頃に現れ、引き終わる前に消える。
-    const float fadeIn = std::clamp(static_cast<float>(missionStartFrame_ - kMissionPullbackStart) / 16.0f, 0.0f, 1.0f);
-    const float fadeOut = std::clamp(static_cast<float>(kMissionEndFrame - missionStartFrame_) / 24.0f, 0.0f, 1.0f);
+    const float fadeIn = std::clamp(static_cast<float>(missionStartFrame_ - kMissionPullbackStart) / kMissionTitleFadeInFrames, 0.0f, 1.0f);
+    const float fadeOut = std::clamp(static_cast<float>(kMissionEndFrame - missionStartFrame_) / kMissionTitleFadeOutFrames, 0.0f, 1.0f);
     const float alpha = fadeIn * fadeOut;
-    const float scale = 1.04f - 0.04f * ease;
-    missionStartLabel_->SetPosition({ WinApp::kClientWidth * 0.5f, 225.0f });
-    missionStartLabel_->SetSize({ 640.0f * scale, 100.0f * scale });
+    const float scale = 1.04f - kMissionTitleScaleGain * ease;
+    missionStartLabel_->SetPosition({ WinApp::kClientWidth * 0.5f, kMissionTitleY });
+    missionStartLabel_->SetSize({ kMissionTitleWidth * scale, kMissionTitleHeight * scale });
     missionStartLabel_->SetColor({ 0.96f, 0.96f, 0.94f, alpha });
     missionStartLabel_->Update();
-    missionStartLine_->SetPosition({ WinApp::kClientWidth * 0.5f, 267.0f });
-    missionStartLine_->SetSize({ 480.0f * (1.0f - std::pow(1.0f - fadeIn, 3.0f)), 2.0f });
-    missionStartLine_->SetColor({ 0.70f, 0.12f, 0.12f, alpha * 0.85f });
+    missionStartLine_->SetPosition({ WinApp::kClientWidth * 0.5f, kMissionUnderlineY });
+    missionStartLine_->SetSize({ kMissionUnderlineWidth * (1.0f - std::pow(1.0f - fadeIn, 3.0f)), 2.0f });
+    missionStartLine_->SetColor({ 0.70f, 0.12f, 0.12f, alpha * kMissionUnderlineOpacity });
     missionStartLine_->Update();
 
     // カメラ行列だけは全モデルへ反映し、位置やAIの時間は動かさない。
     player_->SuppressFireUntilRelease();
     UpdateWorldRenderOnly();
-    constexpr float dt = 1.0f / 60.0f;
+    constexpr float dt = FrameTiming::kSecondsPerFrame;
     if (particleSystem_) { particleSystem_->Update(dt); }
     if (bloodParticleSystem_) { bloodParticleSystem_->Update(dt); }
     if (grenadeSmokeParticleSystem_) { grenadeSmokeParticleSystem_->Update(dt); }
@@ -362,7 +437,7 @@ void GamePlayScene::UpdateIntroTransition()
     UpdateShutterFrame(++introFrame_);
     // 白緑の閃光は、扉を開ける演出で重ねる。
     const float openAge = static_cast<float>(std::max(0, introFrame_-kIntroSeamFrames));
-    const float flash = introFrame_ >= kIntroSeamFrames ? 0.24f*std::exp(-openAge*0.32f) : 0.0f;
+    const float flash = introFrame_ >= kIntroSeamFrames ? kIntroFlashOpacity*std::exp(-openAge*kIntroFlashDecay) : 0.0f;
     introFlash_->SetColor({ 0.65f, 1.0f, 0.76f, flash });
     introFlash_->Update();
 }
@@ -379,24 +454,24 @@ void GamePlayScene::UpdateShutterFrame(int frame)
         : 1.0f - std::pow(-2.0f * open + 2.0f, 3.0f) * 0.5f;
     // 線の太さぶん余分に開き、最後に画面へ線が残らないようにする
     const float centerY = WinApp::kClientHeight * 0.5f;
-    const float gap = openEase * (centerY + 4.0f);
+    const float gap = openEase * (centerY + kIntroSeamOverlap);
     // 中央の線は扉を開く時点から出し、扉が画面外へ出る頃には消す。
     const float edgeAlpha = frame >= kIntroSeamFrames
-        ? 1.0f-std::clamp((open-0.6f)/0.4f, 0.0f, 1.0f) : 0.0f;
+        ? 1.0f-std::clamp((open-kIntroSeamFadeStart)/kIntroSeamFadeSpan, 0.0f, 1.0f) : 0.0f;
     const float edgeWidth = WinApp::kClientWidth * seamEase;
     for (size_t i = 0; i < introDoors_.size(); ++i) {
         const float y = i == 0 ? centerY - gap : centerY + gap;
         introDoors_[i]->SetPosition({ 0.0f, y });
         introDoors_[i]->Update();
         introDoorEdges_[i]->SetPosition({ WinApp::kClientWidth * 0.5f, y });
-        introDoorEdges_[i]->SetSize({ edgeWidth, 3.0f });
+        introDoorEdges_[i]->SetSize({ edgeWidth, kIntroSeamThickness });
         // 発電機の起動完了と同じ緑で、合わせ目を光らせる
         introDoorEdges_[i]->SetColor({ 0.3f, 1.0f, 0.45f, edgeAlpha });
         introDoorEdges_[i]->Update();
         // 細い芯の周囲へ薄い緑を重ね、重い扉の縁が発光しているように見せる。
         introDoorGlows_[i]->SetPosition({ WinApp::kClientWidth*0.5f, y });
-        introDoorGlows_[i]->SetSize({ edgeWidth, 22.0f });
-        introDoorGlows_[i]->SetColor({ 0.12f, 0.8f, 0.3f, edgeAlpha*0.18f });
+        introDoorGlows_[i]->SetSize({ edgeWidth, kIntroGlowThickness });
+        introDoorGlows_[i]->SetColor({ 0.12f, 0.8f, 0.3f, edgeAlpha*kIntroGlowOpacity });
         introDoorGlows_[i]->Update();
     }
     // 扉が閉じているほど走査線を濃くする。

@@ -45,7 +45,7 @@ public:
 
 	// ComputeShader で作った変形済み頂点バッファを使って描画する
 	void DrawWithSkinnedVertexBuffer(const D3D12_VERTEX_BUFFER_VIEW& skinnedVertexBufferView,
-		const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f }, std::string_view hiddenMeshPrefix = {},
+		const Vector4& color = { 1.0f, 1.0f, 1.0f, 1.0f }, const std::string_view& hiddenMeshPrefix = {},
 		const MeshMaterialBuffer& meshMaterials = {});
 
 	// ComputeShader で作った変形済み頂点バッファを使って instancing 描画する

@@ -10,6 +10,31 @@
 #include "../../engine/input/Input.h"
 #include "../../engine/base/winapp/WinApp.h"
 #include "../../engine/particle/Particle.h"
+namespace {
+    // 弾本体は軌跡より小さくし、銃弾らしい真ちゅう色にする。
+    const Vector3 kBulletModelScale{ 0.045f, 0.045f, 0.12f };
+    const Vector4 kBulletModelColor{ 0.85f, 0.68f, 0.35f, 1.0f };
+}
+
+// 弾の軌跡に重ねる外光、炎、白い芯の太さと持続時間。
+const int kTrailGlowSpacing = 3;
+const float kTrailGlowScale = 0.60f;
+const float kTrailGlowLifetime = 0.06f;
+const float kTrailMinGreen = 0.22f;
+const float kTrailGreenGain = 0.40f;
+const float kTrailMinBlue = 0.015f;
+const float kTrailBlueGain = 0.065f;
+const float kTrailFlameScale = 0.30f;
+const float kTrailFlameOpacity = 0.32f;
+const float kTrailFlameLifetime = 0.11f;
+const float kTrailCoreScale = 0.10f;
+const float kTrailCoreLifetime = 0.045f;
+const float kTrailHeadScale = 0.38f;
+
+const Vector4 kTrailGlowColor{ 1.0f, 0.45f, 0.08f, 0.08f };
+const Vector4 kTrailCoreColor{ 1.0f, 0.95f, 0.72f, 0.32f };
+const Vector4 kTrailHeadColor{ 1.0f, 0.95f, 0.65f, 0.45f };
+
 
 void PlayerBullet::PrepareResources(Object3dCommon* object3dCommon)
 {
@@ -34,7 +59,7 @@ void PlayerBullet::Initialize(
     position_ = previousPosition_ = movementEnd_ = launchPosition_ = position;
     wallHitTime_ = 1.0f;
     isDead_ = wallHitPending_ = effectsPending_ = false;
-    lifeTime_ = 120;
+    lifeTime_ = kLifetimeFrames;
     sparkFrame_ = 0;
     shotNumber_ = shotNumber; // 前の発砲の番号や命中集計を引き継がない。
 
@@ -52,7 +77,7 @@ void PlayerBullet::Initialize(
     PrepareResources(object3dCommon);
 
     // 弾本体は小さく細長い形にし、発射炎より目立たないようにする。
-    object_->SetScale({ 0.045f, 0.045f, 0.12f });
+    object_->SetScale(kBulletModelScale);
 
     // 細長くしたZ軸を進行方向へ向け、銃口から下向きに撃つ場合も弾と軌跡をそろえる。
     float bulletAngle = std::atan2(velocity_.x, velocity_.z);
@@ -61,7 +86,7 @@ void PlayerBullet::Initialize(
     object_->SetRotate({ bulletPitch, bulletAngle, 0.0f });
 
     // 弾本体の金属色を少し明るくし、細い発光の芯と合わせて見やすくする。
-    object_->SetColor({ 0.85f, 0.68f, 0.35f, 1.0f });
+    object_->SetColor(kBulletModelColor);
     object_->SetLightingType(LightingType::HalfLambert);
 
     // 位置を設定する
@@ -136,35 +161,53 @@ void PlayerBullet::EmitWallImpact()
     // 壁の外へ火花を飛ばしながら、命中面に沿って左右と上へ散らす。
     const Vector3& outward = wallImpactSurface_.normal;
     const auto [side, up] = wallImpactSurface_.GetTangents();
-    const Vector3 sparkPosition = wallImpactSurface_.Offset(0.22f);
+    // 壁に当たったときに表面から広げる火花と閃光。
+    const float kWallSparkOffset = 0.22f;
+    const int kWallSparkCount = 10;
+    const int kWallSparkColumns = 5;
+    const float kWallSparkColumnSpacing = 0.35f;
+    const float kWallSparkUpSpeed = 0.8f;
+    const float kWallSparkUpSpeedIncrement = 0.08f;
+    const float kWallSparkOutwardSpeed = 2.5f;
+    const float kWallSparkLifetime = 0.18f;
+    const float kWallFlashOffset = 0.36f;
+    const float kWallFlashLifetime = 0.08f;
+
+    const Vector3 kWallSparkSize{ 0.12f, 0.12f, 0.12f };
+    const Vector4 kWallSparkBright{ 1.0f, 0.75f, 0.20f, 0.90f };
+    const Vector4 kWallSparkWarm{ 1.0f, 0.30f, 0.04f, 0.80f };
+    const Vector3 kWallFlashSize{ 0.55f, 0.55f, 0.55f };
+    const Vector4 kWallFlashColor{ 1.0f, 0.90f, 0.50f, 0.85f };
+
+    const Vector3 sparkPosition = wallImpactSurface_.Offset(kWallSparkOffset);
 
     // 火花の色を黄色とオレンジで交互に変える。
-    for (int index = 0; index < 10; ++index) {
+    for (int index = 0; index < kWallSparkCount; ++index) {
         const float sideOffset =
-            (static_cast<float>(index % 5) - 2.0f) * 0.35f;
-        const float upwardSpeed = 0.8f + index * 0.08f;
+            (static_cast<float>(index % kWallSparkColumns) - (kWallSparkColumns - 1) * 0.5f) * kWallSparkColumnSpacing;
+        const float upwardSpeed = kWallSparkUpSpeed + index * kWallSparkUpSpeedIncrement;
 
         particleSystem_->Emit(
             sparkPosition,
-            { 0.12f, 0.12f, 0.12f },
+            kWallSparkSize,
             {
-                outward.x * 2.5f + side.x * sideOffset + up.x * upwardSpeed,
-                outward.y * 2.5f + up.y * upwardSpeed,
-                outward.z * 2.5f + side.z * sideOffset + up.z * upwardSpeed
+                outward.x * kWallSparkOutwardSpeed + side.x * sideOffset + up.x * upwardSpeed,
+                outward.y * kWallSparkOutwardSpeed + up.y * upwardSpeed,
+                outward.z * kWallSparkOutwardSpeed + side.z * sideOffset + up.z * upwardSpeed
             },
             index % 2 == 0
-                ? Vector4{ 1.0f, 0.75f, 0.20f, 0.90f }
-                : Vector4{ 1.0f, 0.30f, 0.04f, 0.80f },
-            0.18f);
+                ? kWallSparkBright
+                : kWallSparkWarm,
+            kWallSparkLifetime);
     }
 
     // 大きい閃光も、壁の面から離して見える位置に置く。
     particleSystem_->Emit(
-        wallImpactSurface_.Offset(0.36f),
-        { 0.55f, 0.55f, 0.55f },
+        wallImpactSurface_.Offset(kWallFlashOffset),
+        kWallFlashSize,
         { 0.0f, 0.0f, 0.0f },
-        { 1.0f, 0.90f, 0.50f, 0.85f },
-        0.08f);
+        kWallFlashColor,
+        kWallFlashLifetime);
 }
 
 void PlayerBullet::Draw()
@@ -207,43 +250,43 @@ void PlayerBullet::EmitTrail(const Vector3& start, const Vector3& end)
 
         // 軌跡の周囲に大きく薄いオレンジ色の光を重ね、光のにじみを作る。
         // 3点に1回だけ出し、連射や散弾でも光が強くなりすぎないようにする。
-        if (index % 3 == 0) {
+        if (index % kTrailGlowSpacing == 0) {
             particleSystem_->Emit(
                 trailPosition,
-                { 0.60f * kVisualScale, 0.60f * kVisualScale, 0.60f * kVisualScale },
+                { kTrailGlowScale * kVisualScale, kTrailGlowScale * kVisualScale, kTrailGlowScale * kVisualScale },
                 { 0.0f, 0.0f, 0.0f },
-                { 1.0f, 0.45f, 0.08f, 0.08f },
-                0.06f, ShootingBloom::GetBulletTrailStrength());
+                kTrailGlowColor,
+                kTrailGlowLifetime, ShootingBloom::GetBulletTrailStrength());
         }
 
         // 後ろ側の赤橙色から先端側の黄色へ滑らかに変化させる
-        const float trailGreen = 0.22f + 0.40f * t;
-        const float trailBlue = 0.015f + 0.065f * t;
+        const float trailGreen = kTrailMinGreen + kTrailGreenGain * t;
+        const float trailBlue = kTrailMinBlue + kTrailBlueGain * t;
 
         // 粒子を少し大きくし、密に重ねて太めの一本線に見せる
         particleSystem_->Emit(
             trailPosition,
-            { 0.30f * kVisualScale, 0.30f * kVisualScale, 0.30f * kVisualScale },
+            { kTrailFlameScale * kVisualScale, kTrailFlameScale * kVisualScale, kTrailFlameScale * kVisualScale },
             { 0.0f, 0.0f, 0.0f },
-            { 1.0f, trailGreen, trailBlue, 0.32f },
-            0.11f, ShootingBloom::GetBulletTrailStrength());
+            { 1.0f, trailGreen, trailBlue, kTrailFlameOpacity },
+            kTrailFlameLifetime, ShootingBloom::GetBulletTrailStrength());
 
         // 細く短い白黄色の芯を重ね、周囲の薄い光との明るさの差を付ける。
         particleSystem_->Emit(
             trailPosition,
-            { 0.10f * kVisualScale, 0.10f * kVisualScale, 0.10f * kVisualScale },
+            { kTrailCoreScale * kVisualScale, kTrailCoreScale * kVisualScale, kTrailCoreScale * kVisualScale },
             { 0.0f, 0.0f, 0.0f },
-            { 1.0f, 0.95f, 0.72f, 0.32f },
-            0.045f, ShootingBloom::GetBulletTrailStrength());
+            kTrailCoreColor,
+            kTrailCoreLifetime, ShootingBloom::GetBulletTrailStrength());
     }
 
     // 軌跡の先端は白黄色へ寄せ、弾の現在位置が最も明るく見えるようにする。
     particleSystem_->Emit(
         end,
-        { 0.38f * kVisualScale, 0.38f * kVisualScale, 0.38f * kVisualScale },
+        { kTrailHeadScale * kVisualScale, kTrailHeadScale * kVisualScale, kTrailHeadScale * kVisualScale },
         { 0.0f, 0.0f, 0.0f },
-        { 1.0f, 0.95f, 0.65f, 0.45f },
-        0.045f, ShootingBloom::GetBulletTrailStrength());
+        kTrailHeadColor,
+        kTrailCoreLifetime, ShootingBloom::GetBulletTrailStrength());
 }
 
 void PlayerBullet::EmitSparks()
@@ -262,17 +305,32 @@ void PlayerBullet::EmitSparks()
     Vector3 sideDirection = { -direction.z, 0.0f, direction.x };
 
     // 発生方向が機械的に見えないよう左右の強さを交互に変える
-    float variation = ((sparkFrame_ / 2) % 2 == 0) ? 1.0f : 0.65f;
+    // 飛行中に出る大小の火花を発生位置と速度で調整する。
+    const float kSparkWeakVariation = 0.65f;
+    const float kBrightSparkSideOffset = 0.16f;
+    const float kBrightSparkUpOffset = 0.04f;
+    const float kWarmSparkSideOffset = 0.13f;
+    const float kWarmSparkDownOffset = 0.03f;
+    const float kBrightSparkSideSpeed = 2.8f;
+    const float kBrightSparkRearSpeed = 0.8f;
+    const float kBrightSparkUpSpeed = 0.8f;
+    const float kWarmSparkSideSpeed = 2.2f;
+    const float kWarmSparkDownSpeed = 0.35f;
+    const int kExtraSparkInterval = 4;
+    const float kExtraSparkSideSpeed = 0.8f;
+    const float kExtraSparkUpSpeed = 1.8f;
+
+    float variation = ((sparkFrame_ / 2) % 2 == 0) ? 1.0f : kSparkWeakVariation;
 
     Vector3 leftPosition = {
-        position_.x + sideDirection.x * 0.16f,
-        position_.y + 0.04f,
-        position_.z + sideDirection.z * 0.16f
+        position_.x + sideDirection.x * kBrightSparkSideOffset,
+        position_.y + kBrightSparkUpOffset,
+        position_.z + sideDirection.z * kBrightSparkSideOffset
     };
     Vector3 rightPosition = {
-        position_.x - sideDirection.x * 0.13f,
-        position_.y - 0.03f,
-        position_.z - sideDirection.z * 0.13f
+        position_.x - sideDirection.x * kWarmSparkSideOffset,
+        position_.y - kWarmSparkDownOffset,
+        position_.z - sideDirection.z * kWarmSparkSideOffset
     };
 
     // 左側へ剥がれる金色の火花
@@ -280,9 +338,9 @@ void PlayerBullet::EmitSparks()
         leftPosition,
         { 0.11f, 0.11f, 0.11f },
         {
-            sideDirection.x * 2.8f * variation - direction.x * 0.8f,
-            0.8f,
-            sideDirection.z * 2.8f * variation - direction.z * 0.8f
+            sideDirection.x * kBrightSparkSideSpeed * variation - direction.x * kBrightSparkRearSpeed,
+            kBrightSparkUpSpeed,
+            sideDirection.z * kBrightSparkSideSpeed * variation - direction.z * kBrightSparkRearSpeed
         },
         { 1.0f, 0.72f, 0.18f, 0.85f },
         0.16f);
@@ -292,22 +350,22 @@ void PlayerBullet::EmitSparks()
         rightPosition,
         { 0.085f, 0.085f, 0.085f },
         {
-            -sideDirection.x * 2.2f - direction.x * 1.0f,
-            -0.35f,
-            -sideDirection.z * 2.2f - direction.z * 1.0f
+            -sideDirection.x * kWarmSparkSideSpeed - direction.x * 1.0f,
+            -kWarmSparkDownSpeed,
+            -sideDirection.z * kWarmSparkSideSpeed - direction.z * 1.0f
         },
         { 1.0f, 0.38f, 0.06f, 0.78f },
         0.20f);
 
     // ときどき上方向へ小さな白黄色の火花を追加する
-    if ((sparkFrame_ % 4) == 0) {
+    if ((sparkFrame_ % kExtraSparkInterval) == 0) {
         particleSystem_->Emit(
             position_,
             { 0.07f, 0.07f, 0.07f },
             {
-                sideDirection.x * 0.8f,
-                1.8f,
-                sideDirection.z * 0.8f
+                sideDirection.x * kExtraSparkSideSpeed,
+                kExtraSparkUpSpeed,
+                sideDirection.z * kExtraSparkSideSpeed
             },
             { 1.0f, 0.9f, 0.45f, 0.9f },
             0.13f);
@@ -457,7 +515,10 @@ Vector3 PlayerBullet::GetMousePositionOnPlane(Camera* camera, Input* input, floa
     if (!GetMouseRay(camera, input, start, end)) { return { 0, height, 0 }; }
     const Vector3 delta{ end.x-start.x, end.y-start.y, end.z-start.z };
     // 指定した高さの平面へ、マウスから伸ばした線を交差させる。
-    if (std::abs(delta.y) <= 0.00001f) { return { start.x, height, start.z }; }
+    // 水平な区間では、飛行線を高さで割らず終点を求める。
+    const float kHeightInterpolationEpsilon = 0.00001f;
+
+    if (std::abs(delta.y) <= kHeightInterpolationEpsilon) { return { start.x, height, start.z }; }
     const float t = (height-start.y)/delta.y;
     return { start.x+delta.x*t, height, start.z+delta.z*t };
 }

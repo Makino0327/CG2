@@ -51,7 +51,10 @@ bool LevelHotReload::Update()
     // 同じ更新時刻が少し続いたら、書き込み完了とみなす
     stableFrameCount_++;
 
-    if (stableFrameCount_ < 10) {
+    // 保存途中のファイルを読まないよう、更新日時が安定するまで待つ。
+    constexpr int kStableFrames = 10;
+
+    if (stableFrameCount_ < kStableFrames) {
         return false;
     }
 

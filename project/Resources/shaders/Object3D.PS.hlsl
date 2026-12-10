@@ -39,6 +39,14 @@ cbuffer DissolveParameter : register(b4)
 };
 
 
+// アルファ抜きと銃口ライトの減衰・鏡面反射を調整する。
+static const float kAlphaCutoff = 0.1f;
+static const float kMuzzleDistanceEpsilon = 0.001f;
+static const float kMuzzleFalloff = 0.08f;
+static const float kHalfVectorEpsilon = 0.0001f;
+static const float kMuzzleSpecularExponent = 24.0f;
+static const float kMuzzleSpecularGain = 0.18f;
+
 struct PixelShaderOutput
 {
     float4 color : SV_TARGET0;
@@ -51,7 +59,7 @@ PixelShaderOutput main(VertexShaderOutput input)
     float4 uv = mul(float4(input.texcoord, 0, 1), gMaterial.uvTransform);
     float4 textureColor = gTexture.Sample(gSampler, uv.xy);
 
-    if (textureColor.a <= 0.1f)
+    if (textureColor.a <= kAlphaCutoff)
     {
         discard;
     }
@@ -120,17 +128,17 @@ PixelShaderOutput main(VertexShaderOutput input)
         if (gMuzzleLightIntensity > 0.0f) {
             float3 toMuzzle = gMuzzleLightPosition - input.worldPosition;
             float distanceToMuzzle = length(toMuzzle);
-            float3 muzzleDirection = toMuzzle / max(distanceToMuzzle, 0.001f);
-            float rangeFalloff = saturate(1.0f - distanceToMuzzle / max(gMuzzleLightRadius, 0.001f));
+            float3 muzzleDirection = toMuzzle / max(distanceToMuzzle, kMuzzleDistanceEpsilon);
+            float rangeFalloff = saturate(1.0f - distanceToMuzzle / max(gMuzzleLightRadius, kMuzzleDistanceEpsilon));
             float attenuation = rangeFalloff * rangeFalloff /
-                (1.0f + distanceToMuzzle * distanceToMuzzle * 0.08f);
+                (1.0f + distanceToMuzzle * distanceToMuzzle * kMuzzleFalloff);
             float diffuse = saturate(dot(normal, muzzleDirection));
 
             // 暗い銃にも発射光の反射が見えるよう、面の明るさに小さなハイライトを加える。
             float3 halfVector = muzzleDirection - cameraToPosition;
-            halfVector *= rsqrt(max(dot(halfVector, halfVector), 0.0001f));
-            float specular = pow(saturate(dot(normal, halfVector)), 24.0f) * diffuse;
-            finalColor += (baseColor * diffuse + 0.18f * specular) * gMuzzleLightColor *
+            halfVector *= rsqrt(max(dot(halfVector, halfVector), kHalfVectorEpsilon));
+            float specular = pow(saturate(dot(normal, halfVector)), kMuzzleSpecularExponent) * diffuse;
+            finalColor += (baseColor * diffuse + kMuzzleSpecularGain * specular) * gMuzzleLightColor *
                 gMuzzleLightIntensity * attenuation;
         }
     }

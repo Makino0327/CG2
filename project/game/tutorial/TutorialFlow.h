@@ -3,7 +3,9 @@
 // 課題の実行・クリア表示・再挑戦表示・完了待ちを状態クラスで管理する。
 class TutorialFlow {
 public:
-    static constexpr int kStepCount = 7;
+    // マップのドア番号・表示順に対応するチュートリアルの工程。
+    enum Step : int { kWalkStep = 1, kKnifeStep, kAmmoStep, kShootingStep, kGrenadeStep, kGeneratorStep, kPortalStep };
+    static constexpr int kStepCount = kPortalStep;
     static constexpr int kClearNoticeFrames = 110; // クリア表示後に次の課題へ進む時間。
     static constexpr int kRetryNoticeFrames = 150; // 再挑戦のお知らせを表示する時間。
     static constexpr int kFinishFrames = 240; // 完了表示後にタイトルへ戻るまでの時間。
@@ -98,7 +100,7 @@ private:
         if (frames > 0) { noticeDuration_ = frames; }
     }
     const State* state_ = &GetState<ActiveState>();
-    int step_ = 1;
+    int step_ = kWalkStep;
     int clearedStep_ = 0;
     int stepAge_ = 0;
     Notice notice_ = Notice::None;

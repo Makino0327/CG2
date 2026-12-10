@@ -1,4 +1,5 @@
 #include "ResultScene.h"
+#include "../../engine/base/winapp/WinApp.h"
 #include <algorithm>
 #include "../../engine/utils/Logger.h"
 #include <cassert>
@@ -102,9 +103,10 @@ void ResultScene::ChangeState(const State& state) { state_ = &state; }
 bool ResultScene::IsLeaving() const { return state_->IsLeaving(); }
 ResultScene::~ResultScene() = default;
 
-void ResultScene::ConfigureMenu(const MenuLayout& layout, std::initializer_list<Action> actions, int demoConfirmFrame) {
+void ResultScene::ConfigureMenu(const MenuLayout& layout, const std::initializer_list<Action>& actions, int demoConfirmFrame) {
     // 配置と移動先をまとめて設定し、部分的な変更で不整合を作らない。
     menuLayout_ = layout;
+    // メニューで後から使う移動先をメンバーに保存する。
     buttonActions_ = actions;
     demoConfirmFrame_ = demoConfirmFrame;
 }
@@ -139,7 +141,7 @@ Sprite* ResultScene::CreateLabel(const Vector2& textureLeftTop, const Vector2& t
 
 Sprite* ResultScene::CreateBackground(const Vector4& color) {
     // 背景は派生側で先に描くため、共通の前景描画から除外する。
-    background_ = CreateUiRect({0,0}, {1280,720}, color);
+    background_ = CreateUiRect({0,0}, {WinApp::kClientWidth, WinApp::kClientHeight}, color);
     return background_;
 }
 

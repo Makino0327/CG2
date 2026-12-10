@@ -1,4 +1,5 @@
 ﻿#include "GamePlayScene.h"
+#include "../../engine/utils/FrameTiming.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,14 @@
 #include "../../game/camera/Camera.h"
 
 namespace {
+    // 画面に配置するスプライトやモデルの大きさ・色・姿勢。
+    const Vector4 kGeneratorUiPanelColor{ 0.02f, 0.025f, 0.03f, 0.88f };
+    const Vector4 kGeneratorGaugeFrameColor{ 0.75f, 0.75f, 0.65f, 1.0f };
+    const Vector4 kGeneratorGaugeBackgroundColor{ 0.08f, 0.09f, 0.1f, 1.0f };
+
+    // 画像に並ぶ発電機ラベルの1行分。
+    constexpr Vector2 kGeneratorLabelTextureSize{ 512.0f, 64.0f };
+
 
     // Eキーの受付、進捗の判定、円の描画に同じ半径を使う。
     constexpr float kGeneratorRangeRadius = 8.0f;
@@ -103,7 +112,7 @@ bool GamePlayScene::CheckBossTeleport()
         ReloadLevel(false);
 
         reloadNoticeText_ = "Teleported to " + levelFilePath_;
-        reloadNoticeFrameCount_ = 180;
+        reloadNoticeFrameCount_ = kReloadNoticeFrames;
         return true;
     }
 
@@ -121,16 +130,16 @@ void GamePlayScene::InitializeGeneratorUi()
         return sprite;
     };
     generatorUiPanel_ = createSprite("Resources/white2x2.png");
-    generatorUiPanel_->SetColor({ 0.02f, 0.025f, 0.03f, 0.88f });
+    generatorUiPanel_->SetColor(kGeneratorUiPanelColor);
     generatorGaugeFrame_ = createSprite("Resources/white2x2.png");
-    generatorGaugeFrame_->SetColor({ 0.75f, 0.75f, 0.65f, 1.0f });
+    generatorGaugeFrame_->SetColor(kGeneratorGaugeFrameColor);
     generatorGaugeBackground_ = createSprite("Resources/white2x2.png");
-    generatorGaugeBackground_->SetColor({ 0.08f, 0.09f, 0.1f, 1.0f });
+    generatorGaugeBackground_->SetColor(kGeneratorGaugeBackgroundColor);
     generatorGaugeFill_ = createSprite("Resources/white2x2.png");
 
     // 日本語ラベルは画像から切り出し、ImGuiを使わない構成でも表示する
     generatorUiLabel_ = createSprite("Resources/generator/interaction_labels.png");
-    generatorUiLabel_->SetTextureSize({ 512.0f, 64.0f });
+    generatorUiLabel_->SetTextureSize(kGeneratorLabelTextureSize);
 }
 
 // 操作できる発電機を探し、起動操作と進捗の表示を更新する。
@@ -366,7 +375,7 @@ void GamePlayScene::UpdateTeleporterEffects()
         return;
     }
 
-    constexpr float kDeltaTime = 1.0f / 60.0f;
+    constexpr float kDeltaTime = FrameTiming::kSecondsPerFrame;
     constexpr float kTwoPi = 6.28318530f;
     // 螺旋の本数・回転速度・上昇速度
     constexpr int kSpiralArmCount = 3;
@@ -375,10 +384,20 @@ void GamePlayScene::UpdateTeleporterEffects()
     constexpr float kLifeTime = 1.1f;
     teleporterEffectTime_ += kDeltaTime;
 
+    // テレポーターのリングを床から浮かせて周囲を回転させる。
+    const float kTeleportRingPadding = 0.3f;
+    const float kTeleportRingFloorOffset = 0.1f;
+    const float kTeleportTangentSpeed = 1.2f;
+    const float kTeleportOuterParticleSize = 0.45f;
+    const Vector4 kTeleportOuterColor{ 0.2f, 0.6f, 1.0f, 0.85f };
+    const float kTeleportInnerParticleSize = 0.2f;
+    const Vector4 kTeleportInnerColor{ 0.85f, 0.95f, 1.0f, 1.0f };
+    const float kTeleportInnerLifetimeScale = 0.8f;
+
     for (const BossTeleportData& teleport : bossTeleports_) {
         // テレポーターの外周を回る半径と、足元の高さ
-        const float radius = std::max(teleport.size.x, teleport.size.z) * 0.5f + 0.3f;
-        const float baseY = teleport.center.y - teleport.size.y * 0.5f + 0.1f;
+        const float radius = std::max(teleport.size.x, teleport.size.z) * 0.5f + kTeleportRingPadding;
+        const float baseY = teleport.center.y - teleport.size.y * 0.5f + kTeleportRingFloorOffset;
 
         for (int arm = 0; arm < kSpiralArmCount; ++arm) {
             // 発生位置を毎フレーム回転させ、上へ昇るくるくるした螺旋を作る
@@ -388,13 +407,13 @@ void GamePlayScene::UpdateTeleporterEffects()
             const float s = std::sin(angle);
             const Vector3 position{ teleport.center.x + c * radius, baseY, teleport.center.z + s * radius };
             // 回転方向(接線)へ少し流しながら上昇させる
-            const Vector3 velocity{ -s * radius * 1.2f, kRiseSpeed, c * radius * 1.2f };
+            const Vector3 velocity{ -s * radius * kTeleportTangentSpeed, kRiseSpeed, c * radius * kTeleportTangentSpeed };
 
-            particleSystem_->Emit(position, { 0.45f, 0.45f, 0.45f }, velocity,
-                { 0.2f, 0.6f, 1.0f, 0.85f }, kLifeTime);
+            particleSystem_->Emit(position, { kTeleportOuterParticleSize, kTeleportOuterParticleSize, kTeleportOuterParticleSize }, velocity,
+                kTeleportOuterColor, kLifeTime);
             // 中心に白い光を重ねて青い粒を目立たせる
-            particleSystem_->Emit(position, { 0.2f, 0.2f, 0.2f }, velocity,
-                { 0.85f, 0.95f, 1.0f, 1.0f }, kLifeTime * 0.8f);
+            particleSystem_->Emit(position, { kTeleportInnerParticleSize, kTeleportInnerParticleSize, kTeleportInnerParticleSize }, velocity,
+                kTeleportInnerColor, kLifeTime * kTeleportInnerLifetimeScale);
         }
     }
 }
@@ -455,36 +474,49 @@ void GamePlayScene::DrawGeneratorUi()
         GetGeneratorDistanceSqXZ(player_->GetWorldPosition(), generator.rangeCenter)
             > kGeneratorRangeRadiusSq;
     const float centerX = static_cast<float>(WinApp::kClientWidth) * 0.5f;
-    const float topY = static_cast<float>(WinApp::kClientHeight) - 150.0f;
+    // 発電機の操作パネルと進捗ゲージの表示寸法。
+    const float kGeneratorPanelBottomOffset = 150.0f;
+    const float kGeneratorPanelWidth = 400.0f;
+    const float kGeneratorLabelTopOffset = 10.0f;
+    const float kGeneratorGaugeFrameTop = 66.0f;
+    const float kGeneratorGaugeTop = 68.0f;
+    const float kGeneratorGaugeWidth = 320.0f;
+    const float kGeneratorGaugeHeight = 14.0f;
+    const float kGeneratorGaugeFrameWidth = 324.0f;
+    const float kGeneratorGaugeFrameHeight = 18.0f;
+
+    const Vector2 kGeneratorLabelSize{ 360.0f, 45.0f };
+
+    const float topY = static_cast<float>(WinApp::kClientHeight) - kGeneratorPanelBottomOffset;
 
     // 画面下中央に操作案内を表示し、起動を始めたらその下へメーターを出す
     GetContext().spriteCommon->CommonDrawSetting();
-    generatorUiPanel_->SetPosition({ centerX - 200.0f, topY });
-    generatorUiPanel_->SetSize({ 400.0f, style.panelHeight });
+    generatorUiPanel_->SetPosition({ centerX - kGeneratorPanelWidth * 0.5f, topY });
+    generatorUiPanel_->SetSize({ kGeneratorPanelWidth, style.panelHeight });
     generatorUiPanel_->Update();
     generatorUiPanel_->Draw();
 
     const float labelRow = isPaused ? kGeneratorPausedLabelRow : style.labelRow;
-    generatorUiLabel_->SetTextureLeftTop({ 0.0f, labelRow * 64.0f });
-    generatorUiLabel_->SetPosition({ centerX - 180.0f, topY + 10.0f });
-    generatorUiLabel_->SetSize({ 360.0f, 45.0f });
+    generatorUiLabel_->SetTextureLeftTop({ 0.0f, labelRow * kGeneratorLabelTextureSize.y });
+    generatorUiLabel_->SetPosition({ centerX - kGeneratorLabelSize.x * 0.5f, topY + kGeneratorLabelTopOffset });
+    generatorUiLabel_->SetSize(kGeneratorLabelSize);
     generatorUiLabel_->SetColor(style.labelColor);
     generatorUiLabel_->Update();
     generatorUiLabel_->Draw();
 
     if (state != GeneratorActivation::State::Idle) {
         // メーターは左から右へ伸び、起動完了時は満タンの緑色にする
-        generatorGaugeFrame_->SetPosition({ centerX - 162.0f, topY + 66.0f });
-        generatorGaugeFrame_->SetSize({ 324.0f, 18.0f });
+        generatorGaugeFrame_->SetPosition({ centerX - kGeneratorGaugeFrameWidth * 0.5f, topY + kGeneratorGaugeFrameTop });
+        generatorGaugeFrame_->SetSize({ kGeneratorGaugeFrameWidth, kGeneratorGaugeFrameHeight });
         generatorGaugeFrame_->Update();
         generatorGaugeFrame_->Draw();
-        generatorGaugeBackground_->SetPosition({ centerX - 160.0f, topY + 68.0f });
-        generatorGaugeBackground_->SetSize({ 320.0f, 14.0f });
+        generatorGaugeBackground_->SetPosition({ centerX - kGeneratorGaugeWidth * 0.5f, topY + kGeneratorGaugeTop });
+        generatorGaugeBackground_->SetSize({ kGeneratorGaugeWidth, kGeneratorGaugeHeight });
         generatorGaugeBackground_->Update();
         generatorGaugeBackground_->Draw();
         if (activation.GetProgress() > 0.0f) {
-            generatorGaugeFill_->SetPosition({ centerX - 160.0f, topY + 68.0f });
-            generatorGaugeFill_->SetSize({ 320.0f * activation.GetProgress(), 14.0f });
+            generatorGaugeFill_->SetPosition({ centerX - kGeneratorGaugeWidth * 0.5f, topY + kGeneratorGaugeTop });
+            generatorGaugeFill_->SetSize({ kGeneratorGaugeWidth * activation.GetProgress(), kGeneratorGaugeHeight });
             generatorGaugeFill_->SetColor(style.gaugeColor);
             generatorGaugeFill_->Update();
             generatorGaugeFill_->Draw();

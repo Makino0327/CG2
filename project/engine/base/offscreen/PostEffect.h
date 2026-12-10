@@ -5,6 +5,16 @@
 #include "../srv/SrvManager.h"
 #include "Bloom.h"
 
+namespace PostEffectBinding {
+    // ポストエフェクトのルートシグネチャと描画コマンドが同じ順序を共有する。
+    enum Parameter : UINT {
+        kColorTexture, kDepthTexture, kMaskTexture,
+        kBlur, kDissolve, kRandomNoise, kShockwave, kVignette, kParameterCount
+    };
+    inline constexpr UINT kConstantBufferCount = kParameterCount - kBlur;
+    inline constexpr UINT kFullscreenTriangleVertexCount = 3;
+}
+
 // 一回の描画に必要な入力だけを渡し、描画管理クラス全体への依存を避ける。
 struct PostEffectDrawContext {
     ID3D12GraphicsCommandList* commandList;
@@ -29,7 +39,7 @@ public:
 class SinglePassPostEffect final : public IPostEffect {
 public:
     SinglePassPostEffect(ID3D12RootSignature* root, ID3D12PipelineState* pipeline,
-        const std::array<D3D12_GPU_VIRTUAL_ADDRESS,5>& constants, bool requiresDepth)
+        const std::array<D3D12_GPU_VIRTUAL_ADDRESS, PostEffectBinding::kConstantBufferCount>& constants, bool requiresDepth)
         : root_(root), pipeline_(pipeline), constants_(constants), requiresDepth_(requiresDepth) {}
     bool RequiresDepthTexture() const override { return requiresDepth_; }
     void Draw(const PostEffectDrawContext& context) override {
@@ -44,18 +54,18 @@ public:
         list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         ID3D12DescriptorHeap* heaps[] = {context.srvManager->GetDescriptorHeap()};
         list->SetDescriptorHeaps(1, heaps);
-        context.srvManager->SetGraphicsRootDescriptorTable(0,context.inputSrvIndex);
-        context.srvManager->SetGraphicsRootDescriptorTable(1,context.depthSrvIndex);
-        context.srvManager->SetGraphicsRootDescriptorTable(2,context.maskSrvIndex);
+        context.srvManager->SetGraphicsRootDescriptorTable(PostEffectBinding::kColorTexture, context.inputSrvIndex);
+        context.srvManager->SetGraphicsRootDescriptorTable(PostEffectBinding::kDepthTexture, context.depthSrvIndex);
+        context.srvManager->SetGraphicsRootDescriptorTable(PostEffectBinding::kMaskTexture, context.maskSrvIndex);
         for (uint32_t index = 0; index < constants_.size(); ++index) {
-            list->SetGraphicsRootConstantBufferView(index+3,constants_[index]);
+            list->SetGraphicsRootConstantBufferView(PostEffectBinding::kBlur + index, constants_[index]);
         }
-        list->DrawInstanced(3,1,0,0);
+        list->DrawInstanced(PostEffectBinding::kFullscreenTriangleVertexCount, 1, 0, 0);
     }
 private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_;
-    std::array<D3D12_GPU_VIRTUAL_ADDRESS,5> constants_;
+    std::array<D3D12_GPU_VIRTUAL_ADDRESS, PostEffectBinding::kConstantBufferCount> constants_;
     bool requiresDepth_;
 };
 

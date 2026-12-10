@@ -1,4 +1,5 @@
 ﻿#include "GamePlayScene.h"
+#include "../../engine/utils/FrameTiming.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,6 +14,22 @@
 #include "../../game/camera/Camera.h"
 #include "../../game/collision/BodyContact.h"
 #include "../../game/player/PlayerBullet.h"
+#include "../../game/player/ShootingBloom.h"
+
+namespace {
+    // ナイフの斬撃の形と、グレネードの爆発で起こる画面の歪み。
+    const float kSlashThinAxis = 0.28f;
+    const float kSlashLongAxis = 1.95f;
+    const float kGrenadeShockwaveDuration = 0.28f;
+    const float kGrenadeShockwaveRadius = 0.22f;
+
+    // ボス戦でプレイヤーが被弾した際のカメラ揺れ。
+    const float kBossHitShakePower = 0.40f;
+    const int kBossHitShakeFrames = 12;
+
+    // 一度の更新で接触を解消する反復回数の上限。
+    const int kBodyContactPassCount = 4;
+}
 
 // 近接攻撃の位置に縦または横の斬撃エフェクトを出す。
 void GamePlayScene::EmitMeleeSlashEffect(const Vector3& position)
@@ -25,8 +42,8 @@ void GamePlayScene::EmitMeleeSlashEffect(const Vector3& position)
     std::uniform_int_distribution<int> randomDirection(0, 1);
     const bool isVerticalSlash = randomDirection(randomEngine) == 0;
     const Vector3 slashScale = isVerticalSlash
-        ? Vector3{ 0.28f, 1.95f, 0.28f }
-        : Vector3{ 1.95f, 0.28f, 0.28f };
+        ? Vector3{ kSlashThinAxis, kSlashLongAxis, kSlashThinAxis }
+        : Vector3{ kSlashLongAxis, kSlashThinAxis, kSlashThinAxis };
 
     // エンジン側を変えず、縦長か横長かをランダムに切り替える
     particleSystem_->Emit(
@@ -146,7 +163,7 @@ void GamePlayScene::StartBulletShockwaves()
 
         // 画面上の弾の発射位置を中心にポストエフェクトの歪みを始める
         // 銃の衝撃波は短い時間で広げて、前より速く見せる
-        GetContext().offscreenRenderer->SetShockwaveDuration(0.16f);
+        GetContext().offscreenRenderer->SetShockwaveDuration(ShootingBloom::kShotShockwaveSeconds);
         GetContext().offscreenRenderer->StartShockwave(shockwaveUV);
     }
 }
@@ -173,8 +190,8 @@ void GamePlayScene::CheckGrenadeExplosions()
                 GetContext().camera->GetViewProjectionMatrix(),
                 grenadeShockwaveUV)) {
                 // グレネードの衝撃波は通常時間に戻して、大きさだけ個別に変える
-                GetContext().offscreenRenderer->SetShockwaveDuration(0.28f);
-                GetContext().offscreenRenderer->StartShockwave(grenadeShockwaveUV, 0.22f);
+                GetContext().offscreenRenderer->SetShockwaveDuration(kGrenadeShockwaveDuration);
+                GetContext().offscreenRenderer->StartShockwave(grenadeShockwaveUV, kGrenadeShockwaveRadius);
             }
         }
 
@@ -236,7 +253,7 @@ void GamePlayScene::CheckCollisions()
     }
 
     // 無敵時間中も接触補正を続け、複数の敵との重なりを反復して解消する。
-    for (int pass = 0; pass < 4; ++pass) {
+    for (int pass = 0; pass < kBodyContactPassCount; ++pass) {
         for (auto& enemy : enemies_) {
             if (enemy->IsDead() || player_->IsDead()) { continue; }
             SphereCollider playerCollider = player_->GetCollider();
@@ -289,7 +306,7 @@ void GamePlayScene::CheckCollisions()
     for (const auto& boss : bosses_) {
         if (!player_->IsDead() && boss->IsAttackHit(player_->GetCollider())) {
             // ボスの攻撃も、通常の被弾と同じノイズを使う。
-            ApplyPlayerDamage(boss->GetCollider().center,0.40f,12);
+            ApplyPlayerDamage(boss->GetCollider().center,kBossHitShakePower,kBossHitShakeFrames);
         }
     }
 
@@ -308,7 +325,7 @@ void GamePlayScene::UpdateEnemyCorpses()
     }
 
     // 死体の有無にかかわらず、床へ移した血だまりを広げる。
-    constexpr float kDeltaTime = 1.0f / 60.0f;
+    constexpr float kDeltaTime = FrameTiming::kSecondsPerFrame;
     for (const auto& bloodPool : enemyBloodPools_) { bloodPool->Update(kDeltaTime); }
 
     // 血だまりをシーンに移してから、画面外に出た古い死体を削除する。
@@ -337,7 +354,10 @@ void GamePlayScene::ResolveEnemyOverlap()
             float distanceSq = diff.x * diff.x + diff.z * diff.z;
             float radiusSum = enemies_[i]->GetBodyRadius() + enemies_[j]->GetBodyRadius();
 
-            if (distanceSq <= 0.0001f) {
+            // 敵の中心が重なったときは、決めた軸で押し戻す。
+            const float kEnemyContactEpsilonSquared = 0.0001f;
+
+            if (distanceSq <= kEnemyContactEpsilonSquared) {
                 diff = { 1.0f, 0.0f, 0.0f };
                 distanceSq = 1.0f;
             }

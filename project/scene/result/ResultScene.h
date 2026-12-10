@@ -40,7 +40,7 @@ protected:
     enum class Action { Title, Restart };
     // 配置の違いは振る舞いではないため、設定データとして受け取る。
     struct MenuLayout { float x; float y; float width; float height; float spacing; };
-    void ConfigureMenu(const MenuLayout& layout, std::initializer_list<Action> actions, int demoConfirmFrame);
+    void ConfigureMenu(const MenuLayout& layout, const std::initializer_list<Action>& actions, int demoConfirmFrame);
     Sprite* CreateUiRect(const Vector2& position, const Vector2& size, const Vector4& color);
     Sprite* CreateLabel(const Vector2& textureLeftTop, const Vector2& textureSize,
         const Vector2& position, const Vector2& size, const char* texture);

@@ -112,7 +112,7 @@ void GamePlayScene::ReloadLevel(bool isManualReload)
         reloadNoticeText_ = "Level reloaded automatically";
     }
 
-    reloadNoticeFrameCount_ = 180;
+    reloadNoticeFrameCount_ = kReloadNoticeFrames;
 }
 
 // 初回ロード用にJSONを読み、配置の一覧と経路探索の接続情報を準備する。

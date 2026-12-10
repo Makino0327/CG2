@@ -28,12 +28,32 @@ namespace HitEffects {
             { 0.68f, 0.025f, 0.012f, 0.45f },
         }};
 
+        // 着弾点から外へ飛ぶ粒子に、位置・速度・寿命のばらつきを付ける。
+        const float kSideOffsetLimit = 0.38f;
+        const float kHeightOffsetBelow = 0.28f;
+        const float kHeightOffsetAbove = 0.38f;
+        const float kDepthOffsetLimit = 0.22f;
+        const float kMinParticleScale = 0.55f;
+        const int kForwardVariationSteps = 6;
+        const int kLifetimeVariationSteps = 6;
+        const int kSideVariationSteps = 5;
+        const int kUpVariationSteps = 7;
+        const float kForwardPower = 1.2f;
+        const float kForwardPowerStep = 0.18f;
+        const float kSidePower = 0.65f;
+        const float kSidePowerStep = 0.12f;
+        const float kUpPower = 0.25f;
+        const float kUpPowerStep = 0.16f;
+        const float kMinParticleLifetime = 0.28f;
+        const float kLifetimeStep = 0.045f;
+        const float kSurfaceClearance = 0.15f;
+
         // 粒子が同じ位置に重ならないよう発生位置をランダムに散らす
         static std::mt19937 randomEngine(std::random_device{}());
-        std::uniform_real_distribution<float> sideOffsetDistribution(-0.38f, 0.38f);
-        std::uniform_real_distribution<float> heightOffsetDistribution(-0.28f, 0.38f);
-        std::uniform_real_distribution<float> depthOffsetDistribution(0.0f, 0.22f);
-        std::uniform_real_distribution<float> sizeDistribution(0.55f, 1.0f);
+        std::uniform_real_distribution<float> sideOffsetDistribution(-kSideOffsetLimit, kSideOffsetLimit);
+        std::uniform_real_distribution<float> heightOffsetDistribution(-kHeightOffsetBelow, kHeightOffsetAbove);
+        std::uniform_real_distribution<float> depthOffsetDistribution(0.0f, kDepthOffsetLimit);
+        std::uniform_real_distribution<float> sizeDistribution(kMinParticleScale, 1.0f);
 
         for (int index = 0; index < kBloodParticleCount; ++index) {
             float ratio = static_cast<float>(index) /
@@ -41,9 +61,9 @@ namespace HitEffects {
 
             // -1.0から1.0へ変化させて左右へ広げる
             float sideRatio = ratio * 2.0f - 1.0f;
-            float forwardPower = 1.2f + 0.18f * static_cast<float>(index % 6);
-            float sidePower = sideRatio * (0.65f + 0.12f * static_cast<float>(index % 5));
-            float upwardPower = 0.25f + 0.16f * static_cast<float>(index % 7);
+            float forwardPower = kForwardPower + kForwardPowerStep * static_cast<float>(index % kForwardVariationSteps);
+            float sidePower = sideRatio * (kSidePower + kSidePowerStep * static_cast<float>(index % kSideVariationSteps));
+            float upwardPower = kUpPower + kUpPowerStep * static_cast<float>(index % kUpVariationSteps);
 
             Vector3 velocity = {
                 outward.x * forwardPower + side.x * sidePower + up.x * upwardPower,
@@ -52,12 +72,12 @@ namespace HitEffects {
             };
 
             float size = sizeDistribution(randomEngine);
-            float lifeTime = 0.28f + 0.045f * static_cast<float>(index % 6);
+            float lifeTime = kMinParticleLifetime + kLifetimeStep * static_cast<float>(index % kLifetimeVariationSteps);
 
             float sideOffset = sideOffsetDistribution(randomEngine);
             float heightOffset = heightOffsetDistribution(randomEngine);
             // 粒子の大きさに応じて余白を取り、最初のフレームから体の外へ出す。
-            const Vector3 spawnBase = surface.Offset(size * 0.5f + 0.15f + depthOffsetDistribution(randomEngine));
+            const Vector3 spawnBase = surface.Offset(size * 0.5f + kSurfaceClearance + depthOffsetDistribution(randomEngine));
 
             Vector3 spawnPosition = {
                 spawnBase.x + side.x * sideOffset + up.x * heightOffset,
@@ -75,14 +95,23 @@ namespace HitEffects {
                 lifeTime);
         }
 
+        // 大きい血の粒を体から離して見えやすくする。
+        const float kLargeParticleOffset = 0.70f;
+        const float kLargeParticleSize = 1.1f;
+        const float kLargeParticleOutwardSpeed = 0.7f;
+        const float kLargeParticleUpSpeed = 0.3f;
+        const float kLargeParticleLifetime = 0.22f;
+
+        const Vector4 kLargeParticleColor{ 0.38f, 0.008f, 0.005f, 0.48f };
+
         // 大きな粒はさらに外へ離し、胴体で隠れにくくする。
         bloodParticleSystem->Emit(
-            surface.Offset(0.70f),
-            { 1.1f, 1.1f, 1.1f },
-            { outward.x * 0.7f + up.x * 0.3f, outward.y * 0.7f + up.y * 0.3f,
-                outward.z * 0.7f + up.z * 0.3f },
-            { 0.38f, 0.008f, 0.005f, 0.48f },
-            0.22f);
+            surface.Offset(kLargeParticleOffset),
+            { kLargeParticleSize, kLargeParticleSize, kLargeParticleSize },
+            { outward.x * kLargeParticleOutwardSpeed + up.x * kLargeParticleUpSpeed, outward.y * kLargeParticleOutwardSpeed + up.y * kLargeParticleUpSpeed,
+                outward.z * kLargeParticleOutwardSpeed + up.z * kLargeParticleUpSpeed },
+            kLargeParticleColor,
+            kLargeParticleLifetime);
     }
 }
 

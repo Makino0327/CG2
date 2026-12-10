@@ -1,4 +1,7 @@
 #include "GameOverScene.h"
+#include <numbers>
+#include "../../engine/base/winapp/WinApp.h"
+#include "../../engine/utils/FrameTiming.h"
 #include <algorithm>
 #include <cmath>
 #include "../../engine/2d/sprite/Sprite.h"
@@ -8,9 +11,31 @@
 #include "GameOverEffect.h"
 
 namespace {
+    // ゲームオーバー画面で見出しと操作メニューを開くタイミング。
+    const float kGameOverHeadingDelay = 16.0f;
+    const float kGameOverMenuDelay = 22.0f;
+    const float kGameOverRevealFrames = 48.0f;
+    const float kGameOverBackgroundFadeFrames = 90.0f;
+    const float kGameOverBackgroundOpacity = 0.56f;
+    const float kGameOverSelectionResponse = 0.16f;
+    const float kGameOverConfirmFlashDecayFrames = 11.0f;
+    const float kGameOverBlackFadeFrames = 40.0f;
+    const int kGameOverMenuReadyFrame = 74;
+    const float kGameOverEffectRevealFrames = 72.0f;
+
+    // 見出しとボタン文字の画像領域および画面上の配置。
+    const Vector2 kHeadlineTextureSize{ 1280.0f, 160.0f };
+    const Vector2 kHeadlinePosition{ 128.0f, 250.0f };
+    const Vector2 kHeadlineSize{ 1024.0f, 128.0f };
+    const Vector2 kGameOverButtonLabelSize{ 240.0f, 36.0f };
+    const float kGameOverButtonLabelX = 520.0f;
+    const float kGameOverButtonLabelYOffset = 2.0f;
+    const float kGameOverUnderlineYOffset = 40.0f;
+    const Vector3 kGameOverGlowRgb{ 1.0f, 0.015f, 0.025f };
+
     // ゲームオーバー画面の配置・色・表示時刻は、変更前の値を維持する。
     constexpr int kFadeDuration = 30;
-    constexpr int kDemoRestartFrames = 3 * 60;
+    constexpr int kDemoRestartFrames = 3 * FrameTiming::kFramesPerSecond;
     constexpr Vector2 kButtonTextureSize{ 512.0f, 64.0f };
     constexpr Vector2 kTitleButtonLeftTop{ 0.0f, 256.0f };
     constexpr Vector2 kRestartButtonLeftTop{ 512.0f, 256.0f };
@@ -42,7 +67,7 @@ void GameOverScene::CreateContent() {
 
 
     // 見出しは背景と分け、明るい文字を中央へゆっくり浮かび上がらせる。
-    gameOverHeadline_ = CreateLabel({0,0},{1280,160},{128,250},{1024,128},kGameOverLabels);
+    gameOverHeadline_ = CreateLabel({0,0}, kHeadlineTextureSize, kHeadlinePosition, kHeadlineSize,kGameOverLabels);
     ConfigureMenu({kGameOverButtonX,kGameOverButtonY,kGameOverButtonWidth,kGameOverButtonHeight,kGameOverButtonSpacing},
         {Action::Restart,Action::Title}, kDemoRestartFrames-kFadeDuration+1);
     buttonLabels_.clear();
@@ -56,35 +81,35 @@ void GameOverScene::CreateContent() {
         const Vector2 texturePosition = GetButtonAction(i) == Action::Restart
             ? kRestartButtonLeftTop : kTitleButtonLeftTop;
         // 文字より先に薄い輪郭を描き、中央の文字を読めるまま赤い光をにじませる。
-        std::array<Sprite*, 16> glows{};
+        std::array<Sprite*, kGlowsPerRing * kGlowRingCount> glows{};
         for (auto& glow : glows) {
-            glow = CreateLabel(texturePosition,kButtonTextureSize,{520,y+2},{240,36},kLabelTexture);
-            glow->SetColor({1.0f,0.015f,0.025f,0.0f});
+            glow = CreateLabel(texturePosition,kButtonTextureSize,{ kGameOverButtonLabelX, y + kGameOverButtonLabelYOffset }, kGameOverButtonLabelSize,kLabelTexture);
+            glow->SetColor({kGameOverGlowRgb.x, kGameOverGlowRgb.y, kGameOverGlowRgb.z,0.0f});
         }
         gameOverButtonGlows_.push_back(glows);
-        buttonLabels_.push_back(CreateLabel(texturePosition,kButtonTextureSize,{520,y+2},{240,36},kLabelTexture));
+        buttonLabels_.push_back(CreateLabel(texturePosition,kButtonTextureSize,{ kGameOverButtonLabelX, y + kGameOverButtonLabelYOffset }, kGameOverButtonLabelSize,kLabelTexture));
         gameOverIndicators_.push_back(CreateUiRect({576,y+17},{3,3},{0.61f,0.14f,0.14f,0}));
-        gameOverUnderlines_.push_back(CreateUiRect({602,y+40},{76,1},{0.70f,0.63f,0.61f,0}));
+        gameOverUnderlines_.push_back(CreateUiRect({602,y + kGameOverUnderlineYOffset},{76,1},{0.70f,0.63f,0.61f,0}));
     }
     // 入場時と決定後の暗転は、必ず文字より手前に描く。
-    fadeSprite_ = CreateUiRect({ 0,0 }, { 1280,720 }, { 0,0,0,1 });
+    fadeSprite_ = CreateUiRect({ 0,0 }, { WinApp::kClientWidth, WinApp::kClientHeight }, { 0,0,0,1 });
 }
 
 void GameOverScene::UpdateGameOverVisuals() {
     const float age = static_cast<float>(GetFrame());
-    const float headingAlpha = SmoothReveal((age - 16.0f) / 48.0f);
-    const float menuAlpha = SmoothReveal((age - 22.0f) / 48.0f);
+    const float headingAlpha = SmoothReveal((age - kGameOverHeadingDelay) / kGameOverRevealFrames);
+    const float menuAlpha = SmoothReveal((age - kGameOverMenuDelay) / kGameOverRevealFrames);
     // 死亡場所がうっすら残る程度に背景を暗くし、メニュー文字を読みやすくする。
-    gameOverBackground_->SetColor({0,0,0,usesDeathBackground_ ? 0.56f*SmoothReveal(age/90.0f) : 1.0f});
+    gameOverBackground_->SetColor({0,0,0,usesDeathBackground_ ? kGameOverBackgroundOpacity*SmoothReveal(age/kGameOverBackgroundFadeFrames) : 1.0f});
     gameOverHeadline_->SetColor({ 1.0f,0.97f,0.94f,headingAlpha });
     for (size_t i = 0; i < buttonLabels_.size(); ++i) {
         // タイトルと同じ速さで文字を明るくし、細い下線を中央から伸ばす。
         const float target = static_cast<int>(i) == GetSelectedButton() ? 1.0f : 0.0f;
-        gameOverSelection_[i] += (target-gameOverSelection_[i])*0.16f;
+        gameOverSelection_[i] += (target-gameOverSelection_[i])*kGameOverSelectionResponse;
         const float selected = gameOverSelection_[i];
         // 決定した瞬間が最も明るくなり、約0.2秒で赤い発光を弱める。
         const float flash = IsLeaving() && target > 0.0f
-            ? std::exp(-static_cast<float>(GetTransitionTimer())/11.0f) : 0.0f;
+            ? std::exp(-static_cast<float>(GetTransitionTimer())/kGameOverConfirmFlashDecayFrames) : 0.0f;
         buttonLabels_[i]->SetColor({1.0f,1.0f-0.86f*flash,1.0f-0.82f*flash,
             menuAlpha*(0.42f+0.58f*selected)});
         gameOverIndicators_[i]->SetColor({0.61f+0.39f*flash,0.14f-0.12f*flash,
@@ -93,30 +118,30 @@ void GameOverScene::UpdateGameOverVisuals() {
         const float y = kGameOverButtonY+kGameOverButtonSpacing*static_cast<float>(i);
         for (size_t j = 0; j < gameOverButtonGlows_[i].size(); ++j) {
             // 内側を濃く、外側を薄く重ね、発光が文字の外へ少し広がるようにする。
-            const float angle = static_cast<float>(j%8)*0.78539816f;
-            const bool inner = j < 8;
+            const float angle = static_cast<float>(j % kGlowsPerRing) * (2.0f * std::numbers::pi_v<float> / kGlowsPerRing);
+            const bool inner = j < kGlowsPerRing;
             const float radius = (inner ? 1.5f : 4.0f)+(1.0f-flash)*1.5f;
             Sprite* glow = gameOverButtonGlows_[i][j];
-            glow->SetPosition({520.0f+std::cos(angle)*radius,y+2.0f+std::sin(angle)*radius});
-            glow->SetColor({1.0f,0.015f,0.025f,menuAlpha*flash*(inner ? 0.13f : 0.055f)});
+            glow->SetPosition({kGameOverButtonLabelX + std::cos(angle)*radius,y + kGameOverButtonLabelYOffset + std::sin(angle)*radius});
+            glow->SetColor({kGameOverGlowRgb.x, kGameOverGlowRgb.y, kGameOverGlowRgb.z,menuAlpha*flash*(inner ? 0.13f : 0.055f)});
         }
-        gameOverUnderlines_[i]->SetPosition({640.0f-width*0.5f,y+40.0f});
+        gameOverUnderlines_[i]->SetPosition({WinApp::kClientWidth * 0.5f - width * 0.5f, y + kGameOverUnderlineYOffset});
         gameOverUnderlines_[i]->SetSize({width,1.0f+1.5f*flash});
         gameOverUnderlines_[i]->SetColor({0.70f+0.30f*flash,0.63f-0.60f*flash,
             0.61f-0.57f*flash,menuAlpha*selected*(0.65f+0.35f*flash)});
     }
     const float fadeAlpha = IsLeaving()
         ? SmoothReveal(static_cast<float>(GetTransitionTimer()) / kFadeDuration)
-        : (usesDeathBackground_ ? 0.0f : 1.0f - SmoothReveal(age / 40.0f));
+        : (usesDeathBackground_ ? 0.0f : 1.0f - SmoothReveal(age / kGameOverBlackFadeFrames));
     fadeSprite_->SetColor({ 0,0,0,fadeAlpha });
 }
 
 void GameOverScene::UpdateContent() {
     // 初期表示では時刻を進めず、通常更新から背景の動作を開始する。
-    if (GetFrame() > 0) { gameOverEffect_->Update(1.0f/60.0f); }
+    if (GetFrame() > 0) { gameOverEffect_->Update(FrameTiming::kSecondsPerFrame); }
 }
 
-bool GameOverScene::IsMenuReady() const { return GetFrame() >= 74; }
+bool GameOverScene::IsMenuReady() const { return GetFrame() >= kGameOverMenuReadyFrame; }
 
 void GameOverScene::UpdateMenuVisuals(bool, int) {
     UpdateGameOverVisuals();
@@ -127,7 +152,7 @@ void GameOverScene::DrawBackground() {
     if (usesDeathBackground_) { GetContext().offscreenRenderer->DrawDeathBackground(); }
     GetContext().spriteCommon->CommonDrawSetting();
     gameOverBackground_->Draw();
-    gameOverEffect_->Draw(SmoothReveal(static_cast<float>(GetFrame())/72.0f));
+    gameOverEffect_->Draw(SmoothReveal(static_cast<float>(GetFrame())/kGameOverEffectRevealFrames));
 }
 
 void GameOverScene::FinalizeContent() {

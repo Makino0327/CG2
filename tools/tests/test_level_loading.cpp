@@ -24,8 +24,9 @@ static std::vector<std::vector<int>> BuildPreviousLinks(const LevelNavMeshData& 
     return links;
 }
 
+// 計測する処理を参照で受け取り、ラムダのコピーを避ける。
 template<class Function>
-static double MeasureMilliseconds(Function function) {
+static double MeasureMilliseconds(const Function& function) {
     const auto start = std::chrono::steady_clock::now();
     function();
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now()-start).count();

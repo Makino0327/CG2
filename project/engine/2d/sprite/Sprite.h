@@ -35,8 +35,8 @@ struct TransformationMatrix {
 class Sprite
 {
 public:
-	// 初期化
-	void Initialize(SpriteCommon* spriteCommon, ID3D12Resource* directionalLightResource, std::string textureFilePath);
+	// テクスチャのパスを参照で受け取り、スプライトを初期化する。
+	void Initialize(SpriteCommon* spriteCommon, ID3D12Resource* directionalLightResource, const std::string& textureFilePath);
 	// 更新
 	void Update();
 	// 描画

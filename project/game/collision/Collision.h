@@ -213,7 +213,8 @@ public:
                 return false;
             }
         }
-        std::array<float, 8> times{ 0.0f, 1.0f };
+        // 各軸の境界を横切る時刻を最大2つずつ、区間の両端と合わせて保持する。
+    std::array<float, 2 * origin.size() + 2> times{ 0.0f, 1.0f };
         size_t count = 2;
         // 箱の各面を横切る時刻で分けると、各区間の最短距離を二次式で解ける。
         for (size_t axis = 0; axis < 3; ++axis) {

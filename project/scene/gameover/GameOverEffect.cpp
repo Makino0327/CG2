@@ -1,11 +1,40 @@
 #include "GameOverEffect.h"
+#include "../../engine/base/winapp/WinApp.h"
 #include "../../engine/base/directX/DirectXCommon.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 
 namespace {
+    // 赤い筋の本数、分岐数、煙の粒子数。
+    const int kRootTendrilCount = 25;
+    const int kBranchesPerTendril = 3;
+    const size_t kMistParticleCount = 100;
+    const float kRootJitterX = 42.0f;
+    const float kRootJitterY = 38.0f;
+    const float kBranchMinAttachment = 0.18f;
+    const float kBranchMaxAttachment = 0.86f;
+    const float kBranchTangentSampleOffset = 0.02f;
+    const float kBranchMinTurn = 0.45f;
+    const float kBranchMaxTurn = 1.30f;
+    const float kBranchMinLength = 90.0f;
+    const float kBranchMaxLength = 240.0f;
+    const float kBranchStartTangentScale = 12.0f;
+    const float kTendrilWiggleX = 8.0f;
+    const float kTendrilWiggleY = 11.0f;
+    const float kTendrilWiggleRateX = 0.51f;
+    const float kTendrilWiggleRateY = 0.37f;
+    const float kTendrilVerticalAmplitude = 0.65f;
+    const float kEffectMaxDeltaSeconds = 0.1f;
+    const float kTendrilTangentSample = 0.003f;
+    const float kTendrilTangentEpsilon = 0.001f;
+    const float kTendrilWidthFalloff = 0.82f;
+
+    // シェーダーに時間・解像度・透明度の順で渡す。
+    constexpr UINT kEffectParameterCount = 4;
+
     // 画面の外周を通る曲線を軸にし、中央の見出しとメニューを避ける。
     constexpr Vector2 kRoots[5][4] = {
         { {-100,100}, {110,300}, {-40,650}, {740,810} },
@@ -24,15 +53,15 @@ float GameOverEffect::Random(float minimum, float maximum) {
 void GameOverEffect::Initialize(DirectXCommon* dxCommon) {
     dxCommon_ = dxCommon;
     vertices_.reserve(kMaxVertices);
-    tendrils_.reserve(120);
+    tendrils_.reserve(kRootTendrilCount * (1 + kBranchesPerTendril));
     // 太い筋は画面外へつなぎ、異なる位相で動く束を作る。
-    for (int i = 0; i < 25; ++i) {
+    for (int i = 0; i < kRootTendrilCount; ++i) {
         Tendril tendril;
-        const Vector2 offset{ Random(-42.0f,42.0f), Random(-38.0f,38.0f) };
-        for (int control = 0; control < 4; ++control) {
+        const Vector2 offset{ Random(-kRootJitterX,kRootJitterX), Random(-kRootJitterY,kRootJitterY) };
+        for (size_t control = 0; control < std::size(tendril.control); ++control) {
             tendril.control[control] = {
-                kRoots[i % 5][control].x + offset.x,
-                kRoots[i % 5][control].y + offset.y
+                kRoots[i % std::size(kRoots)][control].x + offset.x,
+                kRoots[i % std::size(kRoots)][control].y + offset.y
             };
         }
         tendril.width = Random(3.0f,10.0f);
@@ -41,19 +70,19 @@ void GameOverEffect::Initialize(DirectXCommon* dxCommon) {
         tendrils_.push_back(tendril);
     }
     // 親の筋から細い枝を伸ばし、単純な平行線ではない血管状の形にする。
-    for (int parent = 0; parent < 25; ++parent) {
-        for (int branch = 0; branch < 3; ++branch) {
+    for (int parent = 0; parent < kRootTendrilCount; ++parent) {
+        for (int branch = 0; branch < kBranchesPerTendril; ++branch) {
             Tendril tendril;
             tendril.parent = parent;
-            tendril.attachment = Random(0.18f,0.86f);
+            tendril.attachment = Random(kBranchMinAttachment,kBranchMaxAttachment);
             const Vector2 origin = SampleTendril(static_cast<size_t>(parent), tendril.attachment);
-            const Vector2 ahead = SampleTendril(static_cast<size_t>(parent), tendril.attachment+0.02f);
+            const Vector2 ahead = SampleTendril(static_cast<size_t>(parent), tendril.attachment+kBranchTangentSampleOffset);
             const float angle = std::atan2(ahead.y-origin.y,ahead.x-origin.x)
-                + (branch % 2 == 0 ? 1.0f : -1.0f) * Random(0.45f,1.30f);
-            const float length = Random(90.0f,240.0f);
+                + (branch % 2 == 0 ? 1.0f : -1.0f) * Random(kBranchMinTurn,kBranchMaxTurn);
+            const float length = Random(kBranchMinLength,kBranchMaxLength);
             const Vector2 end{ origin.x+std::cos(angle)*length, origin.y+std::sin(angle)*length };
             tendril.control[0] = origin;
-            tendril.control[1] = { origin.x+(ahead.x-origin.x)*12.0f, origin.y+(ahead.y-origin.y)*12.0f };
+            tendril.control[1] = { origin.x+(ahead.x-origin.x)*kBranchStartTangentScale, origin.y+(ahead.y-origin.y)*kBranchStartTangentScale };
             tendril.control[2] = { end.x-std::cos(angle+0.35f)*length*0.35f,
                 end.y-std::sin(angle+0.35f)*length*0.35f };
             tendril.control[3] = end;
@@ -63,13 +92,13 @@ void GameOverEffect::Initialize(DirectXCommon* dxCommon) {
             tendrils_.push_back(tendril);
         }
     }
-    mist_.resize(100);
+    mist_.resize(kMistParticleCount);
     for (auto& particle : mist_) { ResetParticle(particle, true); }
 
     // テクスチャを参照しない専用の描画設定。時刻と画面サイズだけを渡す。
     D3D12_ROOT_PARAMETER parameter{};
     parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-    parameter.Constants.Num32BitValues = 4;
+    parameter.Constants.Num32BitValues = kEffectParameterCount;
     parameter.Constants.ShaderRegister = 0;
     parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     D3D12_ROOT_SIGNATURE_DESC root{};
@@ -86,9 +115,9 @@ void GameOverEffect::Initialize(DirectXCommon* dxCommon) {
     const auto ps = dxCommon_->CompileShader(L"Resources/shaders/GameOverEffect.PS.hlsl",L"ps_6_0");
     const D3D12_INPUT_ELEMENT_DESC layout[] = {
         {"POSITION",0,DXGI_FORMAT_R32G32_FLOAT,0,0,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
-        {"TEXCOORD",0,DXGI_FORMAT_R32G32_FLOAT,0,8,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
-        {"COLOR",0,DXGI_FORMAT_R32G32B32A32_FLOAT,0,16,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
-        {"TEXCOORD",1,DXGI_FORMAT_R32_FLOAT,0,32,D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0}
+        {"TEXCOORD",0,DXGI_FORMAT_R32G32_FLOAT,0,offsetof(Vertex, uv),D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
+        {"COLOR",0,DXGI_FORMAT_R32G32B32A32_FLOAT,0,offsetof(Vertex, color),D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0},
+        {"TEXCOORD",1,DXGI_FORMAT_R32_FLOAT,0,offsetof(Vertex, kind),D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,0}
     };
     D3D12_GRAPHICS_PIPELINE_STATE_DESC pipeline{};
     pipeline.pRootSignature = rootSignature_.Get();
@@ -143,19 +172,28 @@ Vector2 GameOverEffect::SampleTendril(size_t index, float progress) const {
         point.y += root.y-tendril.control[0].y;
     }
     const float envelope = std::sin(t*kPi);
-    point.x += envelope*tendril.amplitude*std::sin(t*8.0f+time_*0.51f+tendril.phase);
-    point.y += envelope*tendril.amplitude*0.65f*std::sin(t*11.0f-time_*0.37f+tendril.phase);
+    point.x += envelope*tendril.amplitude*std::sin(t*kTendrilWiggleX+time_*kTendrilWiggleRateX+tendril.phase);
+    point.y += envelope*tendril.amplitude*kTendrilVerticalAmplitude*std::sin(t*kTendrilWiggleY-time_*kTendrilWiggleRateY+tendril.phase);
     return point;
 }
 
 void GameOverEffect::ResetParticle(MistParticle& particle, bool prewarm) {
     // 粒子ごとに寿命・流れ・大きさを持たせ、外周でゆっくり生まれ変わらせる。
-    const int side = static_cast<int>(Random(0.0f,3.999f));
-    particle.position = { Random(0.0f,1280.0f),Random(0.0f,720.0f) };
-    if (side == 0) { particle.position.x = Random(-70.0f,150.0f); }
-    if (side == 1) { particle.position.x = Random(1130.0f,1350.0f); }
-    if (side == 2) { particle.position.y = Random(-80.0f,100.0f); }
-    if (side == 3) { particle.position.y = Random(620.0f,800.0f); }
+    // 煙を画面の四辺に分散させ、画面外の余白から流す。
+    const float kMistSideRangeMax = 3.999f;
+    const float kMistXOutsideMargin = 70.0f;
+    const float kMistXInsideMargin = 150.0f;
+    const float kMistYOutsideMargin = 80.0f;
+    const float kMistYInsideMargin = 100.0f;
+
+    enum ScreenSide { kLeftEdge, kRightEdge, kTopEdge, kBottomEdge };
+
+    const int side = static_cast<int>(Random(0.0f,kMistSideRangeMax));
+    particle.position = { Random(0.0f, WinApp::kClientWidth), Random(0.0f, WinApp::kClientHeight) };
+    if (side == kLeftEdge) { particle.position.x = Random(-kMistXOutsideMargin,kMistXInsideMargin); }
+    if (side == kRightEdge) { particle.position.x = Random(WinApp::kClientWidth - kMistXInsideMargin, WinApp::kClientWidth + kMistXOutsideMargin); }
+    if (side == kTopEdge) { particle.position.y = Random(-kMistYOutsideMargin,kMistYInsideMargin); }
+    if (side == kBottomEdge) { particle.position.y = Random(WinApp::kClientHeight - kMistYInsideMargin, WinApp::kClientHeight + kMistYOutsideMargin); }
     particle.velocity = { Random(-9.0f,9.0f),Random(-11.0f,5.0f) };
     particle.life = Random(8.0f,17.0f);
     particle.age = prewarm ? Random(0.0f,particle.life) : 0.0f;
@@ -164,7 +202,7 @@ void GameOverEffect::ResetParticle(MistParticle& particle, bool prewarm) {
 }
 
 void GameOverEffect::Update(float seconds) {
-    seconds = std::clamp(seconds,0.0f,0.1f);
+    seconds = std::clamp(seconds,0.0f,kEffectMaxDeltaSeconds);
     time_ += seconds;
     for (auto& particle : mist_) {
         particle.age += seconds;
@@ -201,13 +239,13 @@ void GameOverEffect::BuildVertices() {
             const float t1 = static_cast<float>(segment+1)/kSegments;
             const Vector2 a = SampleTendril(index,t0);
             const Vector2 b = SampleTendril(index,t1);
-            const Vector2 tangentA = SampleTendril(index,t0+0.003f);
-            const Vector2 tangentB = SampleTendril(index,t1-0.003f);
-            const float lengthA = (std::max)(0.001f,std::hypot(tangentA.x-a.x,tangentA.y-a.y));
-            const float lengthB = (std::max)(0.001f,std::hypot(b.x-tangentB.x,b.y-tangentB.y));
+            const Vector2 tangentA = SampleTendril(index,t0+kTendrilTangentSample);
+            const Vector2 tangentB = SampleTendril(index,t1-kTendrilTangentSample);
+            const float lengthA = (std::max)(kTendrilTangentEpsilon,std::hypot(tangentA.x-a.x,tangentA.y-a.y));
+            const float lengthB = (std::max)(kTendrilTangentEpsilon,std::hypot(b.x-tangentB.x,b.y-tangentB.y));
             const float pulse = 1.0f+0.09f*std::sin(time_*0.83f+tendril.phase);
-            const float widthA = tendril.width*(1.0f-t0*0.82f)*pulse;
-            const float widthB = tendril.width*(1.0f-t1*0.82f)*pulse;
+            const float widthA = tendril.width*(1.0f-t0*kTendrilWidthFalloff)*pulse;
+            const float widthB = tendril.width*(1.0f-t1*kTendrilWidthFalloff)*pulse;
             const Vector2 normalA{ -(tangentA.y-a.y)/lengthA*widthA,(tangentA.x-a.x)/lengthA*widthA };
             const Vector2 normalB{ -(b.y-tangentB.y)/lengthB*widthB,(b.x-tangentB.x)/lengthB*widthB };
             const float brightness = 0.68f+0.14f*std::sin(time_*0.55f-t0*14.0f+tendril.phase);
@@ -229,7 +267,7 @@ void GameOverEffect::Draw(float opacity) {
     commandList->SetPipelineState(pipelineState_.Get());
     commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     commandList->IASetVertexBuffers(0,1,&vertexView_);
-    const float parameters[]{ time_,1280.0f,720.0f,std::clamp(opacity,0.0f,1.0f) };
-    commandList->SetGraphicsRoot32BitConstants(0,4,parameters,0);
+    const float parameters[]{ time_,static_cast<float>(WinApp::kClientWidth), static_cast<float>(WinApp::kClientHeight),std::clamp(opacity,0.0f,1.0f) };
+    commandList->SetGraphicsRoot32BitConstants(0, kEffectParameterCount, parameters,0);
     commandList->DrawInstanced(static_cast<UINT>(vertices_.size()),1,0,0);
 }

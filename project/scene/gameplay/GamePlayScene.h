@@ -368,6 +368,15 @@ private:
     std::vector<std::unique_ptr<Enemy>> enemies_;
     // 血だまりは敵を削除した後もステージの描画物として保持する。
     std::vector<std::unique_ptr<BloodPool>> enemyBloodPools_;
+
+    // 初期化と描画で参照する、HUDの画像セルと色。
+    static constexpr Vector2 kCountGlyphTextureSize{ 32.0f, 64.0f };
+    static constexpr int kCountSlashGlyph = 10;
+    static constexpr Vector2 kAmmoLabelTextureSize{ 64.0f, 32.0f };
+    static const Vector4 kAmmoPanelColor;
+    static const Vector4 kBossHealthBarColor;
+
+
     // レベルの再読み込みや増援をまたいで、敵とボスの破片を共有・再利用する。
     std::shared_ptr<ObjectPool<Object3d>> fragmentPool_;
 
@@ -594,6 +603,8 @@ private:
     std::string levelFilePath_ = "Resources/level/testScene.json";
     // リロード後にImGuiへ表示するメッセージ
     std::string reloadNoticeText_;
+    // レベル読み込み・移動の通知を画面に表示する時間。
+    static const uint32_t kReloadNoticeFrames;
     // リロード通知をImGuiに表示する残りフレーム数
     uint32_t reloadNoticeFrameCount_ = 0;
 

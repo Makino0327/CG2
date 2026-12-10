@@ -221,6 +221,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClCompile Include="engine\particle\Particle.cpp" />
     <ClCompile Include="engine\particle\ParticleCommon.cpp" />
     <ClCompile Include="game\player\Player.cpp" />
+    <ClCompile Include="game\player\ShootingBloom.cpp" />
     <ClCompile Include="scene\SceneManager.cpp" />
     <ClCompile Include="engine\audio\SoundManager.cpp" />
     <ClCompile Include="engine\2d\sprite\Sprite.cpp" />
@@ -465,6 +466,8 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="game\player\BulletFlight.h" />
     <ClInclude Include="game\player\PlayerGrenade.h" />
     <ClInclude Include="engine\utils\LevelHotReload.h" />
+    <ClInclude Include="engine\utils\FrameTiming.h" />
+    <ClInclude Include="engine\3d\obj3d\Object3dBindings.h" />
     <ClInclude Include="scene\LevelLoader.h" />
     <ClInclude Include="scene\BaseScene.h" />
     <ClInclude Include="scene\TransitionScanEffect.h" />
@@ -497,6 +500,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <ClInclude Include="game\player\Player.h" />
     <ClInclude Include="game\player\PlayerMuzzle.h" />
     <ClInclude Include="game\player\ShootingBloom.h" />
+    <ClInclude Include="game\common\DeathFragmentMotion.h" />
     <ClInclude Include="scene\SceneContext.h" />
     <ClInclude Include="scene\SceneManager.h" />
     <ClInclude Include="engine\audio\SoundManager.h" />
@@ -527,6 +531,9 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
     <None Include="Resources\hud\demo_status.png" />
     <None Include="Resources\result\clear_stats.png" />
     <None Include="Resources\shaders\Bloom.hlsli" />
+    <None Include="Resources\shaders\ComputeThreadGroups.h" />
+    <None Include="Resources\shaders\RenderDimensions.h" />
+    <None Include="Resources\shaders\ScreenShatterKinds.h" />
     <None Include="Resources\shaders\ShadowMap.hlsli" />
     <None Include="Resources\shaders\ShadowDepth.VS.hlsl" />
     <None Include="Resources\shaders\ShadowDepth.PS.hlsl" />
@@ -591,7 +598,7 @@ copy "$(WindowsSdkDir)bin\$(TargetPlatformVersion)\x64\dxil.dll" "$(TargetDir)dx
   <!-- 実行時にコンパイルする画面破壊シェーダーを、実行ファイル側でも最新にする。 -->
   <Target Name="CopyTitleTransitionShaders" AfterTargets="Build">
     <MakeDir Directories="$(OutDir)Resources\shaders" />
-    <Copy SourceFiles="$(ProjectDir)Resources\shaders\ScreenShatter.PS.hlsl;$(ProjectDir)Resources\shaders\ScreenShatter.VS.hlsl"
+    <Copy SourceFiles="$(ProjectDir)Resources\shaders\ScreenShatter.PS.hlsl;$(ProjectDir)Resources\shaders\ScreenShatter.VS.hlsl;$(ProjectDir)Resources\shaders\ScreenShatterKinds.h"
           DestinationFolder="$(OutDir)Resources\shaders" SkipUnchangedFiles="true" />
   </Target>
 </Project>
