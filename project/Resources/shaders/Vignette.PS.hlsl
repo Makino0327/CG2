@@ -76,8 +76,8 @@ PixelShaderOutput main(VertexShaderOutput input)
     // 中心付近が1.0、端に近いほど0.0に近づく値に調整する
     float vignette = correct.x * correct.y * kVignetteNormalization;
 
-    // powで暗くなり方を調整し、saturateで0.0から1.0の範囲に収める
-    vignette = saturate(pow(vignette, kVignetteExponent));
+    // 負の値を 0 に丸め、pow の入力を非負にする。
+    vignette = saturate(pow(max(vignette, 0.0f), kVignetteExponent));
 
     // 元画像のRGBにヴィネッティング係数を掛けて、画面端を暗くする
     float vignetteRate = saturate(gVignetteIntensity);
