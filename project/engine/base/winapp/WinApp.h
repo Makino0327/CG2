@@ -11,6 +11,8 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+namespace CG2Engine {
+
 class WinApp
 {
 public:
@@ -48,3 +50,4 @@ public:
 	static constexpr int32_t kClientHeight = CG2_RENDER_HEIGHT;
 };
 
+} // CG2Engine 名前空間の終わり

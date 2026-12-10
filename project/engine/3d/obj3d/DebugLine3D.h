@@ -5,6 +5,7 @@
 #include "Line3DCommon.h"
 #include "../../2d/sprite/Sprite.h"
 
+namespace CG2Engine {
 
 struct DebugLineVertex {
     // 線分頂点の座標
@@ -57,3 +58,5 @@ private:
     Line3DCommon* line3dCommon_ = nullptr;
 
 };
+
+} // CG2Engine 名前空間の終わり

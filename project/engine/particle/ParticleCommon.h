@@ -3,6 +3,8 @@
 #include "../base/DirectX/DirectXCommon.h"
 #include "../base/srv/SrvManager.h"
 
+namespace CG2Engine {
+
 // パーティクル描画で使用する合成方式
 enum class ParticleBlendMode {
 	Additive,
@@ -80,3 +82,4 @@ private:
 
 };
 
+} // CG2Engine 名前空間の終わり

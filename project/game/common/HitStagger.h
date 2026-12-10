@@ -7,7 +7,7 @@
 // 攻撃元の位置を覚え、ひるみ中だけ移動と攻撃の更新を止める。
 class HitStagger {
 public:
-    void Start(const Vector3& attackOrigin, int frames)
+    void Start(const CG2Engine::Vector3& attackOrigin, int frames)
     {
         attackOrigin_ = attackOrigin;
         framesRemaining_ = frames;
@@ -24,7 +24,7 @@ public:
 
     bool IsActive() const { return active_; }
 
-    float GetFacingYaw(const Vector3& position, float currentYaw) const
+    float GetFacingYaw(const CG2Engine::Vector3& position, float currentYaw) const
     {
         const float dx = attackOrigin_.x - position.x;
         const float dz = attackOrigin_.z - position.z;
@@ -33,7 +33,7 @@ public:
     }
 
 private:
-    Vector3 attackOrigin_{};
+    CG2Engine::Vector3 attackOrigin_{};
     int framesRemaining_ = 0;
     bool active_ = false;
 };

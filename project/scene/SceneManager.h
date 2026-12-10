@@ -2,6 +2,8 @@
 #include "BaseScene.h"
 #include <memory>
 
+namespace CG2Engine {
+
 class SceneManager
 {
 public:
@@ -50,3 +52,4 @@ private:
 
 };
 
+} // CG2Engine 名前空間の終わり

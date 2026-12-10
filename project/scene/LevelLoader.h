@@ -6,8 +6,8 @@
 // 当たり判定用のボックスコライダー情報
 struct LevelColliderData {
     std::string type;      // コライダーの種類。今は BOX 想定
-    Vector3 center;        // コライダー中心のローカル座標
-    Vector3 size;          // コライダーのサイズ
+    CG2Engine::Vector3 center;        // コライダー中心のローカル座標
+    CG2Engine::Vector3 size;          // コライダーのサイズ
     bool hasCollider;      // コライダーを持っているかどうか
 };
 
@@ -19,9 +19,9 @@ struct LevelObjectData {
     std::string objectKind; // Blender側で設定したゲーム用の種類
     std::string targetLevel; // テレポーターで移動する先のレベルJSON
     std::string targetGenerator; // 増援地点に紐づく発電機の名前
-    Vector3 translation; // 平行移動
-    Vector3 rotation; // 回転
-    Vector3 scaling; // 拡大縮小
+    CG2Engine::Vector3 translation; // 平行移動
+    CG2Engine::Vector3 rotation; // 回転
+    CG2Engine::Vector3 scaling; // 拡大縮小
     std::vector<LevelObjectData> children; // 子オブジェクト
     LevelColliderData collider; // Blender から読み込んだコライダー情報
 };
@@ -35,7 +35,7 @@ struct LevelNavMeshTriangle {
 
 // NavMesh 全体の情報
 struct LevelNavMeshData {
-    std::vector<Vector3> vertices; // NavMesh の頂点一覧
+    std::vector<CG2Engine::Vector3> vertices; // NavMesh の頂点一覧
     std::vector<LevelNavMeshTriangle> triangles; // NavMesh の三角形一覧
     std::vector<std::vector<int>> neighbors; // 全敵で共有する三角形同士の接続情報
 

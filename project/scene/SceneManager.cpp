@@ -1,6 +1,8 @@
 #include "SceneManager.h"
 #include "BaseScene.h"
 
+namespace CG2Engine {
+
 // SceneManager.cpp の変更部分
 void SceneManager::Update()
 {
@@ -59,3 +61,5 @@ void SceneManager::DrawOverlay()
         scene_->DrawOverlay();
     }
 }
+
+} // CG2Engine 名前空間の終わり

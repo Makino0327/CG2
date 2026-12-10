@@ -23,7 +23,7 @@ public:
     static constexpr float kWallClearance = 0.05f;
     static constexpr float kMinTravelDistance = 0.1f;
 
-    bool Begin(const Vector3& start, const Vector3& target, float radius,
+    bool Begin(const CG2Engine::Vector3& start, const CG2Engine::Vector3& target, float radius,
         const std::vector<LevelColliderData>* walls)
     {
         Reset();
@@ -42,14 +42,14 @@ public:
                 if (!wall.hasCollider || wall.type != "BOX" ||
                     std::abs(start.y - wall.center.y) >= wall.size.y * 0.5f + radius) { continue; }
                 // 巨体の幅で壁を広げ、薄い壁も飛び越えずに手前で止まる。
-                const Vector3 minimum{ wall.center.x - wall.size.x * 0.5f - radius,
+                const CG2Engine::Vector3 minimum{ wall.center.x - wall.size.x * 0.5f - radius,
                     start.y - 1.0f, wall.center.z - wall.size.z * 0.5f - radius };
-                const Vector3 maximum{ wall.center.x + wall.size.x * 0.5f + radius,
+                const CG2Engine::Vector3 maximum{ wall.center.x + wall.size.x * 0.5f + radius,
                     start.y + 1.0f, wall.center.z + wall.size.z * 0.5f + radius };
                 float hitTime = 0.0f;
                 if (Collision::SweepSphereAabb(start, end_, 0.0f, minimum, maximum, hitTime)) {
                     // 既に壁へ接していて、壁から離れる方向への突進は妨げない。
-                    const Vector3 probe{ start.x + direction_.x * kWallProbeDistance, start.y,
+                    const CG2Engine::Vector3 probe{ start.x + direction_.x * kWallProbeDistance, start.y,
                         start.z + direction_.z * kWallProbeDistance };
                     const bool leaving = probe.x < minimum.x || probe.x > maximum.x ||
                         probe.z < minimum.z || probe.z > maximum.z;
@@ -91,10 +91,10 @@ public:
     bool IsRunning() const { return state_->GetPhase() == Phase::Running; }
     bool IsFinished() const { return state_->GetPhase() == Phase::Finished; }
     float GetWindupProgress() const { return static_cast<float>(windupAge_) / kWindupFrames; }
-    const Vector3& GetStart() const { return start_; }
-    const Vector3& GetEnd() const { return end_; }
-    const Vector3& GetDirection() const { return direction_; }
-    const Vector3& GetPosition() const { return position_; }
+    const CG2Engine::Vector3& GetStart() const { return start_; }
+    const CG2Engine::Vector3& GetEnd() const { return end_; }
+    const CG2Engine::Vector3& GetDirection() const { return direction_; }
+    const CG2Engine::Vector3& GetPosition() const { return position_; }
 
 private:
     enum class Phase { Inactive, Windup, Running, Finished };
@@ -142,7 +142,7 @@ private:
     const ChargeState* state_ = &GetState<InactiveState>();
     int windupAge_ = 0;
     float radius_ = 0.0f;
-    Vector3 start_{}, end_{}, direction_{}, position_{}, previous_{};
+    CG2Engine::Vector3 start_{}, end_{}, direction_{}, position_{}, previous_{};
     bool moved_ = false;
     bool hitPlayer_ = false;
 };

@@ -6,6 +6,8 @@
 #include "../../animation/Skeleton.h"
 #include "DebugLine3D.h"
 
+namespace CG2Engine {
+
 class DebugSkeletonRenderer {
 public:
     void Initialize(DirectXCommon* dxCommon, Line3DCommon* line3dCommon);
@@ -65,3 +67,5 @@ private:
     // 名前表示を行うGame Viewのサイズ
     Vector2 screenSize_ = { CG2_RENDER_WIDTH, CG2_RENDER_HEIGHT };
 };
+
+} // CG2Engine 名前空間の終わり

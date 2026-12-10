@@ -1,6 +1,8 @@
 #include "StringUtility.h"
 #include <Windows.h>
 
+namespace CG2Engine {
+
 namespace StringUtility
 {
 	std::wstring ConvertString(const std::string& str) {
@@ -18,3 +20,5 @@ namespace StringUtility
 		return result;
 	}
 }
+
+} // CG2Engine 名前空間の終わり

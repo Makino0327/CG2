@@ -7,7 +7,7 @@ int main()
 {
     BossCharge charge;
     assert(charge.Begin({ 0, 3, 0 }, { 0, 1, 20 }, 3.3f, nullptr));
-    const Vector3 end = charge.GetEnd();
+    const CG2Engine::Vector3 end = charge.GetEnd();
     assert(std::abs(end.z - 22.0f) < 0.001f);
     for (int frame = 0; frame < 60; ++frame) {
         assert(charge.IsWindingUp());

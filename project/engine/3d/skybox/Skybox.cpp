@@ -4,6 +4,8 @@
 #include <cassert>
 #include <cstring>
 
+namespace CG2Engine {
+
 void Skybox::Initialize(SkyboxCommon* skyboxCommon)
 {
     assert(skyboxCommon);
@@ -144,3 +146,5 @@ void Skybox::CreateMaterial()
     materialData_->padding2[2] = 0.0f;
     materialData_->uvTransform = MakeIdentity4x4();
 }
+
+} // CG2Engine 名前空間の終わり

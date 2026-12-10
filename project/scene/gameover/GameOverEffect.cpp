@@ -36,7 +36,7 @@ namespace {
     constexpr UINT kEffectParameterCount = 4;
 
     // 画面の外周を通る曲線を軸にし、中央の見出しとメニューを避ける。
-    constexpr Vector2 kRoots[5][4] = {
+    constexpr CG2Engine::Vector2 kRoots[5][4] = {
         { {-100,100}, {110,300}, {-40,650}, {740,810} },
         { {-100,350}, {180,470}, {160,740}, {960,790} },
         { {820,-90}, {1030,70}, {1230,30}, {1380,360} },
@@ -50,14 +50,14 @@ float GameOverEffect::Random(float minimum, float maximum) {
     return std::uniform_real_distribution<float>(minimum, maximum)(randomEngine_);
 }
 
-void GameOverEffect::Initialize(DirectXCommon* dxCommon) {
+void GameOverEffect::Initialize(CG2Engine::DirectXCommon* dxCommon) {
     dxCommon_ = dxCommon;
     vertices_.reserve(kMaxVertices);
     tendrils_.reserve(kRootTendrilCount * (1 + kBranchesPerTendril));
     // 太い筋は画面外へつなぎ、異なる位相で動く束を作る。
     for (int i = 0; i < kRootTendrilCount; ++i) {
         Tendril tendril;
-        const Vector2 offset{ Random(-kRootJitterX,kRootJitterX), Random(-kRootJitterY,kRootJitterY) };
+        const CG2Engine::Vector2 offset{ Random(-kRootJitterX,kRootJitterX), Random(-kRootJitterY,kRootJitterY) };
         for (size_t control = 0; control < std::size(tendril.control); ++control) {
             tendril.control[control] = {
                 kRoots[i % std::size(kRoots)][control].x + offset.x,
@@ -75,12 +75,12 @@ void GameOverEffect::Initialize(DirectXCommon* dxCommon) {
             Tendril tendril;
             tendril.parent = parent;
             tendril.attachment = Random(kBranchMinAttachment,kBranchMaxAttachment);
-            const Vector2 origin = SampleTendril(static_cast<size_t>(parent), tendril.attachment);
-            const Vector2 ahead = SampleTendril(static_cast<size_t>(parent), tendril.attachment+kBranchTangentSampleOffset);
+            const CG2Engine::Vector2 origin = SampleTendril(static_cast<size_t>(parent), tendril.attachment);
+            const CG2Engine::Vector2 ahead = SampleTendril(static_cast<size_t>(parent), tendril.attachment+kBranchTangentSampleOffset);
             const float angle = std::atan2(ahead.y-origin.y,ahead.x-origin.x)
                 + (branch % 2 == 0 ? 1.0f : -1.0f) * Random(kBranchMinTurn,kBranchMaxTurn);
             const float length = Random(kBranchMinLength,kBranchMaxLength);
-            const Vector2 end{ origin.x+std::cos(angle)*length, origin.y+std::sin(angle)*length };
+            const CG2Engine::Vector2 end{ origin.x+std::cos(angle)*length, origin.y+std::sin(angle)*length };
             tendril.control[0] = origin;
             tendril.control[1] = { origin.x+(ahead.x-origin.x)*kBranchStartTangentScale, origin.y+(ahead.y-origin.y)*kBranchStartTangentScale };
             tendril.control[2] = { end.x-std::cos(angle+0.35f)*length*0.35f,
@@ -155,11 +155,11 @@ void GameOverEffect::Initialize(DirectXCommon* dxCommon) {
     BuildVertices();
 }
 
-Vector2 GameOverEffect::SampleTendril(size_t index, float progress) const {
+CG2Engine::Vector2 GameOverEffect::SampleTendril(size_t index, float progress) const {
     const auto& tendril = tendrils_[index];
     const float t = std::clamp(progress,0.0f,1.0f);
     const float s = 1.0f-t;
-    Vector2 point{
+    CG2Engine::Vector2 point{
         s*s*s*tendril.control[0].x+3.0f*s*s*t*tendril.control[1].x+
             3.0f*s*t*t*tendril.control[2].x+t*t*t*tendril.control[3].x,
         s*s*s*tendril.control[0].y+3.0f*s*s*t*tendril.control[1].y+
@@ -167,7 +167,7 @@ Vector2 GameOverEffect::SampleTendril(size_t index, float progress) const {
     };
     if (tendril.parent >= 0) {
         // 枝の始点は親の現在位置へ固定し、根元が離れないようにする。
-        const Vector2 root = SampleTendril(static_cast<size_t>(tendril.parent),tendril.attachment);
+        const CG2Engine::Vector2 root = SampleTendril(static_cast<size_t>(tendril.parent),tendril.attachment);
         point.x += root.x-tendril.control[0].x;
         point.y += root.y-tendril.control[0].y;
     }
@@ -189,11 +189,11 @@ void GameOverEffect::ResetParticle(MistParticle& particle, bool prewarm) {
     enum ScreenSide { kLeftEdge, kRightEdge, kTopEdge, kBottomEdge };
 
     const int side = static_cast<int>(Random(0.0f,kMistSideRangeMax));
-    particle.position = { Random(0.0f, WinApp::kClientWidth), Random(0.0f, WinApp::kClientHeight) };
+    particle.position = { Random(0.0f, CG2Engine::WinApp::kClientWidth), Random(0.0f, CG2Engine::WinApp::kClientHeight) };
     if (side == kLeftEdge) { particle.position.x = Random(-kMistXOutsideMargin,kMistXInsideMargin); }
-    if (side == kRightEdge) { particle.position.x = Random(WinApp::kClientWidth - kMistXInsideMargin, WinApp::kClientWidth + kMistXOutsideMargin); }
+    if (side == kRightEdge) { particle.position.x = Random(CG2Engine::WinApp::kClientWidth - kMistXInsideMargin, CG2Engine::WinApp::kClientWidth + kMistXOutsideMargin); }
     if (side == kTopEdge) { particle.position.y = Random(-kMistYOutsideMargin,kMistYInsideMargin); }
-    if (side == kBottomEdge) { particle.position.y = Random(WinApp::kClientHeight - kMistYInsideMargin, WinApp::kClientHeight + kMistYOutsideMargin); }
+    if (side == kBottomEdge) { particle.position.y = Random(CG2Engine::WinApp::kClientHeight - kMistYInsideMargin, CG2Engine::WinApp::kClientHeight + kMistYOutsideMargin); }
     particle.velocity = { Random(-9.0f,9.0f),Random(-11.0f,5.0f) };
     particle.life = Random(8.0f,17.0f);
     particle.age = prewarm ? Random(0.0f,particle.life) : 0.0f;
@@ -213,7 +213,7 @@ void GameOverEffect::Update(float seconds) {
     BuildVertices();
 }
 
-void GameOverEffect::AddQuad(const Vector2& center, float radius, const Vector4& color, float kind) {
+void GameOverEffect::AddQuad(const CG2Engine::Vector2& center, float radius, const CG2Engine::Vector4& color, float kind) {
     const Vertex a{ {center.x-radius,center.y-radius},{-1,-1},color,kind };
     const Vertex b{ {center.x+radius,center.y-radius},{1,-1},color,kind };
     const Vertex c{ {center.x-radius,center.y+radius},{-1,1},color,kind };
@@ -237,19 +237,19 @@ void GameOverEffect::BuildVertices() {
         for (int segment = 0; segment < kSegments; ++segment) {
             const float t0 = static_cast<float>(segment)/kSegments;
             const float t1 = static_cast<float>(segment+1)/kSegments;
-            const Vector2 a = SampleTendril(index,t0);
-            const Vector2 b = SampleTendril(index,t1);
-            const Vector2 tangentA = SampleTendril(index,t0+kTendrilTangentSample);
-            const Vector2 tangentB = SampleTendril(index,t1-kTendrilTangentSample);
+            const CG2Engine::Vector2 a = SampleTendril(index,t0);
+            const CG2Engine::Vector2 b = SampleTendril(index,t1);
+            const CG2Engine::Vector2 tangentA = SampleTendril(index,t0+kTendrilTangentSample);
+            const CG2Engine::Vector2 tangentB = SampleTendril(index,t1-kTendrilTangentSample);
             const float lengthA = (std::max)(kTendrilTangentEpsilon,std::hypot(tangentA.x-a.x,tangentA.y-a.y));
             const float lengthB = (std::max)(kTendrilTangentEpsilon,std::hypot(b.x-tangentB.x,b.y-tangentB.y));
             const float pulse = 1.0f+0.09f*std::sin(time_*0.83f+tendril.phase);
             const float widthA = tendril.width*(1.0f-t0*kTendrilWidthFalloff)*pulse;
             const float widthB = tendril.width*(1.0f-t1*kTendrilWidthFalloff)*pulse;
-            const Vector2 normalA{ -(tangentA.y-a.y)/lengthA*widthA,(tangentA.x-a.x)/lengthA*widthA };
-            const Vector2 normalB{ -(b.y-tangentB.y)/lengthB*widthB,(b.x-tangentB.x)/lengthB*widthB };
+            const CG2Engine::Vector2 normalA{ -(tangentA.y-a.y)/lengthA*widthA,(tangentA.x-a.x)/lengthA*widthA };
+            const CG2Engine::Vector2 normalB{ -(b.y-tangentB.y)/lengthB*widthB,(b.x-tangentB.x)/lengthB*widthB };
             const float brightness = 0.68f+0.14f*std::sin(time_*0.55f-t0*14.0f+tendril.phase);
-            const Vector4 color{ brightness,0.018f,0.025f,0.84f };
+            const CG2Engine::Vector4 color{ brightness,0.018f,0.025f,0.84f };
             const Vertex v0{ {a.x-normalA.x,a.y-normalA.y},{t0,-1},color,0 };
             const Vertex v1{ {a.x+normalA.x,a.y+normalA.y},{t0,1},color,0 };
             const Vertex v2{ {b.x-normalB.x,b.y-normalB.y},{t1,-1},color,0 };
@@ -267,7 +267,7 @@ void GameOverEffect::Draw(float opacity) {
     commandList->SetPipelineState(pipelineState_.Get());
     commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     commandList->IASetVertexBuffers(0,1,&vertexView_);
-    const float parameters[]{ time_,static_cast<float>(WinApp::kClientWidth), static_cast<float>(WinApp::kClientHeight),std::clamp(opacity,0.0f,1.0f) };
+    const float parameters[]{ time_,static_cast<float>(CG2Engine::WinApp::kClientWidth), static_cast<float>(CG2Engine::WinApp::kClientHeight),std::clamp(opacity,0.0f,1.0f) };
     commandList->SetGraphicsRoot32BitConstants(0, kEffectParameterCount, parameters,0);
     commandList->DrawInstanced(static_cast<UINT>(vertices_.size()),1,0,0);
 }

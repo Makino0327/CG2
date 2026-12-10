@@ -48,13 +48,13 @@ namespace {
     const float kBannerHeight = 128.0f;
 
     // チェック欄に表示する数字のサイズ。
-    const Vector2 kCheckGlyphSize{ 13.0f, 26.0f };
+    const CG2Engine::Vector2 kCheckGlyphSize{ 13.0f, 26.0f };
     constexpr int kRequiredGunCount = 3;
 
     constexpr const char* kTutorialMinimapPath = "Resources/level/tutorial_minimap.json";
     constexpr const char* kTutorialLabels = "Resources/hud/tutorial_labels.png";
     constexpr const char* kControlsGuide = "Resources/hud/controls_guide.png";
-    constexpr Vector2 kControlsGuideSize{ 324.0f, 256.0f };
+    constexpr CG2Engine::Vector2 kControlsGuideSize{ 324.0f, 256.0f };
 
     // tutorial_labels.png は横1024px・1行64pxの文字画像を縦に並べている。
     // 課題ごとに「見出し・説明1・説明2」の3行、その後にチェック項目とお知らせが続く。
@@ -91,19 +91,19 @@ namespace {
     }
 
     // 開始演出・ポーズ画面と同じ、白と緑を中心にした配色
-    constexpr Vector4 kUiGreen{ 0.3f, 1.0f, 0.45f, 1.0f };        // 達成・強調(シャッターの線と同じ)
-    constexpr Vector4 kUiDeepGreen{ 0.16f, 0.72f, 0.34f, 1.0f };  // 進行中(ポーズの選択印と同じ)
-    constexpr Vector4 kUiWhite{ 0.95f, 0.97f, 0.96f, 1.0f };
-    constexpr Vector4 kUiSubText{ 0.78f, 0.84f, 0.80f, 1.0f };
-    constexpr Vector4 kUiPanel{ 0.008f, 0.016f, 0.012f, 0.82f };  // 緑がかった黒
-    constexpr Vector4 kUiInactive{ 0.22f, 0.29f, 0.25f, 1.0f };
-    constexpr Vector4 kUiDanger{ 0.95f, 0.32f, 0.28f, 1.0f };     // やられた時だけ赤で知らせる
+    constexpr CG2Engine::Vector4 kUiGreen{ 0.3f, 1.0f, 0.45f, 1.0f };        // 達成・強調(シャッターの線と同じ)
+    constexpr CG2Engine::Vector4 kUiDeepGreen{ 0.16f, 0.72f, 0.34f, 1.0f };  // 進行中(ポーズの選択印と同じ)
+    constexpr CG2Engine::Vector4 kUiWhite{ 0.95f, 0.97f, 0.96f, 1.0f };
+    constexpr CG2Engine::Vector4 kUiSubText{ 0.78f, 0.84f, 0.80f, 1.0f };
+    constexpr CG2Engine::Vector4 kUiPanel{ 0.008f, 0.016f, 0.012f, 0.82f };  // 緑がかった黒
+    constexpr CG2Engine::Vector4 kUiInactive{ 0.22f, 0.29f, 0.25f, 1.0f };
+    constexpr CG2Engine::Vector4 kUiDanger{ 0.95f, 0.32f, 0.28f, 1.0f };     // やられた時だけ赤で知らせる
 
     // 通知ごとの見出し・補足の画像行と、見出し・装飾線の色をまとめる。
     struct TutorialBannerStyle {
         std::array<int, 2> rows;
-        Vector4 mainColor;
-        Vector4 lineColor;
+        CG2Engine::Vector4 mainColor;
+        CG2Engine::Vector4 lineColor;
     };
 
     // TutorialFlow::Notice の順に並べる。None は描画しない。
@@ -114,7 +114,7 @@ namespace {
         { { kBannerFinished, kBannerBackToTitle }, kUiWhite, kUiGreen },
     }};
 
-    Vector4 WithAlpha(const Vector4& color, float alpha)
+    CG2Engine::Vector4 WithAlpha(const CG2Engine::Vector4& color, float alpha)
     {
         // RGBを使い、アルファだけを調整した色を返す。
         return { color.x, color.y, color.z, color.w * alpha };
@@ -146,8 +146,8 @@ void GamePlayScene::EnableTutorial()
     reloadNoticeText_ = "Tutorial loaded";
 }
 
-std::unique_ptr<Enemy> GamePlayScene::CreateLevelEnemy(const std::string& name, const Vector3& position,
-    const std::vector<Vector3>& waypoints)
+std::unique_ptr<Enemy> GamePlayScene::CreateLevelEnemy(const std::string& name, const CG2Engine::Vector3& position,
+    const std::vector<CG2Engine::Vector3>& waypoints)
 {
     auto enemy = std::make_unique<Enemy>();
     enemy->Initialize(GetContext().object3dCommon, GetContext().camera, position);
@@ -215,7 +215,7 @@ void GamePlayScene::ResetTutorial(const std::vector<LevelObjectData>& allObjects
 
         constexpr float kHoverHeight = 0.36f;
         const float groundY = groundHeight(object.translation.x, object.translation.z);
-        auto model = std::make_unique<Object3d>();
+        auto model = std::make_unique<CG2Engine::Object3d>();
         model->Initialize(GetContext().object3dCommon);
         model->SetModel(style->modelPath);
         model->SetCamera(GetContext().camera);
@@ -278,7 +278,7 @@ public:
         return 2;
     }
     void RecordActions(GamePlayScene& owner) const override {
-        const Vector3 position = owner.player_->GetWorldPosition();
+        const CG2Engine::Vector3 position = owner.player_->GetWorldPosition();
         const float dx = position.x - owner.tutorialGoal_.x;
         const float dz = position.z - owner.tutorialGoal_.z;
         owner.tutorialReachedGoal_ |= dx * dx + dz * dz <= kGoalRadius * kGoalRadius;
@@ -386,7 +386,7 @@ void GamePlayScene::UpdateTutorialDeath()
     // 敵とカメラは止めたまま、倒れる動作とお知らせの時間だけを進める
     player_->Update(GetContext().camera);
     tutorial_.Update();
-    constexpr float dt = FrameTiming::kSecondsPerFrame;
+    constexpr float dt = CG2Engine::FrameTiming::kSecondsPerFrame;
     if (particleSystem_) { particleSystem_->Update(dt); }
     if (bloodParticleSystem_) { bloodParticleSystem_->Update(dt); }
     if (grenadeSmokeParticleSystem_) { grenadeSmokeParticleSystem_->Update(dt); }
@@ -394,7 +394,7 @@ void GamePlayScene::UpdateTutorialDeath()
     if (auto* renderer = GetContext().offscreenRenderer) {
         renderer->SetLowHealthWarning(0.0f);
         renderer->SetVignetteIntensity(0.0f);
-        renderer->SetPostEffectEnabled(PostEffectType::Vignette, false);
+        renderer->SetPostEffectEnabled(CG2Engine::PostEffectType::Vignette, false);
     }
     if (tutorialDeathFrames_ < kDefeatedResetFrames) { return; }
 
@@ -412,24 +412,24 @@ void GamePlayScene::RespawnTutorialPlayer()
     if (auto* renderer = GetContext().offscreenRenderer) {
         renderer->ResetDamageFeedback();
         renderer->SetDeathBlur(0.0f);
-        renderer->SetPostEffectType(PostEffectType::Copy);
+        renderer->SetPostEffectType(CG2Engine::PostEffectType::Copy);
     }
     if (followCamera_) { followCamera_->SetTarget(player_->GetWorldPosition()); }
 }
 
-void GamePlayScene::EmitTutorialMarker(const Vector3& center, float radius, const Vector4& color)
+void GamePlayScene::EmitTutorialMarker(const CG2Engine::Vector3& center, float radius, const CG2Engine::Vector4& color)
 {
     if (!particleSystem_) { return; }
     // テレポーターと同じ螺旋の光を、色を変えて足元から上げる
     constexpr int kArmCount = 3;
     constexpr float kTwoPi = 6.28318530f;
-    const float time = static_cast<float>(tutorial_.GetStepAge()) / FrameTiming::kFramesPerSecond;
+    const float time = static_cast<float>(tutorial_.GetStepAge()) / CG2Engine::FrameTiming::kFramesPerSecond;
     for (int arm = 0; arm < kArmCount; ++arm) {
         const float angle = time * 3.0f + kTwoPi * static_cast<float>(arm) / static_cast<float>(kArmCount);
         const float c = std::cos(angle);
         const float s = std::sin(angle);
-        const Vector3 position{ center.x + c * radius, 0.1f, center.z + s * radius };
-        const Vector3 velocity{ -s * radius, 1.2f, c * radius };
+        const CG2Engine::Vector3 position{ center.x + c * radius, 0.1f, center.z + s * radius };
+        const CG2Engine::Vector3 velocity{ -s * radius, 1.2f, c * radius };
         particleSystem_->Emit(position, { 0.35f, 0.35f, 0.35f }, velocity, color, 0.9f);
     }
 }
@@ -437,10 +437,10 @@ void GamePlayScene::EmitTutorialMarker(const Vector3& center, float radius, cons
 void GamePlayScene::InitializeTutorialUi()
 {
     // 描画中に初めて読み込むと描画設定が失われるため、先に読み込んでおく
-    TextureManager::GetInstance()->LoadTexture(kTutorialLabels);
-    TextureManager::GetInstance()->LoadTexture("Resources/hud/count_glyphs.png");
+    CG2Engine::TextureManager::GetInstance()->LoadTexture(kTutorialLabels);
+    CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/hud/count_glyphs.png");
     auto create = [this](const char* texture) {
-        auto sprite = std::make_unique<Sprite>();
+        auto sprite = std::make_unique<CG2Engine::Sprite>();
         sprite->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), texture);
         sprite->SetAnchorPoint({ 0.0f, 0.0f });
         return sprite;
@@ -480,11 +480,11 @@ void GamePlayScene::InitializeTutorialUi()
         label->SetSize({ kRowWidth, kRowHeight });
     }
     // 右下の操作説明。画像は2倍の解像度なので半分の大きさで表示する
-    TextureManager::GetInstance()->LoadTexture(kControlsGuide);
+    CG2Engine::TextureManager::GetInstance()->LoadTexture(kControlsGuide);
     tutorialControls_ = create(kControlsGuide);
     tutorialControls_->SetSize(kControlsGuideSize);
-    tutorialControls_->SetPosition({ static_cast<float>(WinApp::kClientWidth) - kControlsGuideSize.x - kControlsGuideMargin,
-        static_cast<float>(WinApp::kClientHeight) - kControlsGuideSize.y - kControlsGuideMargin });
+    tutorialControls_->SetPosition({ static_cast<float>(CG2Engine::WinApp::kClientWidth) - kControlsGuideSize.x - kControlsGuideMargin,
+        static_cast<float>(CG2Engine::WinApp::kClientHeight) - kControlsGuideSize.y - kControlsGuideMargin });
     tutorialControls_->Update();
     // 操作説明の左端にも、課題パネルと同じ緑の線を引く
     tutorialControlsAccent_->SetPosition(tutorialControls_->GetPosition());
@@ -515,7 +515,7 @@ void GamePlayScene::DrawTutorialUi()
     const float alpha = appear;
     const float offsetX = (1.0f - appear) * -kTaskPanelSlideDistance;
     // 描画に使う色を読み取り専用で受け取る。
-    auto place = [](Sprite& sprite, Vector2 position, const Vector4& color) {
+    auto place = [](CG2Engine::Sprite& sprite, CG2Engine::Vector2 position, const CG2Engine::Vector4& color) {
         sprite.SetPosition(position);
         sprite.SetColor(color);
         sprite.Update();
@@ -535,7 +535,7 @@ void GamePlayScene::DrawTutorialUi()
     // 右上に全体の進み具合を課題の数だけ四角で出す。済みは緑、今は白
     for (size_t i = 0; i < tutorialStepPips_.size(); ++i) {
         const int pipStep = static_cast<int>(i) + 1;
-        Vector4 color = WithAlpha(kUiInactive, alpha);
+        CG2Engine::Vector4 color = WithAlpha(kUiInactive, alpha);
         if (tutorial_.IsStepCleared(pipStep)) { color = WithAlpha(kUiGreen, alpha); }
         else if (pipStep == step) { color = WithAlpha(kUiWhite, alpha); }
         tutorialStepPips_[i]->SetSize({ kTaskPipSize, kTaskPipSize });
@@ -556,13 +556,13 @@ void GamePlayScene::DrawTutorialUi()
     for (int i = 0; i < checkCount; ++i) {
         const TutorialCheck& check = checks[i];
         const float y = kCheckTop + static_cast<float>(i) * kCheckSpacing;
-        const Vector4 color = WithAlpha(check.done ? kUiGreen : kUiWhite, alpha);
+        const CG2Engine::Vector4 color = WithAlpha(check.done ? kUiGreen : kUiWhite, alpha);
         tutorialCheckBoxes_[i]->SetSize({ kCheckBoxSize, kCheckBoxSize });
         place(*tutorialCheckBoxes_[i], { kPanelX + 22.0f + offsetX, y + 9.0f },
             check.done ? color : WithAlpha(kUiSubText, alpha));
         tutorialCheckFills_[i]->SetSize({ kCheckFillSize, kCheckFillSize });
         place(*tutorialCheckFills_[i], { kPanelX + 24.0f + offsetX, y + 11.0f },
-            check.done ? color : Vector4{ kUiPanel.x, kUiPanel.y, kUiPanel.z, alpha });
+            check.done ? color : CG2Engine::Vector4{ kUiPanel.x, kUiPanel.y, kUiPanel.z, alpha });
         tutorialCheckLabels_[i]->SetTextureLeftTop({ 0.0f, static_cast<float>(kCheckLabelRow + check.label) * kRowHeight });
         place(*tutorialCheckLabels_[i], { kPanelX + kCheckLabelInset + offsetX, y }, color);
         if (check.target <= 0) { continue; }
@@ -591,7 +591,7 @@ void GamePlayScene::DrawTutorialNotice()
     const float alpha = SmoothStep(elapsed / kBannerFadeInFrames) * SmoothStep(static_cast<float>(tutorial_.GetNoticeFrames()) / kBannerFadeOutFrames);
     const float pop = 1.0f + kBannerPopScale * (1.0f - SmoothStep(elapsed / kBannerPopFrames));
 
-    const float centerX = static_cast<float>(WinApp::kClientWidth) * 0.5f;
+    const float centerX = static_cast<float>(CG2Engine::WinApp::kClientWidth) * 0.5f;
     // チェック項目が2つある時の課題パネル(下端y=200)と重ならない高さに置く
     constexpr float kBannerTop = 222.0f;
     tutorialBannerBack_->SetPosition({ centerX - kBannerWidth * 0.5f, kBannerTop - kBannerTopPadding });

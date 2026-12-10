@@ -8,6 +8,8 @@
 #include "../base/winapp/WinApp.h"
 #include "../math/Math.h"
 
+namespace CG2Engine {
+
 #pragma comment(lib, "dinput8.lib")
 #pragma comment(lib, "dxguid.lib")
 
@@ -88,3 +90,4 @@ private:
 
 };
 
+} // CG2Engine 名前空間の終わり

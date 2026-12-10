@@ -56,7 +56,7 @@ namespace {
     // 撃破時の位置からずれた頭や足まで含め、画面の端で急に消えないよう余裕を持たせる。
     constexpr float kZombieCorpseViewRadius = 5.0f;
 
-    bool IsCorpseOutsideView(const Vector3& center, const Matrix4x4& viewProjection)
+    bool IsCorpseOutsideView(const CG2Engine::Vector3& center, const CG2Engine::Matrix4x4& viewProjection)
     {
         // クリップ空間の6つの面のどれかより、死体を包む球全体が外側にあるか調べる。
         const auto outsidePlane = [&](int axis, float sign, float w) {
@@ -75,11 +75,11 @@ namespace {
 
     // 全ての敵で共有する、読み込み済みのゾンビの動き。
     struct ZombieAnimations {
-        Animation walk;
-        Animation idle;
-        Animation attack; // 上半身だけに重ねる
-        Animation hit;    // 上半身だけに重ねる
-        Animation death;
+        CG2Engine::Animation walk;
+        CG2Engine::Animation idle;
+        CG2Engine::Animation attack; // 上半身だけに重ねる
+        CG2Engine::Animation hit;    // 上半身だけに重ねる
+        CG2Engine::Animation death;
         bool upperBodyOnly = false;
     };
 
@@ -89,16 +89,16 @@ namespace {
             ZombieAnimations result;
             // tools/blender/build_zombie_animations.py が書き出す順（歩き・待機・攻撃）。
             const std::string zombieDirectory = "Resources/zombie";
-            result.walk = LoadAnimationFile(zombieDirectory, "ZombieAnim.gltf", 0);
-            result.idle = LoadAnimationFile(zombieDirectory, "ZombieAnim.gltf", 1);
-            result.attack = LoadAnimationFile(zombieDirectory, "ZombieAnim.gltf", 2);
+            result.walk = CG2Engine::LoadAnimationFile(zombieDirectory, "ZombieAnim.gltf", 0);
+            result.idle = CG2Engine::LoadAnimationFile(zombieDirectory, "ZombieAnim.gltf", 1);
+            result.attack = CG2Engine::LoadAnimationFile(zombieDirectory, "ZombieAnim.gltf", 2);
             // 被弾と死亡は、同じ骨を持つSWATの元の動きを使う。
             const std::string swatDirectory = "Resources/player_modular";
-            const auto names = GetAnimationNames(swatDirectory, "Swat.gltf");
+            const auto names = CG2Engine::GetAnimationNames(swatDirectory, "Swat.gltf");
             const auto load = [&](const char* name) {
                 const auto found = std::find(names.begin(), names.end(), name);
                 assert(found != names.end());
-                return LoadAnimationFile(swatDirectory, "Swat.gltf", static_cast<uint32_t>(found - names.begin()));
+                return CG2Engine::LoadAnimationFile(swatDirectory, "Swat.gltf", static_cast<uint32_t>(found - names.begin()));
             };
             result.hit = load("HitRecieve");
             result.death = load("Death");
@@ -109,7 +109,7 @@ namespace {
 
 
     // a から b を引いたベクトルを返す
-    Vector3 SubtractVector3(const Vector3& a, const Vector3& b) {
+    CG2Engine::Vector3 SubtractVector3(const CG2Engine::Vector3& a, const CG2Engine::Vector3& b) {
         return {
             a.x - b.x,
             a.y - b.y,
@@ -118,7 +118,7 @@ namespace {
     }
 
     // 2つのベクトルの内積を返す
-    float DotVector3(const Vector3& a, const Vector3& b) {
+    float DotVector3(const CG2Engine::Vector3& a, const CG2Engine::Vector3& b) {
         return a.x * b.x + a.y * b.y + a.z * b.z;
     }
 
@@ -149,14 +149,14 @@ namespace {
     }
 
     // XZ平面上の距離の二乗を返す
-    float GetDistanceSqXZ(const Vector3& a, const Vector3& b) {
+    float GetDistanceSqXZ(const CG2Engine::Vector3& a, const CG2Engine::Vector3& b) {
         const float x = a.x - b.x;
         const float z = a.z - b.z;
         return x * x + z * z;
     }
 
     // 点がXZ平面上の三角形の中にあるか調べる
-    bool IsPointInTriangleXZ(const Vector3& point, const Vector3& a, const Vector3& b, const Vector3& c) {
+    bool IsPointInTriangleXZ(const CG2Engine::Vector3& point, const CG2Engine::Vector3& a, const CG2Engine::Vector3& b, const CG2Engine::Vector3& c) {
         const float denominator =
             (b.z - c.z) * (a.x - c.x) +
             (c.x - b.x) * (a.z - c.z);
@@ -179,10 +179,10 @@ namespace {
 
     // 線分が3Dの箱に触れるか調べる。視線用なので敵の体の半径は加えない
     bool IntersectSightSegmentAabb(
-        const Vector3& start,
-        const Vector3& end,
-        const Vector3& boxCenter,
-        const Vector3& boxSize) {
+        const CG2Engine::Vector3& start,
+        const CG2Engine::Vector3& end,
+        const CG2Engine::Vector3& boxCenter,
+        const CG2Engine::Vector3& boxSize) {
         // 線分の始点を0、終点を1として、箱の中を通る区間を絞り込む
         float tMin = 0.0f;
         float tMax = 1.0f;
@@ -226,8 +226,8 @@ namespace {
 
     // 直線がXZ平面上のAABBへ入る位置を求める
     bool IntersectSegmentAabbXZ(
-        const Vector3& start,
-        const Vector3& end,
+        const CG2Engine::Vector3& start,
+        const CG2Engine::Vector3& end,
         float minX,
         float maxX,
         float minZ,
@@ -281,7 +281,7 @@ namespace {
     }
 }
 
-void Enemy::Initialize(Object3dCommon* object3dCommon, Camera* camera, const Vector3& position)
+void Enemy::Initialize(CG2Engine::Object3dCommon* object3dCommon, CG2Engine::Camera* camera, const CG2Engine::Vector3& position)
 {
     // 死亡時の破片生成に使用する情報を保存する
     object3dCommon_ = object3dCommon;
@@ -333,7 +333,7 @@ void Enemy::Initialize(Object3dCommon* object3dCommon, Camera* camera, const Vec
     // 見た目はSWATと同じ骨のゾンビで描く。巡回クラスの立方体は移動の計算だけに使う。
     PreloadZombieAssets();
     if (!zombie_) {
-        zombie_ = std::make_unique<Object3d>();
+        zombie_ = std::make_unique<CG2Engine::Object3d>();
         zombie_->Initialize(object3dCommon);
         zombie_->SetModel(kZombieModel);
     }
@@ -357,7 +357,7 @@ void Enemy::Initialize(Object3dCommon* object3dCommon, Camera* camera, const Vec
 
 void Enemy::PreloadZombieAssets()
 {
-    ModelManager::GetInstance()->LoadModel(kZombieModel);
+    CG2Engine::ModelManager::GetInstance()->LoadModel(kZombieModel);
     GetZombieAnimations();
 }
 
@@ -365,7 +365,7 @@ void Enemy::PlayZombieMotion(ZombieMotion motion)
 {
     if (!zombie_ || zombieMotion_ == motion) { return; }
     const ZombieAnimations& animations = GetZombieAnimations();
-    const Animation& animation = motion == ZombieMotion::Walk ? animations.walk :
+    const CG2Engine::Animation& animation = motion == ZombieMotion::Walk ? animations.walk :
         (motion == ZombieMotion::Death ? animations.death : animations.idle);
     // 倒れる動きだけは一度きりで、最後の姿勢のまま止める。
     zombie_->SetAnimationLooping(motion != ZombieMotion::Death);
@@ -398,12 +398,12 @@ public:
     virtual ~State() = default;
     // 状態へ入る際に必要なタイマーや経路だけを初期化する。
     virtual void Enter(Enemy&) const {}
-    virtual void Update(Enemy& enemy, Vector3& nextPosition) const = 0;
+    virtual void Update(Enemy& enemy, CG2Engine::Vector3& nextPosition) const = 0;
     virtual void OnTargetSeen(Enemy& enemy, bool wasInSight) const;
     virtual void OnTargetLost(Enemy&) const {}
-    virtual void OnHearSound(Enemy& enemy, const Vector3& soundPosition) const;
-    virtual void OnHearGenerator(Enemy& enemy, const Vector3& center, const Vector3& size,
-        const std::vector<Vector3>& reservedPositions) const;
+    virtual void OnHearSound(Enemy& enemy, const CG2Engine::Vector3& soundPosition) const;
+    virtual void OnHearGenerator(Enemy& enemy, const CG2Engine::Vector3& center, const CG2Engine::Vector3& size,
+        const std::vector<CG2Engine::Vector3>& reservedPositions) const;
     // 巡回・見回し・巡回地点への復帰中は、発電機の音を調べられる。
     virtual bool CanInvestigateGenerator() const { return true; }
 };
@@ -424,10 +424,10 @@ public:
     }
     void OnTargetLost(Enemy& enemy) const override { enemy.ResetNavigation(); }
     // 追跡中は銃声や発電機の音より、記憶したプレイヤーの位置を優先する。
-    void OnHearSound(Enemy&, const Vector3&) const override {}
+    void OnHearSound(Enemy&, const CG2Engine::Vector3&) const override {}
     bool CanInvestigateGenerator() const override { return false; }
 
-    void Update(Enemy& enemy, Vector3& nextPosition) const override {
+    void Update(Enemy& enemy, CG2Engine::Vector3& nextPosition) const override {
         if (!enemy.isTargetInSight_) {
             ++enemy.lostSightSearchTimer_;
             const float distanceSq = GetDistanceSqXZ(enemy.position_, enemy.lastSeenPosition_);
@@ -442,7 +442,7 @@ public:
         }
 
         // 見えていれば最新位置、見失っていれば最後に見た位置へ壁を回り込んで進む
-        Vector3 direction = enemy.CalculateNavMeshChaseDirection(enemy.lastSeenPosition_);
+        CG2Engine::Vector3 direction = enemy.CalculateNavMeshChaseDirection(enemy.lastSeenPosition_);
         const float distanceToLastSeen = std::sqrt(GetDistanceSqXZ(enemy.position_, enemy.lastSeenPosition_));
         const float step = (distanceToLastSeen < enemy.moveSpeed_) ? distanceToLastSeen : enemy.moveSpeed_;
 
@@ -467,14 +467,14 @@ public:
     }
     bool CanInvestigateGenerator() const override { return false; }
     // 外周へ移動し、到着後は発電機を向いて待機する。
-    void Update(Enemy& enemy, Vector3& nextPosition) const override {
+    void Update(Enemy& enemy, CG2Engine::Vector3& nextPosition) const override {
         // 発電機の中心へは入らず、外周の到着地点で停止する
         const float distance = std::sqrt(GetDistanceSqXZ(enemy.position_, enemy.generatorApproachPosition_));
         if (distance <= kGeneratorArrivalDistance) {
             enemy.hasReachedGenerator_ = true;
         }
         if (!enemy.hasReachedGenerator_) {
-            Vector3 direction;
+            CG2Engine::Vector3 direction;
             // 最後の短い距離は直線で合わせ、経路平滑化による行き過ぎを防ぐ
             if (distance < kGeneratorDirectApproachDistance && !enemy.IsSegmentBlockedByWall(enemy.position_, enemy.generatorApproachPosition_, nullptr)) {
                 direction = {
@@ -509,7 +509,7 @@ public:
         enemy.lostSightLookStartYaw_ = enemy.rotation_.y;
         enemy.ResetNavigation();
     }
-    void Update(Enemy& enemy, Vector3& nextPosition) const override {
+    void Update(Enemy& enemy, CG2Engine::Vector3& nextPosition) const override {
         // 記憶した場所へ到着したら、その場に止まって左右を見渡す
         enemy.lostSightLookTimer_--;
 
@@ -535,15 +535,15 @@ public:
     }
     // 振り向いている間の銃声は目的地だけを更新し、振り向きの時間は取り直さない。
     // 取り直すと連射中は時間が尽きず、その場で振り向き続けて寄ってこなくなる。
-    void OnHearSound(Enemy& enemy, const Vector3& soundPosition) const override {
+    void OnHearSound(Enemy& enemy, const CG2Engine::Vector3& soundPosition) const override {
         enemy.heardSoundPosition_ = soundPosition;
     }
     bool CanInvestigateGenerator() const override { return false; }
-    void Update(Enemy& enemy, Vector3& nextPosition) const override {
+    void Update(Enemy& enemy, CG2Engine::Vector3& nextPosition) const override {
         // 音を聞いたときは移動を止めて、音のした方向へその場で振り向く
         enemy.hearingTimer_--;
 
-        const Vector3 toSound = {
+        const CG2Engine::Vector3 toSound = {
             enemy.heardSoundPosition_.x - enemy.position_.x,
             0.0f,
             enemy.heardSoundPosition_.z - enemy.position_.z
@@ -580,12 +580,12 @@ public:
         enemy.ResetNavigation();
     }
     // 調査中の銃声は目的地だけを更新し、振り向き状態へは戻らない。
-    void OnHearSound(Enemy& enemy, const Vector3& soundPosition) const override {
+    void OnHearSound(Enemy& enemy, const CG2Engine::Vector3& soundPosition) const override {
         enemy.heardSoundPosition_ = soundPosition;
         enemy.soundSearchTimer_ = 0;
     }
     bool CanInvestigateGenerator() const override { return false; }
-    void Update(Enemy& enemy, Vector3& nextPosition) const override {
+    void Update(Enemy& enemy, CG2Engine::Vector3& nextPosition) const override {
         // 銃声のした位置へ壁を回り込みながら近づく
         enemy.soundSearchTimer_++;
         const float distance = std::sqrt(GetDistanceSqXZ(enemy.position_, enemy.heardSoundPosition_));
@@ -594,7 +594,7 @@ public:
             // 到着したら(または到達できなければ)、その場で左右を見渡してから巡回へ戻る
             enemy.ChangeState(GetState<LookAroundState>());
         } else {
-            const Vector3 direction = enemy.CalculateNavMeshChaseDirection(enemy.heardSoundPosition_);
+            const CG2Engine::Vector3 direction = enemy.CalculateNavMeshChaseDirection(enemy.heardSoundPosition_);
             const float step = (std::min)(distance, enemy.moveSpeed_);
             if (direction.x != 0.0f || direction.z != 0.0f) {
                 nextPosition.x += direction.x * step;
@@ -609,11 +609,11 @@ class Enemy::ReturnToPatrolState final : public Enemy::State {
 public:
     // 見回し終了地点から巡回地点へ戻るため、経路を作り直す。
     void Enter(Enemy& enemy) const override { enemy.ResetNavigation(); }
-    void Update(Enemy& enemy, Vector3& nextPosition) const override {
+    void Update(Enemy& enemy, CG2Engine::Vector3& nextPosition) const override {
         if (enemy.waypointMover_.HasWaypoints()) {
             // 追跡終了後の戻りだけはNavMeshで移動して、壁へ直線で突っ込まないようにする
-            const Vector3 patrolTarget = enemy.waypointMover_.GetCurrentWaypointPosition();
-            Vector3 toPatrolTarget = {
+            const CG2Engine::Vector3 patrolTarget = enemy.waypointMover_.GetCurrentWaypointPosition();
+            CG2Engine::Vector3 toPatrolTarget = {
                 patrolTarget.x - enemy.position_.x,
                 0.0f,
                 patrolTarget.z - enemy.position_.z
@@ -629,7 +629,7 @@ public:
                 enemy.waypointMover_.SetRotation(enemy.rotation_);
                 enemy.ChangeState(GetState<PatrolState>());
             } else {
-                Vector3 direction = enemy.CalculateNavMeshChaseDirection(patrolTarget);
+                CG2Engine::Vector3 direction = enemy.CalculateNavMeshChaseDirection(patrolTarget);
                 if (direction.x != 0.0f || direction.z != 0.0f) {
                     nextPosition.x += direction.x * enemy.moveSpeed_;
                     nextPosition.z += direction.z * enemy.moveSpeed_;
@@ -650,7 +650,7 @@ public:
 class Enemy::PatrolState final : public Enemy::State {
 public:
     // 通常の巡回を進め、計算した位置と向きを共通の衝突処理へ渡す。
-    void Update(Enemy& enemy, Vector3& nextPosition) const override {
+    void Update(Enemy& enemy, CG2Engine::Vector3& nextPosition) const override {
         enemy.waypointMover_.Update();
         nextPosition = enemy.waypointMover_.GetPosition();
         enemy.rotation_ = enemy.waypointMover_.GetRotation();
@@ -690,14 +690,14 @@ void Enemy::State::OnTargetSeen(Enemy& enemy, bool wasInSight) const {
     enemy.state_->OnTargetSeen(enemy, wasInSight);
 }
 
-void Enemy::State::OnHearSound(Enemy& enemy, const Vector3& soundPosition) const {
+void Enemy::State::OnHearSound(Enemy& enemy, const CG2Engine::Vector3& soundPosition) const {
     // 巡回・見回し・発電機の調査を中断し、まず銃声の方向へ振り向く。
     enemy.heardSoundPosition_ = soundPosition;
     enemy.ChangeState(GetState<HearTurnState>());
 }
 
-void Enemy::State::OnHearGenerator(Enemy& enemy, const Vector3& center, const Vector3& size,
-    const std::vector<Vector3>& reservedPositions) const {
+void Enemy::State::OnHearGenerator(Enemy& enemy, const CG2Engine::Vector3& center, const CG2Engine::Vector3& size,
+    const std::vector<CG2Engine::Vector3>& reservedPositions) const {
     // 状態の優先順位と目的地の確保が両方成立した場合だけ、発電機へ向かう。
     if (CanInvestigateGenerator() && enemy.TryFindGeneratorDestination(center, size, reservedPositions)) {
         enemy.ChangeState(GetState<GeneratorState>());
@@ -742,7 +742,7 @@ void Enemy::Update()
     const bool wasTargetInSight = isTargetInSight_;
 
     // 次に使う位置を現在の描画位置から取得する
-    Vector3 nextPosition = waypointMover_.GetPosition();
+    CG2Engine::Vector3 nextPosition = waypointMover_.GetPosition();
 
     // 壁に遮られている場合は、このフレームの位置を記憶しない
     isTargetInSight_ = CheckTargetInSight();
@@ -812,7 +812,7 @@ void Enemy::Draw()
     }
 }
 
-void Enemy::SetPosition(const Vector3& position)
+void Enemy::SetPosition(const CG2Engine::Vector3& position)
 {
     // 補正後の位置を設定する
     position_ = position;
@@ -826,7 +826,7 @@ void Enemy::SetPosition(const Vector3& position)
     if (!isDead_) { UpdateZombieBody(false); }
 }
 
-Vector3 Enemy::GetWorldPosition() const
+CG2Engine::Vector3 Enemy::GetWorldPosition() const
 {
     // 現在位置を返す
     return position_;
@@ -840,7 +840,7 @@ bool Enemy::ConsumeDeathDrop()
     return true;
 }
 
-void Enemy::OnHearSound(const Vector3& soundPosition)
+void Enemy::OnHearSound(const CG2Engine::Vector3& soundPosition)
 {
     // 死亡中と練習用の敵は反応しない
     if (isDead_ || isPassive_) {
@@ -851,8 +851,8 @@ void Enemy::OnHearSound(const Vector3& soundPosition)
     state_->OnHearSound(*this, soundPosition);
 }
 
-void Enemy::OnHearGenerator(const Vector3& center, const Vector3& size,
-    const std::vector<Vector3>& reservedPositions)
+void Enemy::OnHearGenerator(const CG2Engine::Vector3& center, const CG2Engine::Vector3& size,
+    const std::vector<CG2Engine::Vector3>& reservedPositions)
 {
     // 死亡・練習中・視認中・再検索待ちの通知は受け付けない。
     if (isDead_ || isPassive_ || isTargetInSight_ || generatorApproachRetryTimer_ > 0) {
@@ -862,30 +862,30 @@ void Enemy::OnHearGenerator(const Vector3& center, const Vector3& size,
     state_->OnHearGenerator(*this, center, size, reservedPositions);
 }
 
-bool Enemy::GetGeneratorDestination(Vector3& destination) const {
+bool Enemy::GetGeneratorDestination(CG2Engine::Vector3& destination) const {
     // 行動フラグを重複して持たず、現在の状態から予約中の停止地点を判断する。
     if (isDead_ || !IsInState<GeneratorState>()) { return false; }
     destination = generatorApproachPosition_;
     return true;
 }
 
-bool Enemy::TryFindGeneratorDestination(const Vector3& center, const Vector3& size,
-    const std::vector<Vector3>& reservedPositions)
+bool Enemy::TryFindGeneratorDestination(const CG2Engine::Vector3& center, const CG2Engine::Vector3& size,
+    const std::vector<CG2Engine::Vector3>& reservedPositions)
 {
 
     // 敵の半径に1.25の余白を足した地点を、現在位置から近い順に調べる
     auto candidates = GetGeneratorApproachPoints(center, size, colliderRadius_ + kGeneratorClearance, position_.y);
-    std::sort(candidates.begin(), candidates.end(), [this](const Vector3& a, const Vector3& b) {
+    std::sort(candidates.begin(), candidates.end(), [this](const CG2Engine::Vector3& a, const CG2Engine::Vector3& b) {
         return GetDistanceSqXZ(position_, a) < GetDistanceSqXZ(position_, b);
     });
     const bool hasNavMesh = navMesh_ && !navMesh_->triangles.empty();
     const int startTriangle = hasNavMesh ? FindNavMeshTriangle(position_) : -1;
-    for (const Vector3& candidate : candidates) {
+    for (const CG2Engine::Vector3& candidate : candidates) {
         float groundY = 0.0f;
         // 敵同士が同じ到着地点を目指して押し合わないよう、停止場所の間隔を取る
         const float spacing = bodyRadius_ * 2.0f + 0.5f;
         const bool isReserved = std::any_of(reservedPositions.begin(), reservedPositions.end(),
-            [&candidate, spacing](const Vector3& reserved) {
+            [&candidate, spacing](const CG2Engine::Vector3& reserved) {
                 return GetDistanceSqXZ(candidate, reserved) < spacing * spacing;
             });
         if (isReserved) {
@@ -925,11 +925,11 @@ BoxCollider Enemy::GetBulletCollider(float frameTime) const
 {
     // enemy.objは各軸が-1～1の立方体なので、拡大率が箱の半分の大きさになる。
     // 命中演出では、敵の移動途中の位置へ箱の表面を合わせる。
-    return { Lerp(prevPosition_, position_, std::clamp(frameTime, 0.0f, 1.0f)),
+    return { CG2Engine::Lerp(prevPosition_, position_, std::clamp(frameTime, 0.0f, 1.0f)),
         { std::abs(scale_.x), std::abs(scale_.y), std::abs(scale_.z) }, rotation_.y };
 }
 
-void Enemy::OnHit(const SurfaceContact& hitSurface, const Vector3& attackOrigin)
+void Enemy::OnHit(const SurfaceContact& hitSurface, const CG2Engine::Vector3& attackOrigin)
 {
     if (isDead_) {
         return;
@@ -990,7 +990,7 @@ void Enemy::StartDeathEffect()
         return;
     }
     // 単体で使う敵にも対応し、シーンから渡された共有プールを優先する。
-    if (!fragmentPool_) { fragmentPool_ = std::make_shared<ObjectPool<Object3d>>(deathFragments_.size()); }
+    if (!fragmentPool_) { fragmentPool_ = std::make_shared<CG2Engine::ObjectPool<CG2Engine::Object3d>>(deathFragments_.size()); }
 
     // 毎回同じ飛び方にならないよう乱数を用意する
     static std::mt19937 randomEngine(std::random_device{}());
@@ -1004,12 +1004,12 @@ void Enemy::StartDeathEffect()
     for (DeathFragment& fragment : deathFragments_) {
         // 使用を終えた他の敵の破片を借り、初期化済みのGPUリソースを再利用する。
         fragment = DeathFragment{};
-        fragment.object = fragmentPool_->Acquire([this](Object3d& object) { object.Initialize(object3dCommon_); });
+        fragment.object = fragmentPool_->Acquire([this](CG2Engine::Object3d& object) { object.Initialize(object3dCommon_); });
         if (!fragment.object) { continue; } // 満杯でも死亡処理は進め、追加の破片だけを省く。
         fragment.object->SetCamera(camera_);
         fragment.object->SetModel("enemy/enemy.obj");
         fragment.object->SetColor({ 1, 1, 1, 1 }); // ボスの破片に付いていた赤みを残さない。
-        fragment.object->SetLightingType(LightingType::HalfLambert);
+        fragment.object->SetLightingType(CG2Engine::LightingType::HalfLambert);
 
         // 敵の中心付近から破片を発生させる
         fragment.position = {
@@ -1061,7 +1061,7 @@ void Enemy::EmitDeathBurst()
     }
 
     // 敵モデルのおおよその中心を発生位置にする
-    Vector3 centerPosition = position_;
+    CG2Engine::Vector3 centerPosition = position_;
     centerPosition.y += 0.25f;
 
     // 通常被弾より多い粒子を使い、死亡時の塊を作る
@@ -1076,14 +1076,14 @@ void Enemy::EmitDeathBurst()
 
     for (int index = 0; index < kDeathParticleCount; ++index) {
         // 中心から全方向へ広がる速度を作る
-        Vector3 velocity = {
+        CG2Engine::Vector3 velocity = {
             directionDistribution(randomEngine) * 2.8f,
             upwardDistribution(randomEngine),
             directionDistribution(randomEngine) * 2.8f
         };
 
         // 完全に一点へ重ならないよう中心付近で少しだけ散らす
-        Vector3 spawnPosition = {
+        CG2Engine::Vector3 spawnPosition = {
             centerPosition.x + positionDistribution(randomEngine),
             centerPosition.y + positionDistribution(randomEngine),
             centerPosition.z + positionDistribution(randomEngine)
@@ -1093,9 +1093,9 @@ void Enemy::EmitDeathBurst()
         const float lifeTime = lifeDistribution(randomEngine);
 
         // 暗い赤と明るい赤を混ぜて立体感を出す
-        Vector4 color = (index % 2 == 0)
-            ? Vector4{ 0.55f, 0.01f, 0.005f, 0.65f }
-            : Vector4{ 0.82f, 0.025f, 0.008f, 0.55f };
+        CG2Engine::Vector4 color = (index % 2 == 0)
+            ? CG2Engine::Vector4{ 0.55f, 0.01f, 0.005f, 0.65f }
+            : CG2Engine::Vector4{ 0.82f, 0.025f, 0.008f, 0.55f };
 
         bloodParticleSystem_->Emit(
             spawnPosition,
@@ -1142,7 +1142,7 @@ void Enemy::UpdateDeathFragments()
 {
     if (isReadyToRemove_) { return; }
     // 現在のEnemy::Updateがフレーム単位なので60FPS相当で計算する
-    constexpr float kDeltaTime = FrameTiming::kSecondsPerFrame;
+    constexpr float kDeltaTime = CG2Engine::FrameTiming::kSecondsPerFrame;
 
     if (zombie_) {
         if (corpseMode_ == CorpseMode::Sink) {
@@ -1164,11 +1164,11 @@ void Enemy::UpdateDeathFragments()
         UpdateZombieBody(isFalling);
         if (isFalling && deathEffectTimer_ >= deathDuration) {
             // 倒れた胴体の位置を、床に残す血だまりの中心にする。
-            Vector3 bloodPosition{ position_.x, position_.y - colliderRadius_, position_.z };
-            const Skeleton& skeleton = zombie_->GetSkeleton();
+            CG2Engine::Vector3 bloodPosition{ position_.x, position_.y - colliderRadius_, position_.z };
+            const CG2Engine::Skeleton& skeleton = zombie_->GetSkeleton();
             const auto body = skeleton.jointMap.find("Body");
             if (body != skeleton.jointMap.end()) {
-                const Matrix4x4 bodyWorld = Multiply(skeleton.joints[body->second].skeletonSpaceMatrix,
+                const CG2Engine::Matrix4x4 bodyWorld = CG2Engine::Multiply(skeleton.joints[body->second].skeletonSpaceMatrix,
                     zombie_->GetWorldMatrix());
                 float groundY = 0.0f;
                 // 胴体が床の端から出たときは、倒れ始めた床に血だまりを配置する。
@@ -1253,7 +1253,7 @@ void Enemy::UpdateDeathFragments()
         }
 
         // 当たり判定用の大きさは変えず、描画サイズだけを徐々に小さくする
-        Vector3 drawScale = {
+        CG2Engine::Vector3 drawScale = {
             fragment.scale.x * shrinkRatio,
             fragment.scale.y * shrinkRatio,
             fragment.scale.z * shrinkRatio
@@ -1274,7 +1274,7 @@ void Enemy::UpdateDeathFragments()
     }
 }
 
-bool Enemy::TryGetReinforcementPosition(const Vector3& marker, Vector3& position) const
+bool Enemy::TryGetReinforcementPosition(const CG2Engine::Vector3& marker, CG2Engine::Vector3& position) const
 {
     // 床のない場所や、高さの違う床へ飛び移る配置は使わない。
     constexpr float kMaxHeightFromFloor = 1.0f;
@@ -1285,7 +1285,7 @@ bool Enemy::TryGetReinforcementPosition(const Vector3& marker, Vector3& position
     }
 
     // 敵の中心を床から半径分上げ、歩行範囲と体の大きさを確認する。
-    const Vector3 candidate{ marker.x, groundY + colliderRadius_, marker.z };
+    const CG2Engine::Vector3 candidate{ marker.x, groundY + colliderRadius_, marker.z };
     if (FindNavMeshTriangle(candidate) < 0 || IsPositionBlockedByWall(candidate)) {
         return false;
     }
@@ -1299,13 +1299,13 @@ bool Enemy::GetGroundHeight(float x, float z, float& groundY) const
     // 敵の移動や破片の接地でも、同じ床の検索を使う。
     return Collision::TryGetGroundHeight(floorColliders_, x, z, groundY);
 }
-void Enemy::SetTargetPosition(const Vector3& targetPosition)
+void Enemy::SetTargetPosition(const CG2Engine::Vector3& targetPosition)
 {
     // 追跡対象の位置を保存する
     targetPosition_ = targetPosition;
 }
 
-void Enemy::SetWaypoints(const std::vector<Vector3>& waypoints)
+void Enemy::SetWaypoints(const std::vector<CG2Engine::Vector3>& waypoints)
 {
     // JSON から読んだウェイポイントを設定する
     waypointMover_.SetWaypoints(waypoints);
@@ -1327,7 +1327,7 @@ void Enemy::SetNavMesh(const LevelNavMeshData* navMesh)
     navMeshSmoothedDirection_ = { 0.0f, 0.0f, 0.0f };
 }
 
-int Enemy::FindNavMeshTriangle(const Vector3& position) const
+int Enemy::FindNavMeshTriangle(const CG2Engine::Vector3& position) const
 {
     // 現在位置が乗っているNavMesh三角形を探す
     if (!navMesh_) {
@@ -1344,9 +1344,9 @@ int Enemy::FindNavMeshTriangle(const Vector3& position) const
             continue;
         }
 
-        const Vector3& a = navMesh_->vertices[triangle.index0];
-        const Vector3& b = navMesh_->vertices[triangle.index1];
-        const Vector3& c = navMesh_->vertices[triangle.index2];
+        const CG2Engine::Vector3& a = navMesh_->vertices[triangle.index0];
+        const CG2Engine::Vector3& b = navMesh_->vertices[triangle.index1];
+        const CG2Engine::Vector3& c = navMesh_->vertices[triangle.index2];
 
         if (IsPointInTriangleXZ(position, a, b, c)) {
             return triangleIndex;
@@ -1356,7 +1356,7 @@ int Enemy::FindNavMeshTriangle(const Vector3& position) const
     return -1;
 }
 
-Vector3 Enemy::GetNavMeshTriangleCenter(int triangleIndex) const
+CG2Engine::Vector3 Enemy::GetNavMeshTriangleCenter(int triangleIndex) const
 {
     // 三角形の3頂点の平均を中心として使う
     if (!navMesh_ || triangleIndex < 0 || triangleIndex >= static_cast<int>(navMesh_->triangles.size())) {
@@ -1364,9 +1364,9 @@ Vector3 Enemy::GetNavMeshTriangleCenter(int triangleIndex) const
     }
 
     const LevelNavMeshTriangle& triangle = navMesh_->triangles[triangleIndex];
-    const Vector3& a = navMesh_->vertices[triangle.index0];
-    const Vector3& b = navMesh_->vertices[triangle.index1];
-    const Vector3& c = navMesh_->vertices[triangle.index2];
+    const CG2Engine::Vector3& a = navMesh_->vertices[triangle.index0];
+    const CG2Engine::Vector3& b = navMesh_->vertices[triangle.index1];
+    const CG2Engine::Vector3& c = navMesh_->vertices[triangle.index2];
 
     return {
         (a.x + b.x + c.x) / 3.0f,
@@ -1408,7 +1408,7 @@ bool Enemy::FindNavMeshPath(int startTriangle, int goalTriangle, std::vector<int
     std::vector<int> parent(triangleCount, -1);
     std::priority_queue<OpenNode, std::vector<OpenNode>, CompareOpenNode> openQueue;
 
-    const Vector3 goalCenter = GetNavMeshTriangleCenter(goalTriangle);
+    const CG2Engine::Vector3 goalCenter = GetNavMeshTriangleCenter(goalTriangle);
     costFromStart[startTriangle] = 0.0f;
     openQueue.push({ startTriangle, GetDistanceSqXZ(GetNavMeshTriangleCenter(startTriangle), goalCenter) });
 
@@ -1420,9 +1420,9 @@ bool Enemy::FindNavMeshPath(int startTriangle, int goalTriangle, std::vector<int
             break;
         }
 
-        const Vector3 currentCenter = GetNavMeshTriangleCenter(current.triangle);
+        const CG2Engine::Vector3 currentCenter = GetNavMeshTriangleCenter(current.triangle);
         for (int neighbor : navMesh_->neighbors[current.triangle]) {
-            const Vector3 neighborCenter = GetNavMeshTriangleCenter(neighbor);
+            const CG2Engine::Vector3 neighborCenter = GetNavMeshTriangleCenter(neighbor);
             const float moveCost = GetDistanceSqXZ(currentCenter, neighborCenter);
             const float newCost = costFromStart[current.triangle] + moveCost;
 
@@ -1454,7 +1454,7 @@ bool Enemy::FindNavMeshPath(int startTriangle, int goalTriangle, std::vector<int
     return !outPath.empty();
 }
 
-Vector3 Enemy::CalculateNavMeshChaseDirection(const Vector3& chaseTarget)
+CG2Engine::Vector3 Enemy::CalculateNavMeshChaseDirection(const CG2Engine::Vector3& chaseTarget)
 {
     // NavMeshがない場合は、今までの壁回避追跡を使う
     if (!navMesh_ || navMesh_->triangles.empty() || navMesh_->neighbors.empty()) {
@@ -1486,10 +1486,10 @@ Vector3 Enemy::CalculateNavMeshChaseDirection(const Vector3& chaseTarget)
             targetPathIndex = index;
             const float lookAheadDistance = 4.5f;
             float pathDistance = 0.0f;
-            Vector3 previousCenter = GetNavMeshTriangleCenter(navMeshPath_[index]);
+            CG2Engine::Vector3 previousCenter = GetNavMeshTriangleCenter(navMeshPath_[index]);
 
             for (int aheadIndex = index + 1; aheadIndex < static_cast<int>(navMeshPath_.size()); ++aheadIndex) {
-                const Vector3 nextCenter = GetNavMeshTriangleCenter(navMeshPath_[aheadIndex]);
+                const CG2Engine::Vector3 nextCenter = GetNavMeshTriangleCenter(navMeshPath_[aheadIndex]);
                 pathDistance += std::sqrt(GetDistanceSqXZ(previousCenter, nextCenter));
                 targetPathIndex = aheadIndex;
                 previousCenter = nextCenter;
@@ -1502,12 +1502,12 @@ Vector3 Enemy::CalculateNavMeshChaseDirection(const Vector3& chaseTarget)
         }
     }
 
-    Vector3 routeTarget = GetNavMeshTriangleCenter(navMeshPath_[targetPathIndex]);
+    CG2Engine::Vector3 routeTarget = GetNavMeshTriangleCenter(navMeshPath_[targetPathIndex]);
     if (startTriangle == goalTriangle || targetPathIndex == static_cast<int>(navMeshPath_.size()) - 1) {
         routeTarget = chaseTarget;
     }
 
-    Vector3 toRouteTarget = {
+    CG2Engine::Vector3 toRouteTarget = {
         routeTarget.x - position_.x,
         0.0f,
         routeTarget.z - position_.z
@@ -1518,7 +1518,7 @@ Vector3 Enemy::CalculateNavMeshChaseDirection(const Vector3& chaseTarget)
         return { 0.0f, 0.0f, 0.0f };
     }
 
-    const Vector3 desiredDirection = Normalize(toRouteTarget);
+    const CG2Engine::Vector3 desiredDirection = CG2Engine::Normalize(toRouteTarget);
 
     // 進行方向を少しずつ混ぜて、左右に急反転する動きを抑える
     const bool hasSmoothDirection =
@@ -1532,7 +1532,7 @@ Vector3 Enemy::CalculateNavMeshChaseDirection(const Vector3& chaseTarget)
 
     const float oldDirectionRate = 0.88f;
     const float newDirectionRate = 1.0f - oldDirectionRate;
-    Vector3 mixedDirection = {
+    CG2Engine::Vector3 mixedDirection = {
         navMeshSmoothedDirection_.x * oldDirectionRate + desiredDirection.x * newDirectionRate,
         0.0f,
         navMeshSmoothedDirection_.z * oldDirectionRate + desiredDirection.z * newDirectionRate
@@ -1544,13 +1544,13 @@ Vector3 Enemy::CalculateNavMeshChaseDirection(const Vector3& chaseTarget)
         return desiredDirection;
     }
 
-    navMeshSmoothedDirection_ = Normalize(mixedDirection);
+    navMeshSmoothedDirection_ = CG2Engine::Normalize(mixedDirection);
     return navMeshSmoothedDirection_;
 }
 
 bool Enemy::IsSegmentBlockedByWall(
-    const Vector3& start,
-    const Vector3& end,
+    const CG2Engine::Vector3& start,
+    const CG2Engine::Vector3& end,
     const LevelColliderData** hitWall,
     const LevelColliderData* ignoredWall) const
 {
@@ -1599,7 +1599,7 @@ bool Enemy::IsSegmentBlockedByWall(
     return nearestWall != nullptr;
 }
 
-bool Enemy::IsPositionBlockedByWall(const Vector3& pos) const
+bool Enemy::IsPositionBlockedByWall(const CG2Engine::Vector3& pos) const
 {
     // 壁コライダーがなければ移動できる扱いにする
     if (!wallColliders_) {
@@ -1638,9 +1638,9 @@ bool Enemy::IsPositionBlockedByWall(const Vector3& pos) const
     return false;
 }
 
-Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
+CG2Engine::Vector3 Enemy::CalculateChaseDirection(const CG2Engine::Vector3& chaseTarget) const
 {
-    Vector3 directToTarget = {
+    CG2Engine::Vector3 directToTarget = {
         chaseTarget.x - position_.x,
         0.0f,
         chaseTarget.z - position_.z
@@ -1653,7 +1653,7 @@ Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
         return { 0.0f, 0.0f, 0.0f };
     }
 
-    Vector3 routeTarget = chaseTarget;
+    CG2Engine::Vector3 routeTarget = chaseTarget;
     const LevelColliderData* blockingWall = nullptr;
 
     if (IsSegmentBlockedByWall(position_, chaseTarget, &blockingWall) && blockingWall) {
@@ -1661,7 +1661,7 @@ Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
         const float cornerMargin = colliderRadius_ + kCornerClearance;
         const float halfX = blockingWall->size.x * 0.5f + cornerMargin;
         const float halfZ = blockingWall->size.z * 0.5f + cornerMargin;
-        const Vector3 cornerTargets[] = {
+        const CG2Engine::Vector3 cornerTargets[] = {
             { blockingWall->center.x - halfX, position_.y, blockingWall->center.z - halfZ },
             { blockingWall->center.x - halfX, position_.y, blockingWall->center.z + halfZ },
             { blockingWall->center.x + halfX, position_.y, blockingWall->center.z - halfZ },
@@ -1670,7 +1670,7 @@ Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
 
         float bestScore = FLT_MAX;
 
-        for (const Vector3& cornerTarget : cornerTargets) {
+        for (const CG2Engine::Vector3& cornerTarget : cornerTargets) {
             // 角そのものが壁に近すぎる場合は候補から外す
             if (IsPositionBlockedByWall(cornerTarget)) {
                 continue;
@@ -1696,7 +1696,7 @@ Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
         }
     }
 
-    Vector3 desired = {
+    CG2Engine::Vector3 desired = {
         routeTarget.x - position_.x,
         0.0f,
         routeTarget.z - position_.z
@@ -1709,36 +1709,36 @@ Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
         return { 0.0f, 0.0f, 0.0f };
     }
 
-    const Vector3 forward = Normalize(desired);
-    const Vector3 left = { -forward.z, 0.0f, forward.x };
-    const Vector3 right = { forward.z, 0.0f, -forward.x };
+    const CG2Engine::Vector3 forward = CG2Engine::Normalize(desired);
+    const CG2Engine::Vector3 left = { -forward.z, 0.0f, forward.x };
+    const CG2Engine::Vector3 right = { forward.z, 0.0f, -forward.x };
 
     // 斜め方向は一度Vector3にして、Normalizeの型をはっきりさせる
-    const Vector3 diagonalLeft = {
+    const CG2Engine::Vector3 diagonalLeft = {
         forward.x * 0.8f + left.x * 0.6f,
         0.0f,
         forward.z * 0.8f + left.z * 0.6f
     };
-    const Vector3 diagonalRight = {
+    const CG2Engine::Vector3 diagonalRight = {
         forward.x * 0.8f + right.x * 0.6f,
         0.0f,
         forward.z * 0.8f + right.z * 0.6f
     };
 
     // 正面が無理なときに、斜めや横へ逃げる候補を試す
-    const Vector3 candidates[] = {
+    const CG2Engine::Vector3 candidates[] = {
         forward,
-        Normalize(diagonalLeft),
-        Normalize(diagonalRight),
+        CG2Engine::Normalize(diagonalLeft),
+        CG2Engine::Normalize(diagonalRight),
         left,
         right
     };
 
-    Vector3 bestDirection = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 bestDirection = { 0.0f, 0.0f, 0.0f };
     float bestScore = FLT_MAX;
 
-    for (const Vector3& candidate : candidates) {
-        Vector3 nextPos = position_;
+    for (const CG2Engine::Vector3& candidate : candidates) {
+        CG2Engine::Vector3 nextPos = position_;
         nextPos.x += candidate.x * moveSpeed_;
         nextPos.z += candidate.z * moveSpeed_;
 
@@ -1761,14 +1761,14 @@ Vector3 Enemy::CalculateChaseDirection(const Vector3& chaseTarget) const
 bool Enemy::CheckTargetInSight() const
 {
     // 敵の目の位置を、視野角と壁による遮断の両方で使う
-    const Vector3 sightOrigin = {
+    const CG2Engine::Vector3 sightOrigin = {
         position_.x,
         position_.y + sightHeight_,
         position_.z
     };
 
     // 敵の目からプレイヤーの中心へのベクトルを求める
-    Vector3 toTarget = {
+    CG2Engine::Vector3 toTarget = {
         targetPosition_.x - sightOrigin.x,
         targetPosition_.y - sightOrigin.y,
         targetPosition_.z - sightOrigin.z
@@ -1791,18 +1791,18 @@ bool Enemy::CheckTargetInSight() const
     }
 
     // 敵の向きから前方ベクトルを求める
-    Vector3 forward = {
+    CG2Engine::Vector3 forward = {
         std::sin(rotation_.y),
         0.0f,
         std::cos(rotation_.y)
     };
 
-    Vector3 directionXZSource = {
+    CG2Engine::Vector3 directionXZSource = {
         toTarget.x,
         0.0f,
         toTarget.z
     };
-    Vector3 directionXZ = Normalize(directionXZSource);
+    CG2Engine::Vector3 directionXZ = CG2Engine::Normalize(directionXZSource);
     float dot = DotVector3(forward, directionXZ);
     if (dot > 1.0f) {
         dot = 1.0f;
@@ -1853,7 +1853,7 @@ bool Enemy::IsChasing() const
 {
     return IsInState<ChaseState>();
 }
-void Enemy::ResolveLeftCollisionWithMap(Vector3& pos)
+void Enemy::ResolveLeftCollisionWithMap(CG2Engine::Vector3& pos)
 {
     const float halfSize = tileSize_ * 0.5f;
 
@@ -1909,7 +1909,7 @@ void Enemy::ResolveLeftCollisionWithMap(Vector3& pos)
     }
 }
 
-void Enemy::ResolveRightCollisionWithMap(Vector3& pos)
+void Enemy::ResolveRightCollisionWithMap(CG2Engine::Vector3& pos)
 {
     if (!mapField_) { return; }
 
@@ -1967,7 +1967,7 @@ void Enemy::ResolveRightCollisionWithMap(Vector3& pos)
     }
 }
 
-void Enemy::ResolveTopCollisionWithMap(Vector3& pos)
+void Enemy::ResolveTopCollisionWithMap(CG2Engine::Vector3& pos)
 {
     if (!mapField_) { return; }
 
@@ -2013,7 +2013,7 @@ void Enemy::ResolveTopCollisionWithMap(Vector3& pos)
     }
 }
 
-void Enemy::ResolveBottomCollisionWithMap(Vector3& pos)
+void Enemy::ResolveBottomCollisionWithMap(CG2Engine::Vector3& pos)
 {
     if (!mapField_) {
         return;
@@ -2056,7 +2056,7 @@ void Enemy::ResolveBottomCollisionWithMap(Vector3& pos)
     }
 }
 
-void Enemy::ResolveGroundHeight(Vector3& pos)
+void Enemy::ResolveGroundHeight(CG2Engine::Vector3& pos)
 {
     // 床が見つかったときだけ、敵の中心を半径分上に置く。
     float groundY = 0.0f;
@@ -2065,7 +2065,7 @@ void Enemy::ResolveGroundHeight(Vector3& pos)
     }
 }
 
-void Enemy::ResolveWallCollision(Vector3& pos)
+void Enemy::ResolveWallCollision(CG2Engine::Vector3& pos)
 {
     // 壁コライダーがなければ何もしない
     if (!wallColliders_) {
@@ -2141,7 +2141,7 @@ bool Enemy::CheckBulletHit(const PlayerBullet& bullet, float& hitTime) const {
 
 BulletHitFeedback Enemy::ApplyBulletHit(const PlayerBullet& bullet, float hitTime) {
     const BoxCollider hitBox = GetBulletCollider(hitTime);
-    const Vector3& velocity = bullet.GetVelocity();
+    const CG2Engine::Vector3& velocity = bullet.GetVelocity();
     auto surface = Collision::GetBoxSurfaceContact(bullet.GetCollider().center, hitBox,
         { -velocity.x, -velocity.y, -velocity.z });
     // 命中時の面を現在の敵の位置へ移し、そのフレームのモデルに埋まらないようにする。

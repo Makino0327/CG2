@@ -8,7 +8,7 @@
 namespace HitEffects {
     // 敵とプレイヤーで、発光しない暗赤色の血しぶきの見た目を統一する。
     inline void EmitBloodSplatter(
-        ParticleSystem* bloodParticleSystem,
+        CG2Engine::ParticleSystem* bloodParticleSystem,
         const SurfaceContact& surface)
     {
         if (!bloodParticleSystem) {
@@ -16,13 +16,13 @@ namespace HitEffects {
         }
 
         // 上面や側面でも、ばらつきが表面に沿うように2本の軸を作る。
-        const Vector3& outward = surface.normal;
+        const CG2Engine::Vector3& outward = surface.normal;
         const auto [side, up] = surface.GetTangents();
 
         // 被弾方向を中心に密度の高い扇状の血しぶきを作る
         constexpr int kBloodParticleCount = 22;
         // 色は粒子番号に合わせ、暗い色から順に繰り返し使う。
-        constexpr std::array<Vector4, 3> kBloodColors{{
+        constexpr std::array<CG2Engine::Vector4, 3> kBloodColors{{
             { 0.30f, 0.008f, 0.006f, 0.55f },
             { 0.52f, 0.014f, 0.008f, 0.50f },
             { 0.68f, 0.025f, 0.012f, 0.45f },
@@ -65,7 +65,7 @@ namespace HitEffects {
             float sidePower = sideRatio * (kSidePower + kSidePowerStep * static_cast<float>(index % kSideVariationSteps));
             float upwardPower = kUpPower + kUpPowerStep * static_cast<float>(index % kUpVariationSteps);
 
-            Vector3 velocity = {
+            CG2Engine::Vector3 velocity = {
                 outward.x * forwardPower + side.x * sidePower + up.x * upwardPower,
                 outward.y * forwardPower + up.y * upwardPower,
                 outward.z * forwardPower + side.z * sidePower + up.z * upwardPower
@@ -77,15 +77,15 @@ namespace HitEffects {
             float sideOffset = sideOffsetDistribution(randomEngine);
             float heightOffset = heightOffsetDistribution(randomEngine);
             // 粒子の大きさに応じて余白を取り、最初のフレームから体の外へ出す。
-            const Vector3 spawnBase = surface.Offset(size * 0.5f + kSurfaceClearance + depthOffsetDistribution(randomEngine));
+            const CG2Engine::Vector3 spawnBase = surface.Offset(size * 0.5f + kSurfaceClearance + depthOffsetDistribution(randomEngine));
 
-            Vector3 spawnPosition = {
+            CG2Engine::Vector3 spawnPosition = {
                 spawnBase.x + side.x * sideOffset + up.x * heightOffset,
                 spawnBase.y + up.y * heightOffset,
                 spawnBase.z + side.z * sideOffset + up.z * heightOffset
             };
 
-            const Vector4& color = kBloodColors[static_cast<size_t>(index) % kBloodColors.size()];
+            const CG2Engine::Vector4& color = kBloodColors[static_cast<size_t>(index) % kBloodColors.size()];
 
             bloodParticleSystem->Emit(
                 spawnPosition,
@@ -102,7 +102,7 @@ namespace HitEffects {
         const float kLargeParticleUpSpeed = 0.3f;
         const float kLargeParticleLifetime = 0.22f;
 
-        const Vector4 kLargeParticleColor{ 0.38f, 0.008f, 0.005f, 0.48f };
+        const CG2Engine::Vector4 kLargeParticleColor{ 0.38f, 0.008f, 0.005f, 0.48f };
 
         // 大きな粒はさらに外へ離し、胴体で隠れにくくする。
         bloodParticleSystem->Emit(

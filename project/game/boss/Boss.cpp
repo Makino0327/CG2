@@ -76,7 +76,7 @@ namespace {
     const float kAttackVerticalReach = 3.0f;
 
     // 溜めと被弾で使う赤い点滅色。
-    const Vector4 kBossAlertColor{ 1.0f, 0.25f, 0.15f, 1.0f };
+    const CG2Engine::Vector4 kBossAlertColor{ 1.0f, 0.25f, 0.15f, 1.0f };
 
 
     // 大きさの違う破片を混ぜ、大きな塊から細かい肉片まで飛び散らせる。
@@ -97,11 +97,11 @@ namespace {
 Boss::~Boss() = default;
 
 void Boss::Initialize(
-    Object3dCommon* object3dCommon,
-    Camera* camera,
-    const Vector3& position,
-    const Vector3& rotation,
-    const Vector3& scale)
+    CG2Engine::Object3dCommon* object3dCommon,
+    CG2Engine::Camera* camera,
+    const CG2Engine::Vector3& position,
+    const CG2Engine::Vector3& rotation,
+    const CG2Engine::Vector3& scale)
 {
     // Blenderから受け取ったTransformをボス側に保存する
     position_ = position;
@@ -142,7 +142,7 @@ void Boss::Initialize(
     chargeRecovery_ = false;
 
     // ボス専用の3Dオブジェクトを作る
-    object_ = std::make_unique<Object3d>();
+    object_ = std::make_unique<CG2Engine::Object3d>();
     object_->Initialize(object3dCommon);
     object_->SetCamera(camera);
 
@@ -154,7 +154,7 @@ void Boss::Initialize(
     object_->Update();
 
     // 赤い帯と矢印を、床の少し上へ表示する専用モデル。
-    chargeWarning_ = std::make_unique<Object3d>();
+    chargeWarning_ = std::make_unique<CG2Engine::Object3d>();
     chargeWarning_->Initialize(object3dCommon);
     chargeWarning_->SetCamera(camera);
     chargeWarning_->SetModel("boss/charge_warning.obj");
@@ -164,13 +164,13 @@ void Boss::Initialize(
 class Boss::ActionBehavior {
 public:
     virtual ~ActionBehavior() = default;
-    virtual void Update(Boss& boss, const Vector3& targetPosition, DrawPose& pose) const = 0;
+    virtual void Update(Boss& boss, const CG2Engine::Vector3& targetPosition, DrawPose& pose) const = 0;
 };
 
 class Boss::ChaseBehavior final : public Boss::ActionBehavior {
 public:
     // 行動の計算結果を姿勢へ反映し、モデルの更新は共通側で一度だけ行う。
-    void Update(Boss& boss, const Vector3& targetPosition, DrawPose& pose) const override {
+    void Update(Boss& boss, const CG2Engine::Vector3& targetPosition, DrawPose& pose) const override {
         const float dx = targetPosition.x - boss.position_.x;
         const float dz = targetPosition.z - boss.position_.z;
         const float distance = std::sqrt(dx * dx + dz * dz);
@@ -198,7 +198,7 @@ public:
 class Boss::ChargeBehavior final : public Boss::ActionBehavior {
 public:
     // 行動の計算結果を姿勢へ反映し、モデルの更新は共通側で一度だけ行う。
-    void Update(Boss& boss, const Vector3&, DrawPose& pose) const override {
+    void Update(Boss& boss, const CG2Engine::Vector3&, DrawPose& pose) const override {
         const bool windingUp = boss.charge_.IsWindingUp();
         boss.charge_.Update();
         boss.position_ = boss.charge_.GetPosition();
@@ -224,7 +224,7 @@ public:
 class Boss::WindupBehavior final : public Boss::ActionBehavior {
 public:
     // 行動の計算結果を姿勢へ反映し、モデルの更新は共通側で一度だけ行う。
-    void Update(Boss& boss, const Vector3&, DrawPose& pose) const override {
+    void Update(Boss& boss, const CG2Engine::Vector3&, DrawPose& pose) const override {
         // 叩きつけは0.9秒、踏みつけは1.2秒溜めてから攻撃する。
         const int windupFrames = boss.stompAttack_ ? kStompWindupFrames : kSlamWindupFrames;
         const float progress = static_cast<float>(++boss.actionTimer_) /
@@ -249,7 +249,7 @@ public:
 class Boss::RecoveryBehavior final : public Boss::ActionBehavior {
 public:
     // 行動の計算結果を姿勢へ反映し、モデルの更新は共通側で一度だけ行う。
-    void Update(Boss& boss, const Vector3&, DrawPose& pose) const override {
+    void Update(Boss& boss, const CG2Engine::Vector3&, DrawPose& pose) const override {
         // 攻撃後の隙を短くし、叩きつけは1秒、踏みつけは1.4秒で次の行動へ戻る。
         const int recoveryFrames = boss.chargeRecovery_ ? kChargeRecoveryFrames
             : (boss.stompAttack_ ? kStompRecoveryFrames : kSlamRecoveryFrames);
@@ -276,7 +276,7 @@ const Boss::ActionBehavior& Boss::SelectActionBehavior() const {
     return *actions.at(static_cast<size_t>(action_));
 }
 
-void Boss::Update(const Vector3& targetPosition, bool canAttack)
+void Boss::Update(const CG2Engine::Vector3& targetPosition, bool canAttack)
 {
     charge_.BeginFrame();
     // 攻撃判定は着地した瞬間だけ発生させ、連続ダメージを防ぐ
@@ -351,7 +351,7 @@ void Boss::UpdateDeathEffect()
     if (deathTimer_ == kDeathBurstFrame) { SpawnDeathFragments(); }
 
     // 通常の敵と同じく、重力で落として床で数回跳ね、時間が来たら縮めて消す。
-    constexpr float kDeltaTime = FrameTiming::kSecondsPerFrame;
+    constexpr float kDeltaTime = CG2Engine::FrameTiming::kSecondsPerFrame;
     constexpr float kGravity = 12.0f;
     const int fragmentFrame = deathTimer_ - kDeathBurstFrame;
     float shrinkRatio = 1.0f;
@@ -412,11 +412,11 @@ void Boss::UpdateDeathEffect()
 void Boss::SpawnDeathFragments()
 {
     deathFragments_.clear();
-    if (!fragmentPool_) { fragmentPool_ = std::make_shared<ObjectPool<Object3d>>(kFallbackFragmentPoolCapacity); }
+    if (!fragmentPool_) { fragmentPool_ = std::make_shared<CG2Engine::ObjectPool<CG2Engine::Object3d>>(kFallbackFragmentPoolCapacity); }
     // 通常の敵と同じく、本体のOBJを小さくした破片を中心付近からランダムに飛ばす。
     // ボスは体が大きいので、出現範囲・飛ぶ速さ・破片の大きさを体格に合わせて広げる。
-    const Vector3 center = object_->GetTranslate();
-    const Vector3 bodyScale = object_->GetScale();
+    const CG2Engine::Vector3 center = object_->GetTranslate();
+    const CG2Engine::Vector3 bodyScale = object_->GetScale();
     const float bodySize = (std::max)({ std::abs(bodyScale.x), std::abs(bodyScale.y), std::abs(bodyScale.z), 1.0f });
     const float speedScale = std::sqrt(bodySize);
     static std::mt19937 randomEngine{ std::random_device{}() };
@@ -435,7 +435,7 @@ void Boss::SpawnDeathFragments()
         std::uniform_real_distribution<float> scaleDistribution(tier.minScale, tier.maxScale);
         for (int index = 0; index < tier.count; ++index) {
             // 通常敵の死亡演出が返した描画枠も、ボス用に設定し直して利用する。
-            auto object = fragmentPool_->Acquire([this](Object3d& value) { value.Initialize(object3dCommon_); });
+            auto object = fragmentPool_->Acquire([this](CG2Engine::Object3d& value) { value.Initialize(object3dCommon_); });
             if (!object) { continue; }
             auto& fragment = deathFragments_.emplace_back();
             fragment.object = std::move(object);
@@ -472,7 +472,7 @@ void Boss::SpawnDeathFragments()
             fragment.trailTimer = static_cast<int>(unit(randomEngine) * kFragmentBloodInterval);
             fragment.object->SetCamera(camera_);
             fragment.object->SetModel("boss/boss.obj");
-            fragment.object->SetLightingType(LightingType::HalfLambert);
+            fragment.object->SetLightingType(CG2Engine::LightingType::HalfLambert);
             // 血に濡れた肉片を混ぜ、暗い赤みの差で破片の見分けをつける。
             const float wet = unit(randomEngine);
             fragment.object->SetColor({ 1.0f - 0.25f * wet, 1.0f - 0.65f * wet, 1.0f - 0.68f * wet, 1.0f });
@@ -484,7 +484,7 @@ void Boss::SpawnDeathFragments()
     }
 }
 
-void Boss::EmitFragmentBlood(const Vector3& position, float size, int count, bool splash)
+void Boss::EmitFragmentBlood(const CG2Engine::Vector3& position, float size, int count, bool splash)
 {
     if (!bloodParticleSystem_ || size <= 0.0f) { return; }
     static std::mt19937 randomEngine{ std::random_device{}() };
@@ -493,18 +493,18 @@ void Boss::EmitFragmentBlood(const Vector3& position, float size, int count, boo
     for (int index = 0; index < count; ++index) {
         // 粒ごとに大きさを変え、細かい飛沫と大きなしずくを混ぜる。
         const float dropSize = size * (0.4f + 0.9f * unit(randomEngine));
-        const Vector3 velocity = splash
-            ? Vector3{ side(randomEngine) * 3.2f, 0.6f + 1.8f * unit(randomEngine), side(randomEngine) * 3.2f }
-            : Vector3{ side(randomEngine) * 0.5f, -0.3f - 0.8f * unit(randomEngine), side(randomEngine) * 0.5f };
-        const Vector4 color = (index % 2 == 0)
-            ? Vector4{ 0.55f, 0.01f, 0.005f, 0.75f }
-            : Vector4{ 0.32f, 0.004f, 0.003f, 0.82f };
+        const CG2Engine::Vector3 velocity = splash
+            ? CG2Engine::Vector3{ side(randomEngine) * 3.2f, 0.6f + 1.8f * unit(randomEngine), side(randomEngine) * 3.2f }
+            : CG2Engine::Vector3{ side(randomEngine) * 0.5f, -0.3f - 0.8f * unit(randomEngine), side(randomEngine) * 0.5f };
+        const CG2Engine::Vector4 color = (index % 2 == 0)
+            ? CG2Engine::Vector4{ 0.55f, 0.01f, 0.005f, 0.75f }
+            : CG2Engine::Vector4{ 0.32f, 0.004f, 0.003f, 0.82f };
         bloodParticleSystem_->Emit(position, { dropSize, dropSize, dropSize }, velocity, color,
             (splash ? 0.5f : 0.35f) + 0.4f * unit(randomEngine));
     }
 }
 
-bool Boss::FindFragmentFloor(const Vector3& position, float previousHeight, float& floorY) const
+bool Boss::FindFragmentFloor(const CG2Engine::Vector3& position, float previousHeight, float& floorY) const
 {
     if (!floorColliders_) { return false; }
     // 破片の足元にある床のうち、前フレームの中心より低い最上面を選ぶ。
@@ -522,7 +522,7 @@ bool Boss::FindFragmentFloor(const Vector3& position, float previousHeight, floa
     return floorY != std::numeric_limits<float>::lowest();
 }
 
-void Boss::MoveTowards(const Vector3& targetPosition)
+void Boss::MoveTowards(const CG2Engine::Vector3& targetPosition)
 {
     const float dx = targetPosition.x - position_.x;
     const float dz = targetPosition.z - position_.z;
@@ -532,7 +532,7 @@ void Boss::MoveTowards(const Vector3& targetPosition)
     }
 
     // 球の半径を考慮して壁を広げ、ボスの中心が入らないようにする
-    const auto canMove = [this](const Vector3& next) {
+    const auto canMove = [this](const CG2Engine::Vector3& next) {
         if (!wallColliders_) {
             return true;
         }
@@ -551,7 +551,7 @@ void Boss::MoveTowards(const Vector3& targetPosition)
 
     // XとZを別々に判定して、斜めに壁へ接触しても滑るように移動する
     const float step = (std::min)(distance, moveSpeed_);
-    Vector3 next = position_;
+    CG2Engine::Vector3 next = position_;
     next.x += dx / distance * step;
     if (canMove(next)) {
         position_ = next;
@@ -563,7 +563,7 @@ void Boss::MoveTowards(const Vector3& targetPosition)
     }
 }
 
-void Boss::BeginAttack(const Vector3& targetPosition)
+void Boss::BeginAttack(const CG2Engine::Vector3& targetPosition)
 {
     chargeRecovery_ = false;
     charge_.Reset();
@@ -592,7 +592,7 @@ void Boss::BeginAttack(const Vector3& targetPosition)
     }
 }
 
-bool Boss::BeginCharge(const Vector3& targetPosition)
+bool Boss::BeginCharge(const CG2Engine::Vector3& targetPosition)
 {
     // 壁で進めない場合は通常の追跡へ戻し、次の再判定まで少し間を空ける。
     chargeCooldown_ = kChargeRetryFrames;
@@ -608,9 +608,9 @@ bool Boss::BeginCharge(const Vector3& targetPosition)
 void Boss::DrawAttackWarning()
 {
     if (isDead_ || action_ != Action::Charge || !charge_.IsWindingUp() || !chargeWarning_) { return; }
-    const Vector3& direction = charge_.GetDirection();
-    const Vector3& start = charge_.GetStart();
-    const Vector3& end = charge_.GetEnd();
+    const CG2Engine::Vector3& direction = charge_.GetDirection();
+    const CG2Engine::Vector3& start = charge_.GetStart();
+    const CG2Engine::Vector3& end = charge_.GetEnd();
     const float length = std::hypot(end.x - start.x, end.z - start.z);
     // 本体の半径を含む通過範囲を示し、予告の外へ横に避けられるようにする。
     chargeWarning_->SetTranslate({ start.x - direction.x * colliderRadius_,
@@ -696,5 +696,5 @@ BulletHitFeedback Boss::ApplyBulletHit(const PlayerBullet& bullet, float) {
         hitStagger_.Start(bullet.GetLaunchPosition(), kStaggerFrames);
     }
     // 撃破時だけ注視位置を通知し、カメラの具体的な操作はシーンへ任せる。
-    return { IsDead() ? std::optional<Vector3>(GetCollider().center) : std::nullopt };
+    return { IsDead() ? std::optional<CG2Engine::Vector3>(GetCollider().center) : std::nullopt };
 }

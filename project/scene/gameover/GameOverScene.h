@@ -19,15 +19,15 @@ private:
     void UpdateGameOverVisuals();
     bool usesDeathBackground_ = false;
     std::unique_ptr<GameOverEffect> gameOverEffect_;
-    Sprite* gameOverBackground_ = nullptr;
-    Sprite* gameOverHeadline_ = nullptr;
-    Sprite* fadeSprite_ = nullptr;
-    std::vector<Sprite*> buttonLabels_;
-    std::vector<Sprite*> gameOverUnderlines_;
-    std::vector<Sprite*> gameOverIndicators_;
+    CG2Engine::Sprite* gameOverBackground_ = nullptr;
+    CG2Engine::Sprite* gameOverHeadline_ = nullptr;
+    CG2Engine::Sprite* fadeSprite_ = nullptr;
+    std::vector<CG2Engine::Sprite*> buttonLabels_;
+    std::vector<CG2Engine::Sprite*> gameOverUnderlines_;
+    std::vector<CG2Engine::Sprite*> gameOverIndicators_;
     std::vector<float> gameOverSelection_;
     // ボタンの赤いにじみを二重のリングに分け、各リングを等間隔に配置する。
     static constexpr size_t kGlowsPerRing = 8;
     static constexpr size_t kGlowRingCount = 2;
-    std::vector<std::array<Sprite*,kGlowsPerRing * kGlowRingCount>> gameOverButtonGlows_;
+    std::vector<std::array<CG2Engine::Sprite*,kGlowsPerRing * kGlowRingCount>> gameOverButtonGlows_;
 };

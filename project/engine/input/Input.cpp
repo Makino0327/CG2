@@ -1,5 +1,7 @@
 #include "Input.h"
 
+namespace CG2Engine {
+
 void Input::Initialize(WinApp* winApp)
 {
 	// WindowsAPIをセット
@@ -69,3 +71,4 @@ bool Input::TriggerKey(BYTE keyNumber)
 	return false;
 }
 
+} // CG2Engine 名前空間の終わり

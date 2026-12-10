@@ -14,6 +14,8 @@
 #include "../model/Model.h"
 #include "../../animation/SkinCluster.h"
 
+namespace CG2Engine {
+
 class Object3dCommon;
 class Model;
 class Camera;
@@ -254,3 +256,4 @@ private:
 
 };
 
+} // CG2Engine 名前空間の終わり

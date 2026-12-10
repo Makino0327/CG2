@@ -5,6 +5,8 @@
 #include "../../../game/camera/Camera.h"
 #include "../../base/srv/SrvManager.h"
 
+namespace CG2Engine {
+
 class SkyboxCommon
 {
 public:
@@ -32,3 +34,5 @@ private:
     SrvManager* srvManager_ = nullptr;
 
 };
+
+} // CG2Engine 名前空間の終わり

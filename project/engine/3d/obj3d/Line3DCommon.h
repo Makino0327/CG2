@@ -2,6 +2,8 @@
 #include "../../base/DirectX/DirectXCommon.h"
 #include "../../base/srv/SrvManager.h"
 
+namespace CG2Engine {
+
 class Line3DCommon {
 public:
     void Initialize(DirectXCommon* dxCommon, SrvManager* srvManager);
@@ -30,3 +32,5 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipelineState_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> depthTestPipelineState_;
 };
+
+} // CG2Engine 名前空間の終わり

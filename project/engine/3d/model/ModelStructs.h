@@ -5,6 +5,8 @@
 #include "../../math/Math.h"
 #include "../../2d/sprite/Sprite.h"
 
+namespace CG2Engine {
+
 struct MaterialData
 {
     std::string textureFilePath;
@@ -66,3 +68,5 @@ struct ModelData {
     // Joint 名ごとの Skinning 情報
     std::map<std::string, JointWeightData> skinClusterData;
 };
+
+} // CG2Engine 名前空間の終わり

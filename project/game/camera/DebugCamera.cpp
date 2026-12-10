@@ -4,14 +4,14 @@
 #include "../../engine/base/offscreen/OffscreenRenderer.h"
 #include <cmath>
 
-void DebugCamera::Update(Camera* camera, Input* input, OffscreenRenderer* offscreenRenderer, bool isDebugMode)
+void DebugCamera::Update(CG2Engine::Camera* camera, CG2Engine::Input* input, CG2Engine::OffscreenRenderer* offscreenRenderer, bool isDebugMode)
 {
     if (!camera || !input || !offscreenRenderer) {
         return;
     }
 
     // カメラの中身を直接書き換えず、コピーを編集してからセッターで反映する
-    Transform transform = camera->GetTransform();
+    CG2Engine::Transform transform = camera->GetTransform();
 
     // デバッグ開始時のカメラ姿勢を保存する
     if (isDebugMode && !wasDebugMode_) {
@@ -46,7 +46,7 @@ void DebugCamera::Update(Camera* camera, Input* input, OffscreenRenderer* offscr
     // 右ドラッグ中だけマウス移動量で回転する
     if (canRotateCamera) {
         // Input 側で更新したこのフレームのマウス移動量を使う
-        Vector2 mouseDelta = input->GetMouseDelta();
+        CG2Engine::Vector2 mouseDelta = input->GetMouseDelta();
 
         // 左右移動で Yaw を回す
         transform.rotate.y += mouseDelta.x * rotateSpeed_;
@@ -66,20 +66,20 @@ void DebugCamera::Update(Camera* camera, Input* input, OffscreenRenderer* offscr
     float yaw = transform.rotate.y;
 
     // 視線方向ベースの前方ベクトルを作る
-    Vector3 forward = {
+    CG2Engine::Vector3 forward = {
         std::sin(yaw) * std::cos(pitch),
         -std::sin(pitch),
         std::cos(yaw) * std::cos(pitch)
     };
-    forward = Normalize(forward);
+    forward = CG2Engine::Normalize(forward);
 
     // 左右移動は水平面上だけにする
-    Vector3 right = {
+    CG2Engine::Vector3 right = {
         std::cos(yaw),
         0.0f,
         -std::sin(yaw)
     };
-    right = Normalize(right);
+    right = CG2Engine::Normalize(right);
 
     // Game View 上にマウスがある時だけ移動入力を受け付ける
     if (canMoveCamera) {

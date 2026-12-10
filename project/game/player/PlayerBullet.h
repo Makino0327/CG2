@@ -6,23 +6,25 @@
 #include "../../engine/math/Math.h"
 #include "../collision/Collision.h"
 #include "../../scene/LevelLoader.h"
+namespace CG2Engine {
 class Camera;
 class Input;
 class ParticleSystem;
+} // CG2Engine 名前空間の終わり
 
 class PlayerBullet
 {
 public:
     // 読み込み中に描画用リソースを準備し、再発射時には作り直さない。
-    void PrepareResources(Object3dCommon* object3dCommon);
+    void PrepareResources(CG2Engine::Object3dCommon* object3dCommon);
     // 狙い位置の選択と実際の命中判定で、同じ弾の半径を使う。
     static constexpr float kColliderRadius = 0.4f;
     void Initialize(
-        Object3dCommon* object3dCommon,
-        const Vector3& position,
-        const Vector3& velocity,
+        CG2Engine::Object3dCommon* object3dCommon,
+        const CG2Engine::Vector3& position,
+        const CG2Engine::Vector3& velocity,
         const std::vector<LevelColliderData>* wallColliders,
-        ParticleSystem* particleSystem,
+        CG2Engine::ParticleSystem* particleSystem,
         std::optional<float> flightHeight = std::nullopt,
         size_t shotNumber = 0);
 
@@ -44,7 +46,7 @@ public:
     // 通常敵の箱にも、同じ移動区間で当たり判定を行う。
     bool CheckHit(const BoxCollider& target, float& hitTime) const;
     // 敵の移動前の位置も使い、追いかけながら撃つ場合の接触を見逃さない。
-    bool CheckHit(const BoxCollider& target, const Vector3& previousCenter, float& hitTime) const;
+    bool CheckHit(const BoxCollider& target, const CG2Engine::Vector3& previousCenter, float& hitTime) const;
 
     bool IsDead() const { return isDead_; }
 
@@ -53,35 +55,35 @@ public:
     size_t GetShotNumber() const { return shotNumber_; }
 
     // 命中エフェクトへ弾の進行方向を渡すため速度を返す
-    const Vector3& GetVelocity() const { return velocity_; }
+    const CG2Engine::Vector3& GetVelocity() const { return velocity_; }
     // 命中した敵が、弾の飛んできた側を向くために使う。
-    const Vector3& GetLaunchPosition() const { return launchPosition_; }
+    const CG2Engine::Vector3& GetLaunchPosition() const { return launchPosition_; }
 
     // 画面上のマウスから、カメラの手前と奥を結ぶ線を取得する。
-    static bool GetMouseRay(Camera* camera, Input* input, Vector3& start, Vector3& end);
+    static bool GetMouseRay(CG2Engine::Camera* camera, CG2Engine::Input* input, CG2Engine::Vector3& start, CG2Engine::Vector3& end);
 
     // プレイヤーの向きと近距離の射撃判定で、同じ地面上のマウス位置を共有する。
-    static Vector3 GetMousePositionOnGround(Camera* camera, Input* input);
+    static CG2Engine::Vector3 GetMousePositionOnGround(CG2Engine::Camera* camera, CG2Engine::Input* input);
 
-    static Vector3 CalcDirectionToMouseGround(
-        const Vector3& startPosition,
-        Camera* camera,
-        Input* input);
+    static CG2Engine::Vector3 CalcDirectionToMouseGround(
+        const CG2Engine::Vector3& startPosition,
+        CG2Engine::Camera* camera,
+        CG2Engine::Input* input);
 
     // プレイヤーの中心も使い、近くを狙った時の発射方向を安定させる。
-    static Vector3 CalcDirectionToMouseAtHeight(
-        const Vector3& startPosition,
-        const Vector3& playerPosition,
-        Camera* camera,
-        Input* input,
+    static CG2Engine::Vector3 CalcDirectionToMouseAtHeight(
+        const CG2Engine::Vector3& startPosition,
+        const CG2Engine::Vector3& playerPosition,
+        CG2Engine::Camera* camera,
+        CG2Engine::Input* input,
         float targetHeight);
 
 private:
     // 床ではなく、弾が狙う高さの平面へマウス位置を投影する。
-    static Vector3 GetMousePositionOnPlane(Camera* camera, Input* input, float height);
+    static CG2Engine::Vector3 GetMousePositionOnPlane(CG2Engine::Camera* camera, CG2Engine::Input* input, float height);
 
     // 1フレームの移動区間へ、少し小さくした多層の発光粒子を並べる。
-    void EmitTrail(const Vector3& start, const Vector3& end);
+    void EmitTrail(const CG2Engine::Vector3& start, const CG2Engine::Vector3& end);
 
     // 弾の周囲へ短時間で消える火花を生成する
     void EmitSparks();
@@ -90,23 +92,23 @@ private:
     void EmitWallImpact();
 
 private:
-    std::unique_ptr<Object3d> object_;
-    Object3dCommon* resourceCommon_ = nullptr; // 異なる描画環境へ移る場合だけ作り直す。
+    std::unique_ptr<CG2Engine::Object3d> object_;
+    CG2Engine::Object3dCommon* resourceCommon_ = nullptr; // 異なる描画環境へ移る場合だけ作り直す。
     size_t shotNumber_ = 0;
 
     // 弾が通過した位置へ軌跡を生成する共有パーティクルシステム
-    ParticleSystem* particleSystem_ = nullptr;
+    CG2Engine::ParticleSystem* particleSystem_ = nullptr;
 
     // 火花の生成間隔を管理するフレームカウンター
     int sparkFrame_ = 0;
 
     // 弾の位置
-    Vector3 position_ = { 0.0f, 0.0f, 0.0f };
-    Vector3 launchPosition_{}; // 発射位置はプールで再利用するたびに更新する。
+    CG2Engine::Vector3 position_ = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 launchPosition_{}; // 発射位置はプールで再利用するたびに更新する。
     // 前の位置を残し、当たり判定と軌跡で同じ移動区間を使う。
-    Vector3 previousPosition_ = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 previousPosition_ = { 0.0f, 0.0f, 0.0f };
     // 壁で止まる前の終点と時刻を保存し、敵と壁を同じ時間軸で比べる。
-    Vector3 movementEnd_ = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 movementEnd_ = { 0.0f, 0.0f, 0.0f };
     float wallHitTime_ = 1.0f;
     SurfaceContact wallImpactSurface_{}; // 敵との命中順を確定するまで、壁の命中面を保存する。
     // 壁への命中と軌跡は、敵の判定が終わった後に一度だけ確定する。
@@ -114,12 +116,12 @@ private:
     bool effectsPending_ = false;
 
     // 弾の速度
-    Vector3 velocity_ = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 velocity_ = { 0.0f, 0.0f, 0.0f };
     // 狙う高さへ到達した後は、この高さを保って進む。床の下へ弾を落とさない。
     std::optional<float> flightHeight_;
 
     // 弾の大きさ
-    Vector3 scale_ = { 0.5f, 0.5f, 0.5f };
+    CG2Engine::Vector3 scale_ = { 0.5f, 0.5f, 0.5f };
 
     // 弾の当たり判定半径
     float colliderRadius_ = kColliderRadius;

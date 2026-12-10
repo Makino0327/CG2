@@ -8,6 +8,8 @@
 #include "../2d/sprite/Sprite.h"           // VertexData を使う
 #include "../base/DirectX/DirectXCommon.h" // DirectXCommon を使う
 
+namespace CG2Engine {
+
 class Ring final : public IParticleMesh
 {
 public:
@@ -46,3 +48,5 @@ private:
     // 内側の半径
     float innerRadius_ = 0.2f;
 };
+
+} // CG2Engine 名前空間の終わり

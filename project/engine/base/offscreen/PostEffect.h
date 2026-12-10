@@ -5,6 +5,8 @@
 #include "../srv/SrvManager.h"
 #include "Bloom.h"
 
+namespace CG2Engine {
+
 namespace PostEffectBinding {
     // ポストエフェクトのルートシグネチャと描画コマンドが同じ順序を共有する。
     enum Parameter : UINT {
@@ -80,3 +82,5 @@ public:
 private:
     Bloom& bloom_;
 };
+
+} // CG2Engine 名前空間の終わり

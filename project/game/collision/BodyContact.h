@@ -10,17 +10,17 @@ namespace BodyContact {
     inline constexpr float kContactClearance = 0.01f;
 
     // 押し戻しを小分けにし、壁の手前で止めながら水平に移動する。
-    inline Vector3 Move(const Vector3& startPosition, const Vector3& movement, float radius,
+    inline CG2Engine::Vector3 Move(const CG2Engine::Vector3& startPosition, const CG2Engine::Vector3& movement, float radius,
         const std::vector<LevelColliderData>* walls,
         const std::vector<LevelColliderData>* floors)
     {
         // 衝突補正に使う作業用の座標を用意する。
-        Vector3 position = startPosition;
+        CG2Engine::Vector3 position = startPosition;
         const float distance = std::sqrt(movement.x * movement.x + movement.z * movement.z);
         const int steps = (std::max)(1, static_cast<int>(std::ceil(distance / kMoveStepDistance)));
-        const Vector3 step{ movement.x / steps, 0.0f, movement.z / steps };
+        const CG2Engine::Vector3 step{ movement.x / steps, 0.0f, movement.z / steps };
         for (int i = 0; i < steps; ++i) {
-            Vector3 next = position;
+            CG2Engine::Vector3 next = position;
             next.x += step.x;
             if (walls) {
                 for (const auto& wall : *walls) {
@@ -79,7 +79,7 @@ namespace BodyContact {
         const std::vector<LevelColliderData>* floors)
     {
         if (!Collision::IsHit(player, enemy)) { return false; }
-        Vector3 direction{ player.center.x - enemy.center.x, 0.0f,
+        CG2Engine::Vector3 direction{ player.center.x - enemy.center.x, 0.0f,
             player.center.z - enemy.center.z };
         const float distance = std::sqrt(direction.x * direction.x + direction.z * direction.z);
         if (distance > kContactEpsilon) {

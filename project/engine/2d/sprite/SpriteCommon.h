@@ -3,6 +3,8 @@
 #include "../../base/DirectX/DirectXCommon.h"
 #include "../../base/srv/SrvManager.h"
 
+namespace CG2Engine {
+
 class SpriteCommon
 {
 public:
@@ -32,3 +34,4 @@ private:
 
 };
 
+} // CG2Engine 名前空間の終わり

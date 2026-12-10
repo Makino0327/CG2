@@ -32,7 +32,7 @@ namespace {
 }
 
 // 近接攻撃の位置に縦または横の斬撃エフェクトを出す。
-void GamePlayScene::EmitMeleeSlashEffect(const Vector3& position)
+void GamePlayScene::EmitMeleeSlashEffect(const CG2Engine::Vector3& position)
 {
     if (!particleSystem_) {
         return;
@@ -41,9 +41,9 @@ void GamePlayScene::EmitMeleeSlashEffect(const Vector3& position)
     static std::mt19937 randomEngine{ std::random_device{}() };
     std::uniform_int_distribution<int> randomDirection(0, 1);
     const bool isVerticalSlash = randomDirection(randomEngine) == 0;
-    const Vector3 slashScale = isVerticalSlash
-        ? Vector3{ kSlashThinAxis, kSlashLongAxis, kSlashThinAxis }
-        : Vector3{ kSlashLongAxis, kSlashThinAxis, kSlashThinAxis };
+    const CG2Engine::Vector3 slashScale = isVerticalSlash
+        ? CG2Engine::Vector3{ kSlashThinAxis, kSlashLongAxis, kSlashThinAxis }
+        : CG2Engine::Vector3{ kSlashLongAxis, kSlashThinAxis, kSlashThinAxis };
 
     // エンジン側を変えず、縦長か横長かをランダムに切り替える
     particleSystem_->Emit(
@@ -64,12 +64,12 @@ void GamePlayScene::UpdateMeleeAttack()
     // 入力を押した時点ではなく、刃が正面を通ったフレームにだけ判定する。
     const auto impactDirection = player_->ConsumeKnifeImpactDirection();
     if (!impactDirection) { return; }
-    const Vector3& slashDirection = *impactDirection;
-    const Vector3 playerPosition = player_->GetWorldPosition();
+    const CG2Engine::Vector3& slashDirection = *impactDirection;
+    const CG2Engine::Vector3 playerPosition = player_->GetWorldPosition();
 
     // 空振りではこれまで通り、斬撃範囲の中央の高さに表示する。
     const float normalMeleeEffectDistance = normalMeleeAttackRange_ * 0.5f;
-    Vector3 slashEffectPosition = {
+    CG2Engine::Vector3 slashEffectPosition = {
         playerPosition.x + slashDirection.x * normalMeleeEffectDistance,
         playerPosition.y + 1.0f,
         playerPosition.z + slashDirection.z * normalMeleeEffectDistance
@@ -85,8 +85,8 @@ void GamePlayScene::UpdateMeleeAttack()
             continue;
         }
 
-        const Vector3 enemyPosition = enemy->GetWorldPosition();
-        Vector3 toEnemy = {
+        const CG2Engine::Vector3 enemyPosition = enemy->GetWorldPosition();
+        CG2Engine::Vector3 toEnemy = {
             enemyPosition.x - playerPosition.x,
             0.0f,
             enemyPosition.z - playerPosition.z
@@ -116,7 +116,7 @@ void GamePlayScene::UpdateMeleeAttack()
     if (normalMeleeHitTarget) {
         // 攻撃元に近い胴体の面を選び、白い斬撃と血しぶきを同じ面の外へ出す。
         const BoxCollider hitBox = normalMeleeHitTarget->GetBulletCollider();
-        const Vector3 attackSide{ playerPosition.x, hitBox.center.y + hitBox.halfSize.y * 0.35f,
+        const CG2Engine::Vector3 attackSide{ playerPosition.x, hitBox.center.y + hitBox.halfSize.y * 0.35f,
             playerPosition.z };
         const SurfaceContact surface = Collision::GetBoxSurfaceContact(attackSide, hitBox,
             { -slashDirection.x, 0.0f, -slashDirection.z });
@@ -149,11 +149,11 @@ void GamePlayScene::StartBulletShockwaves()
     }
 
     // Playerが撃った弾の発射位置を受け取り、Scene側で画面UVへ変換する
-    const std::vector<Vector3> shotPositions =
+    const std::vector<CG2Engine::Vector3> shotPositions =
         player_->ConsumeBulletShockwavePositions();
 
-    for (const Vector3& shotPosition : shotPositions) {
-        Vector2 shockwaveUV{};
+    for (const CG2Engine::Vector3& shotPosition : shotPositions) {
+        CG2Engine::Vector2 shockwaveUV{};
         if (!TryConvertWorldToScreenUV(
             shotPosition,
             GetContext().camera->GetViewProjectionMatrix(),
@@ -176,15 +176,15 @@ void GamePlayScene::CheckGrenadeExplosions()
     }
 
     // このフレームに発生した全爆発位置をPlayerから受け取る
-    const std::vector<Vector3> explosionPositions =
+    const std::vector<CG2Engine::Vector3> explosionPositions =
         player_->ConsumeGrenadeExplosions();
     const float explosionRadiusSq =
         grenadeExplosionRadius_ * grenadeExplosionRadius_;
 
-    for (const Vector3& explosionPosition : explosionPositions) {
+    for (const CG2Engine::Vector3& explosionPosition : explosionPositions) {
         // グレネードの爆発位置を画面UVに変換して、大きめの衝撃波を出す
         if (GetContext().camera && GetContext().offscreenRenderer) {
-            Vector2 grenadeShockwaveUV{};
+            CG2Engine::Vector2 grenadeShockwaveUV{};
             if (TryConvertWorldToScreenUV(
                 explosionPosition,
                 GetContext().camera->GetViewProjectionMatrix(),
@@ -200,7 +200,7 @@ void GamePlayScene::CheckGrenadeExplosions()
                 continue;
             }
 
-            const Vector3 enemyPosition = enemy->GetWorldPosition();
+            const CG2Engine::Vector3 enemyPosition = enemy->GetWorldPosition();
             const float diffX = enemyPosition.x - explosionPosition.x;
             const float diffY = enemyPosition.y - explosionPosition.y;
             const float diffZ = enemyPosition.z - explosionPosition.z;
@@ -216,7 +216,7 @@ void GamePlayScene::CheckGrenadeExplosions()
         for (size_t index = 0; index < ammoCrates_.size(); ++index) {
             const auto& crate = ammoCrates_[index];
             if (crate.hp <= 0) { continue; }
-            const Vector3 nearest = Collision::ClosestPointOnBox(explosionPosition, crate.collider);
+            const CG2Engine::Vector3 nearest = Collision::ClosestPointOnBox(explosionPosition, crate.collider);
             const float dx = nearest.x - explosionPosition.x;
             const float dy = nearest.y - explosionPosition.y;
             const float dz = nearest.z - explosionPosition.z;
@@ -225,7 +225,7 @@ void GamePlayScene::CheckGrenadeExplosions()
     }
 }
 // プレイヤーの被弾が成立したときに回数を記録し、画面の揺れとノイズを出す。
-void GamePlayScene::ApplyPlayerDamage(const Vector3& attackerPosition, float shakePower, int shakeFrames)
+void GamePlayScene::ApplyPlayerDamage(const CG2Engine::Vector3& attackerPosition, float shakePower, int shakeFrames)
 {
     // クリアデモは射撃と撃破の流れを毎周必ず再生できるようにする。
     if (demoMode_ == DemoMode::Clear) { return; }
@@ -233,7 +233,7 @@ void GamePlayScene::ApplyPlayerDamage(const Vector3& attackerPosition, float sha
     // 無敵時間で弾かれた接触は、被弾回数に加えない。
     ++runStats_.damageTakenCount;
     // 展示の確認ログには、通常攻撃で減った体力を残す。
-    if (demoMode_ == DemoMode::GameOver) { Logger::Log("[GameOverDemo] Enemy hit, HP: " + std::to_string(player_->GetHp())); }
+    if (demoMode_ == DemoMode::GameOver) { CG2Engine::Logger::Log("[GameOverDemo] Enemy hit, HP: " + std::to_string(player_->GetHp())); }
     // 無敵時間で弾かれた接触では、画面エフェクトの時間を再開しない。
     if (followCamera_) { followCamera_->StartShake(shakePower,shakeFrames); }
     // ボス撃破までの戦闘中だけ被弾ノイズを出す。
@@ -325,7 +325,7 @@ void GamePlayScene::UpdateEnemyCorpses()
     }
 
     // 死体の有無にかかわらず、床へ移した血だまりを広げる。
-    constexpr float kDeltaTime = FrameTiming::kSecondsPerFrame;
+    constexpr float kDeltaTime = CG2Engine::FrameTiming::kSecondsPerFrame;
     for (const auto& bloodPool : enemyBloodPools_) { bloodPool->Update(kDeltaTime); }
 
     // 血だまりをシーンに移してから、画面外に出た古い死体を削除する。
@@ -342,10 +342,10 @@ void GamePlayScene::ResolveEnemyOverlap()
         for (size_t j = i + 1; j < enemies_.size(); ++j) {
             if (enemies_[j]->IsDead()) { continue; }
 
-            Vector3 posA = enemies_[i]->GetWorldPosition();
-            Vector3 posB = enemies_[j]->GetWorldPosition();
+            CG2Engine::Vector3 posA = enemies_[i]->GetWorldPosition();
+            CG2Engine::Vector3 posB = enemies_[j]->GetWorldPosition();
 
-            Vector3 diff = {
+            CG2Engine::Vector3 diff = {
                 posB.x - posA.x,
                 0.0f,
                 posB.z - posA.z
@@ -367,7 +367,7 @@ void GamePlayScene::ResolveEnemyOverlap()
             if (distance < radiusSum) {
                 float overlap = radiusSum - distance;
 
-                Vector3 push = {
+                CG2Engine::Vector3 push = {
                     diff.x / distance,
                     0.0f,
                     diff.z / distance

@@ -7,6 +7,8 @@
 #include "ShadowMap.h"
 #include <vector>
 
+namespace CG2Engine {
+
 class Object3dCommon
 {
 public:
@@ -78,3 +80,5 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> skinningComputePipelineState_;
 
 };
+
+} // CG2Engine 名前空間の終わり

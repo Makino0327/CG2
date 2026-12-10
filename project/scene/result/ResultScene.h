@@ -10,7 +10,9 @@
 #include "../BaseScene.h"
 #include "../../engine/math/Math.h"
 
+namespace CG2Engine {
 class Sprite;
+} // CG2Engine 名前空間の終わり
 
 // ボス撃破時点で確定し、クリア画面へ値で渡す戦績。
 struct ClearResult {
@@ -23,7 +25,7 @@ struct ClearResult {
 };
 
 // 操作と遷移を共通化し、画面固有の振る舞いを派生クラスへ任せる。
-class ResultScene : public BaseScene {
+class ResultScene : public CG2Engine::BaseScene {
 public:
     // 画面固有の演出が終わるまでは、表示待ちの状態から始める。
     ResultScene();
@@ -41,10 +43,10 @@ protected:
     // 配置の違いは振る舞いではないため、設定データとして受け取る。
     struct MenuLayout { float x; float y; float width; float height; float spacing; };
     void ConfigureMenu(const MenuLayout& layout, const std::initializer_list<Action>& actions, int demoConfirmFrame);
-    Sprite* CreateUiRect(const Vector2& position, const Vector2& size, const Vector4& color);
-    Sprite* CreateLabel(const Vector2& textureLeftTop, const Vector2& textureSize,
-        const Vector2& position, const Vector2& size, const char* texture);
-    Sprite* CreateBackground(const Vector4& color);
+    CG2Engine::Sprite* CreateUiRect(const CG2Engine::Vector2& position, const CG2Engine::Vector2& size, const CG2Engine::Vector4& color);
+    CG2Engine::Sprite* CreateLabel(const CG2Engine::Vector2& textureLeftTop, const CG2Engine::Vector2& textureSize,
+        const CG2Engine::Vector2& position, const CG2Engine::Vector2& size, const char* texture);
+    CG2Engine::Sprite* CreateBackground(const CG2Engine::Vector4& color);
     void UpdateSprites();
     ID3D12Resource* GetUiLightResource() const { return directionalLightResource_.Get(); }
     int GetFrame() const { return frame_; }
@@ -80,8 +82,8 @@ private:
     int selectedButton_ = 0;
     int demoConfirmFrame_ = 180;
     MenuLayout menuLayout_{};
-    std::vector<std::unique_ptr<Sprite>> uiSprites_;
+    std::vector<std::unique_ptr<CG2Engine::Sprite>> uiSprites_;
     std::vector<Action> buttonActions_;
-    Sprite* background_ = nullptr;
+    CG2Engine::Sprite* background_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12Resource> directionalLightResource_;
 };

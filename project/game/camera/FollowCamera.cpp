@@ -3,7 +3,7 @@
 
 #include <cmath>
 
-void FollowCamera::Initialize(Camera* camera)
+void FollowCamera::Initialize(CG2Engine::Camera* camera)
 {
     // 使用するカメラを覚える
     camera_ = camera;
@@ -17,7 +17,7 @@ void FollowCamera::Initialize(Camera* camera)
     shakeRemainingFrames_ = 0;
 }
 
-void FollowCamera::SetTarget(const Vector3& targetPosition)
+void FollowCamera::SetTarget(const CG2Engine::Vector3& targetPosition)
 {
     // 追従対象の位置を保存する
     targetPosition_ = targetPosition;
@@ -42,7 +42,7 @@ void FollowCamera::Update()
     }
 
     // プレイヤー位置にオフセットを足して目標カメラ位置を作る
-    Vector3 targetCameraPosition = {
+    CG2Engine::Vector3 targetCameraPosition = {
         targetPosition_.x + offset_.x,
         targetPosition_.y + offset_.y,
         targetPosition_.z + offset_.z
@@ -54,10 +54,10 @@ void FollowCamera::Update()
         isFirstUpdate_ = false;
     } else {
         // シェイクを含まない位置だけを、目標位置へなめらかに近づける
-        smoothedPosition_ = Lerp(smoothedPosition_, targetCameraPosition, easeRate_);
+        smoothedPosition_ = CG2Engine::Lerp(smoothedPosition_, targetCameraPosition, easeRate_);
     }
 
-    Vector3 finalCameraPosition = smoothedPosition_;
+    CG2Engine::Vector3 finalCameraPosition = smoothedPosition_;
 
     if (shakeRemainingFrames_ > 0 && shakeDurationFrames_ > 0) {
         // 終了へ近づくほど振れ幅を小さくする

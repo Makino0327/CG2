@@ -11,7 +11,7 @@
 #include "../camera/Camera.h"
 
 // 2つの位置の差を求める。
-static Vector3 SubtractVector3(const Vector3& a, const Vector3& b) {
+static CG2Engine::Vector3 SubtractVector3(const CG2Engine::Vector3& a, const CG2Engine::Vector3& b) {
     return {
         a.x - b.x,
         a.y - b.y,
@@ -20,7 +20,7 @@ static Vector3 SubtractVector3(const Vector3& a, const Vector3& b) {
 }
 
 // ベクトルの長さを求める。
-static float Length(const Vector3& v) {
+static float Length(const CG2Engine::Vector3& v) {
     return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
@@ -54,11 +54,11 @@ public:
             return;
         }
 
-        Vector3 currentPosition = owner.object3d_->GetTranslate();
-        const Vector3& targetPosition = owner.waypoints_[owner.currentWaypointIndex_];
+        CG2Engine::Vector3 currentPosition = owner.object3d_->GetTranslate();
+        const CG2Engine::Vector3& targetPosition = owner.waypoints_[owner.currentWaypointIndex_];
 
         // 目的地までの差分と距離を求める。
-        Vector3 diff = SubtractVector3(targetPosition, currentPosition);
+        CG2Engine::Vector3 diff = SubtractVector3(targetPosition, currentPosition);
         float distance = Length(diff);
 
         // 巡回地点へ到着したら、その位置で停止して待機状態へ移る。
@@ -70,14 +70,14 @@ public:
         }
 
         // 目的地へ向かって移動する。
-        Vector3 direction = Normalize(diff);
+        CG2Engine::Vector3 direction = CG2Engine::Normalize(diff);
         currentPosition.x += direction.x * owner.moveSpeed_;
         currentPosition.y += direction.y * owner.moveSpeed_;
         currentPosition.z += direction.z * owner.moveSpeed_;
         owner.object3d_->SetTranslate(currentPosition);
 
         // 水平方向の回転を移動方向へ合わせる。
-        Vector3 rotate = owner.object3d_->GetRotate();
+        CG2Engine::Vector3 rotate = owner.object3d_->GetRotate();
         rotate.y = std::atan2(direction.x, direction.z);
         owner.object3d_->SetRotate(rotate);
     }
@@ -115,7 +115,7 @@ public:
 
         // 巡回地点が複数なら、その場で次の地点の方向へ向く。
         const uint32_t nextWaypointIndex = owner.GetNextWaypointIndex();
-        const Vector3 currentPosition = owner.object3d_->GetTranslate();
+        const CG2Engine::Vector3 currentPosition = owner.object3d_->GetTranslate();
         owner.turnStartYaw_ = owner.object3d_->GetRotate().y;
         owner.turnTargetYaw_ = owner.CalculateTargetYaw(currentPosition, owner.waypoints_[nextWaypointIndex]);
         owner.currentTurnFrame_ = 0;
@@ -132,7 +132,7 @@ public:
             return;
         }
 
-        Vector3 rotate = owner.object3d_->GetRotate();
+        CG2Engine::Vector3 rotate = owner.object3d_->GetRotate();
         ++owner.currentTurnFrame_;
 
         // 最短の回転方向へ補間し、滑らかに向きを変える。
@@ -160,7 +160,7 @@ public:
             return;
         }
 
-        Vector3 rotate = owner.object3d_->GetRotate();
+        CG2Engine::Vector3 rotate = owner.object3d_->GetRotate();
         ++owner.currentLookAroundFrame_;
 
         // 無作為に選んだ見回し方向へ滑らかに回転する。
@@ -194,11 +194,11 @@ void WaypointMover::ChangeState(const State& nextState) {
     state_ = &nextState;
 }
 
-void WaypointMover::Initialize(Object3dCommon* object3dCommon, Camera* camera) {
+void WaypointMover::Initialize(CG2Engine::Object3dCommon* object3dCommon, CG2Engine::Camera* camera) {
     assert(object3dCommon);
     assert(camera);
 
-    object3d_ = std::make_unique<Object3d>();
+    object3d_ = std::make_unique<CG2Engine::Object3d>();
     object3d_->Initialize(object3dCommon);
     object3d_->SetCamera(camera);
 }
@@ -208,22 +208,22 @@ void WaypointMover::SetModel(const std::string& fileName) {
     object3d_->SetModel(fileName);
 }
 
-void WaypointMover::SetPosition(const Vector3& position) {
+void WaypointMover::SetPosition(const CG2Engine::Vector3& position) {
     assert(object3d_);
     object3d_->SetTranslate(position);
 }
 
-void WaypointMover::SetRotation(const Vector3& rotation) {
+void WaypointMover::SetRotation(const CG2Engine::Vector3& rotation) {
     assert(object3d_);
     object3d_->SetRotate(rotation);
 }
 
-void WaypointMover::SetScale(const Vector3& scale) {
+void WaypointMover::SetScale(const CG2Engine::Vector3& scale) {
     assert(object3d_);
     object3d_->SetScale(scale);
 }
 
-void WaypointMover::SetWaypoints(const std::vector<Vector3>& waypoints) {
+void WaypointMover::SetWaypoints(const std::vector<CG2Engine::Vector3>& waypoints) {
     waypoints_ = waypoints;
     currentWaypointIndex_ = 0;
     ChangeState(GetState<MoveState>());
@@ -237,14 +237,14 @@ void WaypointMover::SetMoveSpeed(float moveSpeed) {
     if (std::isfinite(moveSpeed)) { moveSpeed_ = (std::max)(0.0f, moveSpeed); }
 }
 
-Vector3 WaypointMover::GetPosition() const {
+CG2Engine::Vector3 WaypointMover::GetPosition() const {
     // 未初期化の確認にも使えるよう、描画オブジェクトがなければ原点を返す。
-    return object3d_ ? object3d_->GetTranslate() : Vector3{};
+    return object3d_ ? object3d_->GetTranslate() : CG2Engine::Vector3{};
 }
 
-Vector3 WaypointMover::GetRotation() const {
+CG2Engine::Vector3 WaypointMover::GetRotation() const {
     // 外部へはコピーを渡し、内部の姿勢への直接書き込みを防ぐ。
-    return object3d_ ? object3d_->GetRotate() : Vector3{};
+    return object3d_ ? object3d_->GetRotate() : CG2Engine::Vector3{};
 }
 
 void WaypointMover::UpdateRenderOnly() {
@@ -278,10 +278,10 @@ bool WaypointMover::HasWaypoints() const {
     return !waypoints_.empty();
 }
 
-Vector3 WaypointMover::GetCurrentWaypointPosition() const {
+CG2Engine::Vector3 WaypointMover::GetCurrentWaypointPosition() const {
     // ウェイポイントがない場合は現在位置を返す
     if (waypoints_.empty()) {
-        return object3d_ ? object3d_->GetTranslate() : Vector3{ 0.0f, 0.0f, 0.0f };
+        return object3d_ ? object3d_->GetTranslate() : CG2Engine::Vector3{ 0.0f, 0.0f, 0.0f };
     }
 
     return waypoints_[currentWaypointIndex_];
@@ -324,8 +324,8 @@ uint32_t WaypointMover::GetNextWaypointIndex() const {
     return currentWaypointIndex_;
 }
 
-float WaypointMover::CalculateTargetYaw(const Vector3& from, const Vector3& to) const {
-    const Vector3 direction = SubtractVector3(to, from);
+float WaypointMover::CalculateTargetYaw(const CG2Engine::Vector3& from, const CG2Engine::Vector3& to) const {
+    const CG2Engine::Vector3 direction = SubtractVector3(to, from);
 
     // 目的地がほぼ同じ位置なら、現在の向きを維持する。
     // 極めて短い移動はウェイポイントに到着したものとして扱う。

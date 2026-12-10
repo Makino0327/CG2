@@ -1,6 +1,8 @@
 #include "Line3DCommon.h"
 #include <cassert>
 
+namespace CG2Engine {
+
 void Line3DCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
 {
     assert(dxCommon);
@@ -153,3 +155,5 @@ void Line3DCommon::CreateGraphicsPipelineState()
         IID_PPV_ARGS(depthTestPipelineState_.GetAddressOf()));
     assert(SUCCEEDED(hr));
 }
+
+} // CG2Engine 名前空間の終わり

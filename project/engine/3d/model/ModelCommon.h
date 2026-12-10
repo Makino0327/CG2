@@ -2,6 +2,8 @@
 #include "../obj3d/Object3dCommon.h"
 #include "../../base/DirectX/DirectXCommon.h"
 
+namespace CG2Engine {
+
 class SrvManager;
 
 class ModelCommon
@@ -24,3 +26,4 @@ public:
 	
 };
 
+} // CG2Engine 名前空間の終わり

@@ -4,7 +4,7 @@
 #include <vector>
 
 int main() {
-    FrameLoadQueue queue;
+    CG2Engine::FrameLoadQueue queue;
     std::vector<int> order;
     // 予算をゼロにして、必ず仕事1個ごとに描画へ戻る状態を確認する。
     const auto budget = std::chrono::steady_clock::duration::zero();

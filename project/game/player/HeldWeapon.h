@@ -9,7 +9,7 @@ namespace HeldWeapon {
     struct Spec {
         const char* model;
         // 右手首の骨から見た銃の変換（tools/blender の build_*_animations.py が出力した値）。
-        Matrix4x4 gripLocal;
+        CG2Engine::Matrix4x4 gripLocal;
         // ゲーム内のローカル座標での銃口の中心（ゲーム内では -Z が前方）。
         float muzzleY;
         float muzzleZ;
@@ -42,16 +42,16 @@ namespace HeldWeapon {
     inline constexpr char kShotgunPumpModel[] = "shotgun/shotgun_pump.obj";
 
     // 骨の姿勢と体の描画行列から、銃の描画行列を求める。
-    inline Matrix4x4 GetWorldMatrix(const Object3d& body, int32_t wristJoint, const Spec& spec)
+    inline CG2Engine::Matrix4x4 GetWorldMatrix(const CG2Engine::Object3d& body, int32_t wristJoint, const Spec& spec)
     {
         const auto& wrist = body.GetSkeleton().joints[wristJoint];
-        return Multiply(spec.gripLocal, Multiply(wrist.skeletonSpaceMatrix, body.GetWorldMatrix()));
+        return CG2Engine::Multiply(spec.gripLocal, CG2Engine::Multiply(wrist.skeletonSpaceMatrix, body.GetWorldMatrix()));
     }
 
     // 銃口の中心から発射炎の分だけ前へ出した位置を返す。
-    inline Vector3 GetMuzzlePosition(const Matrix4x4& weapon, const Spec& spec)
+    inline CG2Engine::Vector3 GetMuzzlePosition(const CG2Engine::Matrix4x4& weapon, const Spec& spec)
     {
-        const Vector3 forward = Normalize(Vector3{ -weapon.m[2][0], -weapon.m[2][1], -weapon.m[2][2] });
+        const CG2Engine::Vector3 forward = CG2Engine::Normalize(CG2Engine::Vector3{ -weapon.m[2][0], -weapon.m[2][1], -weapon.m[2][2] });
         return {
             weapon.m[3][0] + spec.muzzleY * weapon.m[1][0] + spec.muzzleZ * weapon.m[2][0] + forward.x * 0.03f,
             weapon.m[3][1] + spec.muzzleY * weapon.m[1][1] + spec.muzzleZ * weapon.m[2][1] + forward.y * 0.03f,
@@ -60,8 +60,8 @@ namespace HeldWeapon {
     }
 
     // ポンプを引いた量（0〜1）と移動量から、ポンプの描画行列を求める。ゲーム内では +Z が手前。
-    inline Matrix4x4 GetPumpMatrix(const Matrix4x4& shotgun, float slide)
+    inline CG2Engine::Matrix4x4 GetPumpMatrix(const CG2Engine::Matrix4x4& shotgun, float slide)
     {
-        return Multiply(MakeTranslateMatrix({ 0.0f, 0.0f, slide }), shotgun);
+        return CG2Engine::Multiply(CG2Engine::MakeTranslateMatrix({ 0.0f, 0.0f, slide }), shotgun);
     }
 }

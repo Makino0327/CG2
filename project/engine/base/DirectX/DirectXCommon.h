@@ -14,6 +14,8 @@
 #include "../../../externals/DirectXTex/DirectXTex.h"
 #include "../../../externals/DirectXTex/d3dx12.h"
 
+namespace CG2Engine {
+
 class DirectXCommon
 {
 public:
@@ -165,3 +167,5 @@ private:
 
     std::chrono::steady_clock::time_point reference_;
 };
+
+} // CG2Engine 名前空間の終わり

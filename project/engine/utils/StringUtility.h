@@ -1,6 +1,8 @@
 #pragma once
 #include <string>
 
+namespace CG2Engine {
+
 namespace StringUtility
 {
 	// stringをwstirngに変換する
@@ -10,3 +12,4 @@ namespace StringUtility
 	std::string ConvertString(const std::wstring& str);
 }
 
+} // CG2Engine 名前空間の終わり

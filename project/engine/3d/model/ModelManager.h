@@ -4,6 +4,8 @@
 #include <memory>
 #include <string>
 
+namespace CG2Engine {
+
 class ModelManager
 {
 public:
@@ -39,3 +41,5 @@ private:
 
     std::unique_ptr<ModelCommon> modelCommon = nullptr;
 };
+
+} // CG2Engine 名前空間の終わり

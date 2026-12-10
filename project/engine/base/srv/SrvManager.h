@@ -4,6 +4,8 @@
 #include <cassert>
 #include <vector>
 
+namespace CG2Engine {
+
 class SrvManager
 {
 public:
@@ -74,3 +76,4 @@ private:
 	
 };
 
+} // CG2Engine 名前空間の終わり

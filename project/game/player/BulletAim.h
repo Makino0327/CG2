@@ -10,13 +10,13 @@ namespace BulletAimDetail {
 }
 
 // マウスの線または弾の射線が最初に触れる敵の表面と、胴体の中心を返す。
-inline bool FindBulletAimTarget(const Vector3& rayStart, const Vector3& rayEnd,
+inline bool FindBulletAimTarget(const CG2Engine::Vector3& rayStart, const CG2Engine::Vector3& rayEnd,
     const std::vector<BoxCollider>& boxes, const std::vector<SphereCollider>& spheres,
-    Vector3& target, float& nearestTime, Vector3* bodyCenter = nullptr, float radius = 0.0f)
+    CG2Engine::Vector3& target, float& nearestTime, CG2Engine::Vector3* bodyCenter = nullptr, float radius = 0.0f)
 {
     nearestTime = 1.0f;
     bool found = false;
-    Vector3 selectedCenter{};
+    CG2Engine::Vector3 selectedCenter{};
     for (const BoxCollider& box : boxes) {
         float time = 0.0f;
         if (Collision::SweepSphereBox(rayStart, rayEnd, radius, box, time) && time <= nearestTime) {
@@ -43,17 +43,17 @@ inline bool FindBulletAimTarget(const Vector3& rayStart, const Vector3& rayEnd,
 }
 
 // 敵を直接狙っている場合は、敵が銃口より手前でも狙い位置を遠ざけない。
-inline Vector3 CalculateDirectBulletAimDirection(const Vector3& muzzle, const Vector3& target)
+inline CG2Engine::Vector3 CalculateDirectBulletAimDirection(const CG2Engine::Vector3& muzzle, const CG2Engine::Vector3& target)
 {
-    const Vector3 direction{ target.x-muzzle.x, target.y-muzzle.y, target.z-muzzle.z };
+    const CG2Engine::Vector3 direction{ target.x-muzzle.x, target.y-muzzle.y, target.z-muzzle.z };
     const float length = std::sqrt(direction.x*direction.x+direction.y*direction.y+direction.z*direction.z);
     if (length <= BulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
     return { direction.x/length, direction.y/length, direction.z/length };
 }
 
 // 狙う高さへ投影した目標を使い、近い敵の上へ弾が通り抜けない方向を求める。
-inline Vector3 CalculateBulletAimDirection(const Vector3& muzzle, const Vector3& player,
-    const Vector3& target, float targetHeight)
+inline CG2Engine::Vector3 CalculateBulletAimDirection(const CG2Engine::Vector3& muzzle, const CG2Engine::Vector3& player,
+    const CG2Engine::Vector3& target, float targetHeight)
 {
     const float dx = target.x-player.x, dz = target.z-player.z;
     const float targetDistance = std::sqrt(dx*dx+dz*dz);
@@ -70,7 +70,7 @@ inline Vector3 CalculateBulletAimDirection(const Vector3& muzzle, const Vector3&
         targetX = player.x+dx/targetDistance*minimumDistance;
         targetZ = player.z+dz/targetDistance*minimumDistance;
     }
-    const Vector3 direction{ targetX-muzzle.x, targetHeight-muzzle.y, targetZ-muzzle.z };
+    const CG2Engine::Vector3 direction{ targetX-muzzle.x, targetHeight-muzzle.y, targetZ-muzzle.z };
     const float length = std::sqrt(direction.x*direction.x+direction.y*direction.y+direction.z*direction.z);
     if (length <= BulletAimDetail::kMinDirectionLength) { return { 0, 0, 0 }; }
     return { direction.x/length, direction.y/length, direction.z/length };

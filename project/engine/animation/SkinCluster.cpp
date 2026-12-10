@@ -7,6 +7,8 @@
 #include "../base/directX/DirectXCommon.h"
 #include "../base/srv/SrvManager.h"
 
+namespace CG2Engine {
+
 namespace {
 
     // Matrix4x4 の転置行列を作る
@@ -227,3 +229,5 @@ void UpdateSkinCluster(SkinCluster& skinCluster, const Skeleton& skeleton)
             TransposeMatrix(Inverse(skinningMatrix));
     }
 }
+
+} // CG2Engine 名前空間の終わり

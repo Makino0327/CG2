@@ -9,6 +9,8 @@
 #include <memory>
 #include <filesystem>
 
+namespace CG2Engine {
+
 class TextureManager
 {
 
@@ -74,3 +76,4 @@ private:
 
 };
 
+} // CG2Engine 名前空間の終わり

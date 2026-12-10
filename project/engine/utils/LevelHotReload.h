@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <string>
 
+namespace CG2Engine {
+
 // レベルJSONなどの更新を監視して、再読み込みすべきタイミングを判定する
 class LevelHotReload {
 public:
@@ -38,3 +40,5 @@ private:
     // 同じ更新時刻が続いたフレーム数
     uint32_t stableFrameCount_ = 0;
 };
+
+} // CG2Engine 名前空間の終わり

@@ -1,5 +1,7 @@
 #include "SpriteCommon.h"
 
+namespace CG2Engine {
+
 void SpriteCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
 {
 	// 引数を受け取る
@@ -196,3 +198,4 @@ void SpriteCommon::CreateGraphicsPipelineState() {
     assert(SUCCEEDED(hr));
 }
 
+} // CG2Engine 名前空間の終わり

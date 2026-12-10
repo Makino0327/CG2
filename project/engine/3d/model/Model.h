@@ -4,6 +4,8 @@
 #include "ModelCommon.h"
 #include <string_view>
 
+namespace CG2Engine {
+
 enum class LightingType;
 
 class Model
@@ -108,3 +110,4 @@ private:
 
 };
 
+} // CG2Engine 名前空間の終わり

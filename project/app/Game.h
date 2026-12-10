@@ -54,7 +54,7 @@ using Microsoft::WRL::ComPtr;
 class GamePlayScene; // ★追加（インクルード名は増やさない）
 class TitleScene;
 
-class Game : public Framework
+class Game : public CG2Engine::Framework
 {
 public:
     Game() = default;
@@ -71,21 +71,21 @@ private:
     // デモ中の案内は、読み込みやリザルトでも右上へ重ねて表示する。
     void DrawDemoStatus();
 
-    std::unique_ptr<WinApp> winApp_;
-    std::unique_ptr<Input> input_;
-    std::unique_ptr<DirectXCommon> dxCommon_;
-    std::unique_ptr<SrvManager> srvManager_;
-    std::unique_ptr<SpriteCommon> spriteCommon_;
-    std::unique_ptr<Object3dCommon> object3dCommon_;
-    std::unique_ptr<Line3DCommon> line3dCommon_;
-    std::unique_ptr<Object3d> object3d_;
-    std::unique_ptr<ModelCommon> modelCommon_;
-    std::unique_ptr<Camera> camera_;
-    std::unique_ptr<ParticleCommon> particleCommon_;
-    std::unique_ptr<ImGuiManager> imguiManager_;
-    std::unique_ptr<SceneManager> sceneManager_;
-    std::unique_ptr<OffscreenRenderer> offscreenRenderer_;
-    std::unique_ptr<Sprite> demoStatusLabel_;
+    std::unique_ptr<CG2Engine::WinApp> winApp_;
+    std::unique_ptr<CG2Engine::Input> input_;
+    std::unique_ptr<CG2Engine::DirectXCommon> dxCommon_;
+    std::unique_ptr<CG2Engine::SrvManager> srvManager_;
+    std::unique_ptr<CG2Engine::SpriteCommon> spriteCommon_;
+    std::unique_ptr<CG2Engine::Object3dCommon> object3dCommon_;
+    std::unique_ptr<CG2Engine::Line3DCommon> line3dCommon_;
+    std::unique_ptr<CG2Engine::Object3d> object3d_;
+    std::unique_ptr<CG2Engine::ModelCommon> modelCommon_;
+    std::unique_ptr<CG2Engine::Camera> camera_;
+    std::unique_ptr<CG2Engine::ParticleCommon> particleCommon_;
+    std::unique_ptr<CG2Engine::ImGuiManager> imguiManager_;
+    std::unique_ptr<CG2Engine::SceneManager> sceneManager_;
+    std::unique_ptr<CG2Engine::OffscreenRenderer> offscreenRenderer_;
+    std::unique_ptr<CG2Engine::Sprite> demoStatusLabel_;
     ComPtr<ID3D12Resource> demoStatusLight_;
 
 #ifdef USE_IMGUI
@@ -93,9 +93,9 @@ private:
     bool isDebugMode_ = false;
 #endif
     // カメラの回転
-    Vector3 cameraRotate_ = { 1.2f, 0.0f, 0.0f };
+    CG2Engine::Vector3 cameraRotate_ = { 1.2f, 0.0f, 0.0f };
 
     // カメラの位置
-    Vector3 cameraTranslate_ = { 0.0f, 12.0f, -6.0f };
+    CG2Engine::Vector3 cameraTranslate_ = { 0.0f, 12.0f, -6.0f };
 
 };

@@ -16,15 +16,17 @@
 #include "../../scene/LevelLoader.h"
 #include "../../engine/utils/ObjectPool.h"
 
+namespace CG2Engine {
 class Object3dCommon;
 class ParticleSystem;
+} // CG2Engine 名前空間の終わり
 class BloodPool;
 
 class Enemy : public IBulletTarget
 {
 public:
     // 同じシーンの敵やボスで、死亡演出の描画リソースを使い回す。
-    void SetFragmentPool(std::shared_ptr<ObjectPool<Object3d>> pool) { fragmentPool_ = std::move(pool); }
+    void SetFragmentPool(std::shared_ptr<CG2Engine::ObjectPool<CG2Engine::Object3d>> pool) { fragmentPool_ = std::move(pool); }
     // 描画の初期化前から巡回状態を持たせ、音の通知も受け取れるようにする。
     Enemy();
 
@@ -33,7 +35,7 @@ public:
     BulletHitFeedback ApplyBulletHit(const PlayerBullet& bullet, float hitTime) override;
 
     // 敵を初期化する
-    void Initialize(Object3dCommon* object3dCommon, Camera* camera, const Vector3& position);
+    void Initialize(CG2Engine::Object3dCommon* object3dCommon, CG2Engine::Camera* camera, const CG2Engine::Vector3& position);
 
     // 敵を更新する
     void Update();
@@ -42,10 +44,10 @@ public:
     void Draw();
 
     // 位置を設定する
-    void SetPosition(const Vector3& position);
+    void SetPosition(const CG2Engine::Vector3& position);
 
     // 現在位置を取得する
-    Vector3 GetWorldPosition() const;
+    CG2Engine::Vector3 GetWorldPosition() const;
 
     // 当たり判定を取得する
     SphereCollider GetCollider() const;
@@ -53,17 +55,17 @@ public:
     // 弾には、球からはみ出す立方体の角も含めた箱の判定を使う。
     BoxCollider GetBulletCollider(float frameTime = 1.0f) const;
     // 弾と敵が同時に動く場合の判定へ、移動前の位置を渡す。
-    const Vector3& GetPreviousPosition() const { return prevPosition_; }
+    const CG2Engine::Vector3& GetPreviousPosition() const { return prevPosition_; }
 
     // 銃弾とナイフのダメージを受け、命中面から血しぶきを出して攻撃元を向く。
-    void OnHit(const SurfaceContact& hitSurface, const Vector3& attackOrigin);
+    void OnHit(const SurfaceContact& hitSurface, const CG2Engine::Vector3& attackOrigin);
     bool IsStaggering() const { return hitStagger_.IsActive(); }
 
     // グレネードの爆発範囲へ入った敵を即死させる
     void OnExplosionHit();
 
     // シーンが所有する血しぶき用パーティクルを設定する
-    void SetBloodParticleSystem(ParticleSystem* particleSystem) {
+    void SetBloodParticleSystem(CG2Engine::ParticleSystem* particleSystem) {
         bloodParticleSystem_ = particleSystem;
     }
 
@@ -91,18 +93,18 @@ public:
     std::unique_ptr<BloodPool> TakeCorpseBloodPool();
 
     // 銃声などの音を聞いたときに音のした方向へ振り向き、その位置まで調べに行かせる
-    void OnHearSound(const Vector3& soundPosition);
+    void OnHearSound(const CG2Engine::Vector3& soundPosition);
 
     // 発電機の音を聞き、本体の周囲にある歩ける位置へ向かう
-    void OnHearGenerator(const Vector3& center, const Vector3& size,
-        const std::vector<Vector3>& reservedPositions);
+    void OnHearGenerator(const CG2Engine::Vector3& center, const CG2Engine::Vector3& size,
+        const std::vector<CG2Engine::Vector3>& reservedPositions);
 
     // 他の敵と停止地点を共有しないため、現在の目的地を返す
-    bool GetGeneratorDestination(Vector3& destination) const;
+    bool GetGeneratorDestination(CG2Engine::Vector3& destination) const;
 
     // 追跡対象の位置を設定する
-    void SetTargetPosition(const Vector3& targetPosition);
-    void SetWaypoints(const std::vector<Vector3>& waypoints);
+    void SetTargetPosition(const CG2Engine::Vector3& targetPosition);
+    void SetWaypoints(const std::vector<CG2Engine::Vector3>& waypoints);
 
     // 重なり解消用の半径を返す
     float GetBodyRadius() const { return bodyRadius_; }
@@ -129,7 +131,7 @@ public:
     void SetNavMesh(const LevelNavMeshData* navMesh);
 
     // 配置用Emptyの足元から、床・壁・NavMeshを確認して敵の中心座標を求める。
-    bool TryGetReinforcementPosition(const Vector3& marker, Vector3& position) const;
+    bool TryGetReinforcementPosition(const CG2Engine::Vector3& marker, CG2Engine::Vector3& position) const;
 
     // デバッグカメラ用に描画だけ更新する
     void UpdateRenderOnly();
@@ -150,53 +152,53 @@ private:
     void ChangeState(const State& nextState);
     void ResetNavigation();
     // 到達できる発電機の停止地点を探す。遷移するかどうかは状態側が決める。
-    bool TryFindGeneratorDestination(const Vector3& center, const Vector3& size,
-        const std::vector<Vector3>& reservedPositions);
+    bool TryFindGeneratorDestination(const CG2Engine::Vector3& center, const CG2Engine::Vector3& size,
+        const std::vector<CG2Engine::Vector3>& reservedPositions);
     const State* state_ = nullptr; // 現在の状態の仮想関数を通して行動する。
 
     // 左方向のマップ衝突を解決する
-    void ResolveLeftCollisionWithMap(Vector3& pos);
+    void ResolveLeftCollisionWithMap(CG2Engine::Vector3& pos);
 
     // 右方向のマップ衝突を解決する
-    void ResolveRightCollisionWithMap(Vector3& pos);
+    void ResolveRightCollisionWithMap(CG2Engine::Vector3& pos);
 
     // 前方向のマップ衝突を解決する
-    void ResolveTopCollisionWithMap(Vector3& pos);
+    void ResolveTopCollisionWithMap(CG2Engine::Vector3& pos);
 
     // 後方向のマップ衝突を解決する
-    void ResolveBottomCollisionWithMap(Vector3& pos);
+    void ResolveBottomCollisionWithMap(CG2Engine::Vector3& pos);
 
     // 床コライダーから接地高さを求める
-    void ResolveGroundHeight(Vector3& pos);
+    void ResolveGroundHeight(CG2Engine::Vector3& pos);
 
     // 壁コライダーとの衝突を解決する
-    void ResolveWallCollision(Vector3& pos);
+    void ResolveWallCollision(CG2Engine::Vector3& pos);
     bool CheckTargetInSight() const;
 
     // 指定位置に移動したとき壁と重なるか調べる
-    bool IsPositionBlockedByWall(const Vector3& pos) const;
+    bool IsPositionBlockedByWall(const CG2Engine::Vector3& pos) const;
 
     // 始点から終点までの直線が壁に遮られるかを調べる
     bool IsSegmentBlockedByWall(
-        const Vector3& start,
-        const Vector3& end,
+        const CG2Engine::Vector3& start,
+        const CG2Engine::Vector3& end,
         const LevelColliderData** hitWall,
         const LevelColliderData* ignoredWall = nullptr) const;
 
     // 壁の角を一時目標にして追跡方向を決める
-    Vector3 CalculateChaseDirection(const Vector3& chaseTarget) const;
+    CG2Engine::Vector3 CalculateChaseDirection(const CG2Engine::Vector3& chaseTarget) const;
 
     // NavMesh上の経路から追跡方向を決める
-    Vector3 CalculateNavMeshChaseDirection(const Vector3& chaseTarget);
+    CG2Engine::Vector3 CalculateNavMeshChaseDirection(const CG2Engine::Vector3& chaseTarget);
 
     // 指定位置が乗っているNavMesh三角形を探す
-    int FindNavMeshTriangle(const Vector3& position) const;
+    int FindNavMeshTriangle(const CG2Engine::Vector3& position) const;
 
     // NavMesh上で開始三角形から目標三角形までの経路を探す
     bool FindNavMeshPath(int startTriangle, int goalTriangle, std::vector<int>& outPath) const;
 
     // NavMesh三角形の中心位置を返す
-    Vector3 GetNavMeshTriangleCenter(int triangleIndex) const;
+    CG2Engine::Vector3 GetNavMeshTriangleCenter(int triangleIndex) const;
 
     // 死亡時の大きな血しぶきと破片を開始する
     void StartDeathEffect();
@@ -215,13 +217,13 @@ private:
     WaypointMover waypointMover_;
 
     // 現在位置
-    Vector3 position_ = { 0.0f, 0.5f, 0.0f };
+    CG2Engine::Vector3 position_ = { 0.0f, 0.5f, 0.0f };
 
     // 回転
-    Vector3 rotation_ = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 rotation_ = { 0.0f, 0.0f, 0.0f };
 
     // 拡大率
-    Vector3 scale_ = { 1.0f, 1.0f, 1.0f };
+    CG2Engine::Vector3 scale_ = { 1.0f, 1.0f, 1.0f };
 
     // 球コライダーの半径
     float colliderRadius_ = 1.0f;
@@ -239,10 +241,10 @@ private:
     int maxHp_ = 3;
 
     // シーンで共有する血しぶき用パーティクル
-    ParticleSystem* bloodParticleSystem_ = nullptr;
+    CG2Engine::ParticleSystem* bloodParticleSystem_ = nullptr;
 
     // 追跡対象の位置
-    Vector3 targetPosition_ = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 targetPosition_ = { 0.0f, 0.0f, 0.0f };
 
     // 移動速度
     float moveSpeed_ = 0.1f;
@@ -251,7 +253,7 @@ private:
     float bodyRadius_ = 1.0f;
 
     // 前フレームの位置
-    Vector3 prevPosition_ = { 0.0f, 0.5f, 0.0f };
+    CG2Engine::Vector3 prevPosition_ = { 0.0f, 0.5f, 0.0f };
 
     // マップデータへの参照
     const MapChipField* mapField_ = nullptr;
@@ -275,7 +277,7 @@ private:
     int navMeshPathRefreshTimer_ = 0;
 
     // NavMesh追跡中の進行方向をなめらかにするために保存する
-    Vector3 navMeshSmoothedDirection_ = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 navMeshSmoothedDirection_ = { 0.0f, 0.0f, 0.0f };
 
     // 視認できる距離
     float detectRange_ = 12.0f;
@@ -288,7 +290,7 @@ private:
     bool isTargetInSight_ = false;
 
     // 視認できたフレームだけ更新する、最後に見たプレイヤーの位置
-    Vector3 lastSeenPosition_ = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 lastSeenPosition_ = { 0.0f, 0.0f, 0.0f };
 
     // 見失ってから、最後に見た位置へ向かっている経過フレーム
     int lostSightSearchTimer_ = 0;
@@ -309,7 +311,7 @@ private:
     float lostSightLookStartYaw_ = 0.0f;
 
     // 聞こえた音の位置
-    Vector3 heardSoundPosition_ = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 heardSoundPosition_ = { 0.0f, 0.0f, 0.0f };
 
     // 音の方向を向いて警戒している残りフレーム(0なら通常状態)
     int hearingTimer_ = 0;
@@ -328,29 +330,29 @@ private:
 
     // 発電機の周囲へ移動し、到着後はその場で停止する
     bool hasReachedGenerator_ = false;
-    Vector3 generatorSoundPosition_{};
-    Vector3 generatorApproachPosition_{};
+    CG2Engine::Vector3 generatorSoundPosition_{};
+    CG2Engine::Vector3 generatorApproachPosition_{};
     int generatorApproachRetryTimer_ = 0; // 到達可能な場所がない場合の再検索間隔
 
     // 敵OBJを再利用した破片1個分の情報
     struct DeathFragment {
         // 破片として描画する3Dオブジェクト
-        ObjectPool<Object3d>::Handle object;
+        CG2Engine::ObjectPool<CG2Engine::Object3d>::Handle object;
 
         // 現在位置
-        Vector3 position = { 0.0f, 0.0f, 0.0f };
+        CG2Engine::Vector3 position = { 0.0f, 0.0f, 0.0f };
 
         // 現在の回転
-        Vector3 rotation = { 0.0f, 0.0f, 0.0f };
+        CG2Engine::Vector3 rotation = { 0.0f, 0.0f, 0.0f };
 
         // 移動速度
-        Vector3 velocity = { 0.0f, 0.0f, 0.0f };
+        CG2Engine::Vector3 velocity = { 0.0f, 0.0f, 0.0f };
 
         // 回転速度
-        Vector3 angularVelocity = { 0.0f, 0.0f, 0.0f };
+        CG2Engine::Vector3 angularVelocity = { 0.0f, 0.0f, 0.0f };
 
         // 破片の大きさ
-        Vector3 scale = { 0.25f, 0.25f, 0.25f };
+        CG2Engine::Vector3 scale = { 0.25f, 0.25f, 0.25f };
 
         // 床に落ちて停止したか
         bool isLanded = false;
@@ -358,18 +360,18 @@ private:
 
     // 死亡時に飛ばす破片
     std::array<DeathFragment, 7> deathFragments_;
-    std::shared_ptr<ObjectPool<Object3d>> fragmentPool_;
+    std::shared_ptr<CG2Engine::ObjectPool<CG2Engine::Object3d>> fragmentPool_;
 
     // 破片生成に使用する描画共通情報
-    Object3dCommon* object3dCommon_ = nullptr;
+    CG2Engine::Object3dCommon* object3dCommon_ = nullptr;
 
     // 破片へ設定するカメラ
-    Camera* camera_ = nullptr;
+    CG2Engine::Camera* camera_ = nullptr;
 
     // 死亡演出の経過時間
     float deathEffectTimer_ = 0.0f;
     CorpseMode corpseMode_ = CorpseMode::LeaveOnFloor;
-    std::optional<Vector3> pendingCorpseBloodPosition_;
+    std::optional<CG2Engine::Vector3> pendingCorpseBloodPosition_;
 
     // 死亡演出終了後、削除可能になったか
     bool isReadyToRemove_ = false;
@@ -379,7 +381,7 @@ private:
     enum class ZombieMotion { None, Idle, Walk, Death };
     void UpdateZombieBody(bool advanceAnimation);
     void PlayZombieMotion(ZombieMotion motion);
-    std::unique_ptr<Object3d> zombie_;
+    std::unique_ptr<CG2Engine::Object3d> zombie_;
     ZombieMotion zombieMotion_ = ZombieMotion::None;
     int zombieAttackCooldown_ = 0; // つかみかかりを連続で出さないための待ちフレーム。
 

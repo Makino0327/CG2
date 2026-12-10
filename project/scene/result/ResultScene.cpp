@@ -111,37 +111,37 @@ void ResultScene::ConfigureMenu(const MenuLayout& layout, const std::initializer
     demoConfirmFrame_ = demoConfirmFrame;
 }
 
-Sprite* ResultScene::CreateUiRect(const Vector2& position, const Vector2& size, const Vector4& color) {
+CG2Engine::Sprite* ResultScene::CreateUiRect(const CG2Engine::Vector2& position, const CG2Engine::Vector2& size, const CG2Engine::Vector4& color) {
     // 白いテクスチャへ色を付け、背景と枠線を作る
-    auto sprite = std::make_unique<Sprite>();
+    auto sprite = std::make_unique<CG2Engine::Sprite>();
     sprite->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/white1x1.png");
     sprite->SetPosition(position);
     sprite->SetSize(size);
     sprite->SetColor(color);
     sprite->Update();
-    Sprite* result = sprite.get();
+    CG2Engine::Sprite* result = sprite.get();
     uiSprites_.push_back(std::move(sprite));
     return result;
 }
 
-Sprite* ResultScene::CreateLabel(const Vector2& textureLeftTop, const Vector2& textureSize,
-    const Vector2& position, const Vector2& size, const char* texture) {
+CG2Engine::Sprite* ResultScene::CreateLabel(const CG2Engine::Vector2& textureLeftTop, const CG2Engine::Vector2& textureSize,
+    const CG2Engine::Vector2& position, const CG2Engine::Vector2& size, const char* texture) {
     // 文字画像の指定範囲を切り出す。日本語フォントの実行時読み込みは不要
-    auto sprite = std::make_unique<Sprite>();
+    auto sprite = std::make_unique<CG2Engine::Sprite>();
     sprite->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), texture);
     sprite->SetTextureLeftTop(textureLeftTop);
     sprite->SetTextureSize(textureSize);
     sprite->SetPosition(position);
     sprite->SetSize(size);
     sprite->Update();
-    Sprite* result = sprite.get();
+    CG2Engine::Sprite* result = sprite.get();
     uiSprites_.push_back(std::move(sprite));
     return result;
 }
 
-Sprite* ResultScene::CreateBackground(const Vector4& color) {
+CG2Engine::Sprite* ResultScene::CreateBackground(const CG2Engine::Vector4& color) {
     // 背景は派生側で先に描くため、共通の前景描画から除外する。
-    background_ = CreateUiRect({0,0}, {WinApp::kClientWidth, WinApp::kClientHeight}, color);
+    background_ = CreateUiRect({0,0}, {CG2Engine::WinApp::kClientWidth, CG2Engine::WinApp::kClientHeight}, color);
     return background_;
 }
 
@@ -162,15 +162,15 @@ void ResultScene::Initialize() {
     if (GetContext().offscreenRenderer) {
         // 本編の死亡時の白黒や構え演出を持ち越さない
         GetContext().offscreenRenderer->ResetDamageFeedback();
-        GetContext().offscreenRenderer->SetPostEffectType(PostEffectType::Copy);
-        for (int effect = 0; effect < static_cast<int>(PostEffectType::Count); ++effect) {
-            GetContext().offscreenRenderer->SetPostEffectEnabled(static_cast<PostEffectType>(effect), false);
+        GetContext().offscreenRenderer->SetPostEffectType(CG2Engine::PostEffectType::Copy);
+        for (int effect = 0; effect < static_cast<int>(CG2Engine::PostEffectType::Count); ++effect) {
+            GetContext().offscreenRenderer->SetPostEffectEnabled(static_cast<CG2Engine::PostEffectType>(effect), false);
         }
         GetContext().offscreenRenderer->StopShockwave();
     }
 
-    directionalLightResource_ = GetContext().dxCommon->CreateBufferResource(sizeof(DirectionalLight));
-    DirectionalLight* light = nullptr;
+    directionalLightResource_ = GetContext().dxCommon->CreateBufferResource(sizeof(CG2Engine::DirectionalLight));
+    CG2Engine::DirectionalLight* light = nullptr;
     directionalLightResource_->Map(0, nullptr, reinterpret_cast<void**>(&light));
     light->color = { 1, 1, 1, 1 };
     light->direction = { 0, -1, 0 };
@@ -186,8 +186,8 @@ void ResultScene::UpdateMenu() {
     const int buttonCount = static_cast<int>(buttonActions_.size());
     const auto layout = menuLayout_;
     // マウスを動かしたときだけ選択を変え、キーボード操作と競合させない
-    const Vector2 mouse = GetContext().input->GetMousePosition();
-    const Vector2 delta = GetContext().input->GetMouseDelta();
+    const CG2Engine::Vector2 mouse = GetContext().input->GetMousePosition();
+    const CG2Engine::Vector2 delta = GetContext().input->GetMouseDelta();
     int hovered = -1;
     for (int i = 0; i < buttonCount; ++i) {
         const float y = layout.y + layout.spacing * static_cast<float>(i);

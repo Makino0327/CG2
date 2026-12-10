@@ -1,5 +1,7 @@
 #include "ImGuiManager.h"
 
+namespace CG2Engine {
+
 #ifdef USE_IMGUI
 namespace {
 
@@ -102,3 +104,5 @@ void ImGuiManager::Draw()
     ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), commandList);
 #endif
 }
+
+} // CG2Engine 名前空間の終わり

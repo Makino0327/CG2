@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 
+namespace CG2Engine {
+
 // 個別指定された発光用画像をぼかし、元の画面へ光を加えるBloom処理。
 class Bloom {
 public:
@@ -61,3 +63,5 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> compositePipeline_;
     Parameters parameters_{};
 };
+
+} // CG2Engine 名前空間の終わり

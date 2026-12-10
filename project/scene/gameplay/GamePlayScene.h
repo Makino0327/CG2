@@ -38,16 +38,18 @@
 
 #include "../LevelLoader.h"
 
+namespace CG2Engine {
 class Sprite;
 class Object3d;
 class ParticleSystem;
 class Skybox;
 class SkyboxCommon;
+} // CG2Engine 名前空間の終わり
 
 //==================================================
 // GamePlayScene
 //==================================================
-class GamePlayScene : public BaseScene
+class GamePlayScene : public CG2Engine::BaseScene
 {
 public:
     // 本編の進行状態を保持し、準備完了後に最初の状態へ切り替える。
@@ -109,7 +111,7 @@ private:
         std::vector<LevelObjectData> objects;
     };
     static PreparedLevel ReadInitialLevel(const std::string& path);
-    FrameLoadQueue loadQueue_;
+    CG2Engine::FrameLoadQueue loadQueue_;
     std::future<PreparedLevel> levelFuture_;
     PreparedLevel preparedLevel_;
     std::vector<MinimapObjectData> loadingMinimapObjects_;
@@ -128,13 +130,13 @@ private:
     PauseState pause_;
     int pauseSelection_ = 0;
     std::array<float, 3> pauseSelectionAmounts_{};
-    std::unique_ptr<Sprite> pauseDim_;
-    std::unique_ptr<Sprite> pauseShade_;
-    std::unique_ptr<Sprite> pausePanel_;
-    std::unique_ptr<Sprite> pauseBlackout_;
-    std::array<std::unique_ptr<Sprite>, 4> pauseLabels_;
-    std::array<std::unique_ptr<Sprite>, 3> pauseRows_;
-    std::array<std::unique_ptr<Sprite>, 3> pauseMarkers_;
+    std::unique_ptr<CG2Engine::Sprite> pauseDim_;
+    std::unique_ptr<CG2Engine::Sprite> pauseShade_;
+    std::unique_ptr<CG2Engine::Sprite> pausePanel_;
+    std::unique_ptr<CG2Engine::Sprite> pauseBlackout_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 4> pauseLabels_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 3> pauseRows_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 3> pauseMarkers_;
     enum class BriefingTransition { Opening, Open, Closing };
     // 操作ガイドも、開く・入力待ち・閉じる状態へ分ける。
     class BriefingState;
@@ -149,10 +151,10 @@ private:
     int briefingTransitionFrame_ = 0;
     bool briefingBeforeMission_ = false;
     bool briefingInputReady_ = false; // ガイドを開いた入力を、次の画面の決定に使わない。
-    std::unique_ptr<Sprite> briefingDim_;
-    std::unique_ptr<Sprite> briefingPanel_;
-    std::unique_ptr<Sprite> briefingButton_;
-    std::unique_ptr<Sprite> briefingLine_;
+    std::unique_ptr<CG2Engine::Sprite> briefingDim_;
+    std::unique_ptr<CG2Engine::Sprite> briefingPanel_;
+    std::unique_ptr<CG2Engine::Sprite> briefingButton_;
+    std::unique_ptr<CG2Engine::Sprite> briefingLine_;
 
     // 開始時に上下へ開くシャッターの位置を進め、HUDより手前に描く
     void UpdateIntroTransition();
@@ -170,14 +172,14 @@ private:
     // 倒れる動作、視界のぼかし、背景保存を順番に進める。
     void UpdateDeathSequence();
     void PrepareDemoRound();
-    Vector3 UpdateDemoMovement();
+    CG2Engine::Vector3 UpdateDemoMovement();
     void UpdateClearDemoPlayer();
     void ShowDemoResult(std::unique_ptr<ResultScene> result);
     void RestartDemoRound();
 
     // 衝撃波やラベルの表示位置を、ワールド座標から画面のUVへ変換する。
-    static bool TryConvertWorldToScreenUV(const Vector3& worldPosition,
-        const Matrix4x4& viewProjectionMatrix, Vector2& outUV);
+    static bool TryConvertWorldToScreenUV(const CG2Engine::Vector3& worldPosition,
+        const CG2Engine::Matrix4x4& viewProjectionMatrix, CG2Engine::Vector2& outUV);
 
     // 通常プレイ中のボス、ミニマップ、画面効果をそれぞれ更新する。
     void UpdateBosses();
@@ -191,13 +193,13 @@ private:
     // 撃破された通常敵から弾薬を出し、接近したプレイヤーに渡す。
     void UpdateAmmoDrops();
     // 敵と木箱の両方から、同じ拾える弾薬を出す。
-    void SpawnAmmoDrop(const Vector3& groundPosition, size_t styleIndex);
+    void SpawnAmmoDrop(const CG2Engine::Vector3& groundPosition, size_t styleIndex);
     // 木箱の耐久を減らし、壊れたときだけ2種類の弾薬を出す。
     void DamageAmmoCrate(size_t index, int damage);
     // 一番近い弾薬に種類を示すラベルを重ねる。
     void DrawAmmoDropLabel();
     // ダメージが成立したときだけ、カメラ揺れと画面ノイズを発生させる。
-    void ApplyPlayerDamage(const Vector3& attackerPosition, float shakePower = 0.30f, int shakeFrames = 10);
+    void ApplyPlayerDamage(const CG2Engine::Vector3& attackerPosition, float shakePower = 0.30f, int shakeFrames = 10);
 
     // グレネード爆発範囲に入った敵を即死させる
     void CheckGrenadeExplosions();
@@ -209,7 +211,7 @@ private:
     // ナイフモード中の左クリックで、斬撃の演出と当たり判定を処理する。
     void UpdateMeleeAttack();
     // ナイフで切ったような斬撃エフェクトを出す
-    void EmitMeleeSlashEffect(const Vector3& position);
+    void EmitMeleeSlashEffect(const CG2Engine::Vector3& position);
     // マップCSVとレベルデータから床と壁のオブジェクトを作る
     void CreateMapObjects(const std::vector<LevelObjectData>& allObjects);
     // レベルデータから敵を生成する
@@ -237,7 +239,7 @@ private:
     // ボスHPバー用Spriteを描画する
     void DrawBossHpUiSprites();
     // 発射した弾が前へ飛び出して消える演出を開始する
-    void SpawnAmmoFireEffect(const Vector2& center, const Vector2& size);
+    void SpawnAmmoFireEffect(const CG2Engine::Vector2& center, const CG2Engine::Vector2& size);
     // 発射演出の経過を進めてSpriteへ反映する
     void UpdateAmmoFireEffects();
 
@@ -263,14 +265,14 @@ private:
     // Enemy_T5_00 のような名前から、課題の番号と練習用かどうかを設定する。
     void ConfigureTutorialEnemy(Enemy& enemy, const std::string& name);
     // 敵を1体作り、ステージ上の設定を渡す。初回読み込みと再読み込みで共有する。
-    std::unique_ptr<Enemy> CreateLevelEnemy(const std::string& name, const Vector3& position,
-        const std::vector<Vector3>& waypoints);
+    std::unique_ptr<Enemy> CreateLevelEnemy(const std::string& name, const CG2Engine::Vector3& position,
+        const std::vector<CG2Engine::Vector3>& waypoints);
     // 課題の達成を調べ、目印の光とお知らせの時間を進める。
     void UpdateTutorial();
     // 倒れたら少し待ってから、課題の入口へ戻す。
     void UpdateTutorialDeath();
     void RespawnTutorialPlayer();
-    void EmitTutorialMarker(const Vector3& center, float radius, const Vector4& color);
+    void EmitTutorialMarker(const CG2Engine::Vector3& center, float radius, const CG2Engine::Vector4& color);
     // 課題の番号の敵のうち、まだ生きている数と最初の数
     int CountTutorialEnemies(int step, bool aliveOnly) const;
     // 今の課題のチェック項目(最大2つ)。表示と達成判定で同じ内容を使う。
@@ -298,8 +300,8 @@ private:
     TutorialFlow tutorial_;
     // 課題の番号ごとの、最初にいた敵の数(倒した数の表示に使う)
     std::unordered_map<int, int> tutorialEnemyTotals_;
-    std::unordered_map<int, Vector3> tutorialCheckpoints_;
-    Vector3 tutorialGoal_{};
+    std::unordered_map<int, CG2Engine::Vector3> tutorialCheckpoints_;
+    CG2Engine::Vector3 tutorialGoal_{};
     size_t tutorialAmmoTotal_ = 0;
     // 最初の課題は、目印への到着と回避をどちらの順で行っても達成できる。
     bool tutorialReachedGoal_ = false;
@@ -307,34 +309,34 @@ private:
     uint32_t tutorialFiredWeapons_ = 0; // 撃った銃の種類をビットで覚える
     int tutorialDeathFrames_ = 0;
     bool tutorialLeaving_ = false;
-    std::unique_ptr<Sprite> tutorialPanel_;
-    std::unique_ptr<Sprite> tutorialAccent_;
-    std::array<std::unique_ptr<Sprite>, 3> tutorialTextRows_;
-    std::array<std::unique_ptr<Sprite>, 2> tutorialCheckLabels_;
-    std::array<std::unique_ptr<Sprite>, 2> tutorialCheckBoxes_;
-    std::array<std::unique_ptr<Sprite>, 2> tutorialCheckFills_;
-    std::array<std::array<std::unique_ptr<Sprite>, 3>, 2> tutorialCheckCounts_;
-    std::array<std::unique_ptr<Sprite>, TutorialFlow::kStepCount> tutorialStepPips_;
-    std::unique_ptr<Sprite> tutorialBannerBack_;
-    std::unique_ptr<Sprite> tutorialControls_; // 右下の操作説明
-    std::unique_ptr<Sprite> tutorialControlsAccent_;
-    std::unique_ptr<Sprite> tutorialDivider_; // 説明とチェック項目の間の線
-    std::array<std::unique_ptr<Sprite>, 2> tutorialBannerLines_; // お知らせの上下の緑の線
-    std::array<std::unique_ptr<Sprite>, 2> tutorialBannerLabels_;
+    std::unique_ptr<CG2Engine::Sprite> tutorialPanel_;
+    std::unique_ptr<CG2Engine::Sprite> tutorialAccent_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 3> tutorialTextRows_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 2> tutorialCheckLabels_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 2> tutorialCheckBoxes_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 2> tutorialCheckFills_;
+    std::array<std::array<std::unique_ptr<CG2Engine::Sprite>, 3>, 2> tutorialCheckCounts_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, TutorialFlow::kStepCount> tutorialStepPips_;
+    std::unique_ptr<CG2Engine::Sprite> tutorialBannerBack_;
+    std::unique_ptr<CG2Engine::Sprite> tutorialControls_; // 右下の操作説明
+    std::unique_ptr<CG2Engine::Sprite> tutorialControlsAccent_;
+    std::unique_ptr<CG2Engine::Sprite> tutorialDivider_; // 説明とチェック項目の間の線
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 2> tutorialBannerLines_; // お知らせの上下の緑の線
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 2> tutorialBannerLabels_;
 private:
-    std::unique_ptr<Object3d> object3d_;
+    std::unique_ptr<CG2Engine::Object3d> object3d_;
 
-    std::unique_ptr<SkyboxCommon> skyboxCommon_;
-    std::unique_ptr<Skybox> skybox_;
+    std::unique_ptr<CG2Engine::SkyboxCommon> skyboxCommon_;
+    std::unique_ptr<CG2Engine::Skybox> skybox_;
 
-    std::vector<std::unique_ptr<Sprite>> sprites_;
-    std::unique_ptr<ParticleSystem> particleSystem_;
+    std::vector<std::unique_ptr<CG2Engine::Sprite>> sprites_;
+    std::unique_ptr<CG2Engine::ParticleSystem> particleSystem_;
 
     // 全敵で共有する通常アルファ合成の血しぶき用パーティクル
-    std::unique_ptr<ParticleSystem> bloodParticleSystem_;
+    std::unique_ptr<CG2Engine::ParticleSystem> bloodParticleSystem_;
 
     // グレネード爆発後に長く残す煙用パーティクル
-    std::unique_ptr<ParticleSystem> grenadeSmokeParticleSystem_;
+    std::unique_ptr<CG2Engine::ParticleSystem> grenadeSmokeParticleSystem_;
 
     Microsoft::WRL::ComPtr<ID3D12Resource> materialResource_;
     Microsoft::WRL::ComPtr<ID3D12Resource> directionalLightResource_;
@@ -344,14 +346,14 @@ private:
     std::unique_ptr<DebugCamera> debugCamera_;
     std::unique_ptr<FollowCamera> followCamera_;
     // Gameが所有する線描画の共通設定を借りる。シーン側では解放しない。
-    Line3DCommon* line3dCommon_ = nullptr;
+    CG2Engine::Line3DCommon* line3dCommon_ = nullptr;
 
 private:
     /// プレイヤー
     std::unique_ptr<Player> player_;
-    Vector3 playerTranslate_ = { 2.0f, 0.5f, 0.0f };
-    Vector3 playerRotate_ = { 0.0f, 0.0f, 0.0f };
-    Vector3 playerScale_ = { 1.0f, 1.0f, 1.0f };
+    CG2Engine::Vector3 playerTranslate_ = { 2.0f, 0.5f, 0.0f };
+    CG2Engine::Vector3 playerRotate_ = { 0.0f, 0.0f, 0.0f };
+    CG2Engine::Vector3 playerScale_ = { 1.0f, 1.0f, 1.0f };
     // プレイヤーが死亡してからの経過フレーム(一定時間でゲームオーバー画面へ移る)
     int playerDeadFrames_ = 0;
     int deathPreviewFrames_ = -1;
@@ -370,15 +372,15 @@ private:
     std::vector<std::unique_ptr<BloodPool>> enemyBloodPools_;
 
     // 初期化と描画で参照する、HUDの画像セルと色。
-    static constexpr Vector2 kCountGlyphTextureSize{ 32.0f, 64.0f };
+    static constexpr CG2Engine::Vector2 kCountGlyphTextureSize{ 32.0f, 64.0f };
     static constexpr int kCountSlashGlyph = 10;
-    static constexpr Vector2 kAmmoLabelTextureSize{ 64.0f, 32.0f };
-    static const Vector4 kAmmoPanelColor;
-    static const Vector4 kBossHealthBarColor;
+    static constexpr CG2Engine::Vector2 kAmmoLabelTextureSize{ 64.0f, 32.0f };
+    static const CG2Engine::Vector4 kAmmoPanelColor;
+    static const CG2Engine::Vector4 kBossHealthBarColor;
 
 
     // レベルの再読み込みや増援をまたいで、敵とボスの破片を共有・再利用する。
-    std::shared_ptr<ObjectPool<Object3d>> fragmentPool_;
+    std::shared_ptr<CG2Engine::ObjectPool<CG2Engine::Object3d>> fragmentPool_;
 
     // モデル、回収先、光の色、チュートリアルの配置名を弾種ごとにまとめる。順番はラベル画像と揃える。
     struct AmmoDropStyle {
@@ -386,7 +388,7 @@ private:
         const char* tutorialObjectName;
         Player::AttackMode weapon;
         int rounds;
-        Vector4 glowColor;
+        CG2Engine::Vector4 glowColor;
         float glowSize;
         float labelOffsetY;
     };
@@ -400,7 +402,7 @@ private:
     }};
     // 弾薬は敵の死亡演出が終わった後も回収されるまで残る。
     struct AmmoDrop {
-        std::unique_ptr<Object3d> object;
+        std::unique_ptr<CG2Engine::Object3d> object;
         float groundY = 0.0f; // 浮遊アニメーションの基準になる床の高さ。
         size_t styleIndex = 0;
         int pickupDelay = 30; // 出現直後に重なっていても、少しの間は弾薬を表示する。
@@ -408,11 +410,11 @@ private:
         bool tutorial = false; // チュートリアルで最初から置いてある弾薬
     };
     std::vector<AmmoDrop> ammoDrops_;
-    std::unique_ptr<Sprite> ammoDropLabel_;
+    std::unique_ptr<CG2Engine::Sprite> ammoDropLabel_;
 
     // ボス部屋の補給用木箱。壁配列の要素は残し、破壊時に判定だけ無効にする。
     struct AmmoCrate {
-        std::unique_ptr<Object3d> object;
+        std::unique_ptr<CG2Engine::Object3d> object;
         BoxCollider collider{};
         size_t wallColliderIndex = 0;
         int hp = 2; // 銃弾2発、またはナイフ1回で壊せる。
@@ -424,13 +426,13 @@ private:
     std::vector<std::unique_ptr<Boss>> bosses_;
 
     // ボスHPバーの背景Sprite
-    std::unique_ptr<Sprite> bossHpBackgroundSprite_;
+    std::unique_ptr<CG2Engine::Sprite> bossHpBackgroundSprite_;
 
     // ボスHPバーの残量Sprite
-    std::unique_ptr<Sprite> bossHpFillSprite_;
+    std::unique_ptr<CG2Engine::Sprite> bossHpFillSprite_;
 
     // ボスHPバーの外枠Sprite
-    std::unique_ptr<Sprite> bossHpFrameSprite_;
+    std::unique_ptr<CG2Engine::Sprite> bossHpFrameSprite_;
     // 自動配置で出現させる敵の数
     uint32_t enemyCount_ = 10;
     // プレイヤー周辺に敵を自動配置するときの半径
@@ -440,40 +442,40 @@ private:
     float normalMeleeAttackRange_ = 3.6f;
 
     // 左下に表示する残弾UI用の黄色い四角Sprite
-    std::vector<std::unique_ptr<Sprite>> ammoSprites_;
+    std::vector<std::unique_ptr<CG2Engine::Sprite>> ammoSprites_;
 
     // 選択中の武器名と、装填弾の横に出す予備弾数。
-    std::unique_ptr<Sprite> weaponNameSprite_;
-    std::unique_ptr<Sprite> reloadLabelSprite_;
-    std::array<std::unique_ptr<Sprite>, 12> reserveAmmoSprites_;
+    std::unique_ptr<CG2Engine::Sprite> weaponNameSprite_;
+    std::unique_ptr<CG2Engine::Sprite> reloadLabelSprite_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 12> reserveAmmoSprites_;
 
     // 残弾UIを見えやすくする黒い半透明の背景パネル用Sprite
-    std::unique_ptr<Sprite> ammoBackgroundSprite_;
+    std::unique_ptr<CG2Engine::Sprite> ammoBackgroundSprite_;
 
     // ワールド用カメラから独立して、UIのモデルを正面から映す。
-    Camera grenadeUiCamera_;
-    std::unique_ptr<Object3d> grenadeUiModel_;
+    CG2Engine::Camera grenadeUiCamera_;
+    std::unique_ptr<CG2Engine::Object3d> grenadeUiModel_;
     // グレネードの着地予想を床に示す円。
-    std::unique_ptr<Object3d> grenadeLandingMarker_;
-    DebugLine3D grenadeTrajectoryLines_;
+    std::unique_ptr<CG2Engine::Object3d> grenadeLandingMarker_;
+    CG2Engine::DebugLine3D grenadeTrajectoryLines_;
     // 左側にx、右側に残数または無限記号を表示する。
-    std::array<std::unique_ptr<Sprite>, 2> grenadeCountSprites_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 2> grenadeCountSprites_;
 
     // 発射した弾が前へ飛び出して消える演出の状態
     struct AmmoFireEffect {
-        Vector2 position{};   // 弾の中心位置
-        Vector2 size{};       // 弾のサイズ
+        CG2Engine::Vector2 position{};   // 弾の中心位置
+        CG2Engine::Vector2 size{};       // 弾のサイズ
         float timer = 0.0f;   // 経過フレーム
         bool active = false;  // 演出中かどうか
     };
     // 発射演出の状態(連射に備えて複数持つ)
     std::vector<AmmoFireEffect> ammoFireEffects_;
     // 発射演出用のSprite(ammoFireEffects_と同じ数)
-    std::vector<std::unique_ptr<Sprite>> ammoFireEffectSprites_;
+    std::vector<std::unique_ptr<CG2Engine::Sprite>> ammoFireEffectSprites_;
 
     // 弾1発ごとの移動・フェードのアニメーション状態
     struct AmmoBulletAnim {
-        Vector2 position{};   // 現在の描画位置
+        CG2Engine::Vector2 position{};   // 現在の描画位置
         float alpha = 0.0f;   // 現在の透明度
         float delay = 0.0f;   // リロードで順番に入ってくるまでの待ちフレーム
     };
@@ -496,9 +498,9 @@ private:
     // 1マス分の大きさ
     float tileSize_ = 2.0f;
     // レベルデータから作った床オブジェクト
-    std::vector<std::unique_ptr<Object3d>> floorObjects_;
+    std::vector<std::unique_ptr<CG2Engine::Object3d>> floorObjects_;
     // レベルデータから作った壁オブジェクト
-    std::vector<std::unique_ptr<Object3d>> wallObjects_;
+    std::vector<std::unique_ptr<CG2Engine::Object3d>> wallObjects_;
 
     // Blender JSONから読み込んだ床コライダー
     std::vector<LevelColliderData> floorColliders_;
@@ -511,16 +513,16 @@ private:
         std::string name;
         LevelColliderData collider{};
         // 起動範囲の中心。Yは発電機を置いた床の高さ。
-        Vector3 rangeCenter{};
+        CG2Engine::Vector3 rangeCenter{};
         // 発電機ごとに円の位置と描画用の行列を持つ。
-        std::unique_ptr<Object3d> rangeObject;
+        std::unique_ptr<CG2Engine::Object3d> rangeObject;
         GeneratorActivation activation;
         float nextReinforcementCheck = 0.0f; // 次に出現地点を確認する起動進捗。
     };
     // 発電機の名前ごとに、Blenderから読み込んだ出現地点を持つ。
     struct ReinforcementSpawn {
         std::string name;
-        Vector3 marker{};
+        CG2Engine::Vector3 marker{};
         bool processed = false;
     };
     void InitializeGeneratorRange(GeneratorData& generator);
@@ -539,10 +541,10 @@ private:
 
     // 描画オブジェクトと壁コライダーの対応を保ったまま、ドアを上へ動かす
     struct DoorData {
-        Object3d* object = nullptr; // 所有権はwallObjects_にある
+        CG2Engine::Object3d* object = nullptr; // 所有権はwallObjects_にある
         size_t colliderIndex = 0;
-        Vector3 closedPosition{};
-        Vector3 closedColliderCenter{};
+        CG2Engine::Vector3 closedPosition{};
+        CG2Engine::Vector3 closedColliderCenter{};
         float liftDistance = 0.0f;
         int tutorialStep = 0; // TutorialDoor_N のN。0は発電機で開く通常のドア
         double tutorialOpenSeconds = 0.0;
@@ -551,43 +553,43 @@ private:
     GeneratorDoorLink generatorDoorLink_;
 
     // 日本語ラベルと起動メーターは通常のSpriteで表示する
-    std::unique_ptr<Sprite> generatorUiPanel_;
-    std::unique_ptr<Sprite> generatorUiLabel_;
-    std::unique_ptr<Sprite> generatorGaugeFrame_;
-    std::unique_ptr<Sprite> generatorGaugeBackground_;
-    std::unique_ptr<Sprite> generatorGaugeFill_;
+    std::unique_ptr<CG2Engine::Sprite> generatorUiPanel_;
+    std::unique_ptr<CG2Engine::Sprite> generatorUiLabel_;
+    std::unique_ptr<CG2Engine::Sprite> generatorGaugeFrame_;
+    std::unique_ptr<CG2Engine::Sprite> generatorGaugeBackground_;
+    std::unique_ptr<CG2Engine::Sprite> generatorGaugeFill_;
 
     // 目的の文章と数字を別々に持ち、配置された発電機の台数に追従する
-    std::unique_ptr<Sprite> objectivePanel_;
-    std::unique_ptr<Sprite> objectiveLabel_;
-    std::vector<std::unique_ptr<Sprite>> objectiveCountSprites_;
+    std::unique_ptr<CG2Engine::Sprite> objectivePanel_;
+    std::unique_ptr<CG2Engine::Sprite> objectiveLabel_;
+    std::vector<std::unique_ptr<CG2Engine::Sprite>> objectiveCountSprites_;
 
     // 本編開始時のシャッター。黒い扉と、合わせ目を光らせる緑の線
-    std::array<std::unique_ptr<Sprite>, 2> introDoors_;
-    std::array<std::unique_ptr<Sprite>, 2> introDoorEdges_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 2> introDoors_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 2> introDoorEdges_;
     // シャッターの緑の光を広げ、開放時に短い閃光と走査線を加える。
-    std::array<std::unique_ptr<Sprite>, 2> introDoorGlows_;
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 2> introDoorGlows_;
     TransitionScanEffect introScan_;
     float introScanFrameOffset_ = 0.0f;
-    std::unique_ptr<Sprite> introFlash_;
+    std::unique_ptr<CG2Engine::Sprite> introFlash_;
     int introFrame_ = 0;
     // 初期化中は進めず、実際に本編へ切り替わったフレームから開始する。
     bool missionStartActive_ = false;
     int missionStartFrame_ = 0;
-    Vector3 missionCameraFrom_{};
-    Vector3 missionCameraTo_{};
-    Vector3 missionCameraRotate_{};
-    std::unique_ptr<Sprite> missionStartLabel_;
-    std::unique_ptr<Sprite> missionStartLine_;
+    CG2Engine::Vector3 missionCameraFrom_{};
+    CG2Engine::Vector3 missionCameraTo_{};
+    CG2Engine::Vector3 missionCameraRotate_{};
+    std::unique_ptr<CG2Engine::Sprite> missionStartLabel_;
+    std::unique_ptr<CG2Engine::Sprite> missionStartLine_;
     // 撃破中は、ボスへ寄せたカメラと上下の黒帯で画面を構成する。
-    std::array<std::unique_ptr<Sprite>, 2> bossDefeatBars_;
-    Vector3 bossDefeatFocus_{};
+    std::array<std::unique_ptr<CG2Engine::Sprite>, 2> bossDefeatBars_;
+    CG2Engine::Vector3 bossDefeatFocus_{};
     int bossDefeatFrame_ = 0;
 
     // ボスステージへ移動するテレポーター情報
     struct BossTeleportData {
-        Vector3 center{}; // テレポーター判定の中心
-        Vector3 size{}; // テレポーター判定の大きさ
+        CG2Engine::Vector3 center{}; // テレポーター判定の中心
+        CG2Engine::Vector3 size{}; // テレポーター判定の大きさ
         std::string targetLevel; // 踏んだときに読み込むレベルJSON
     };
     std::vector<BossTeleportData> bossTeleports_;
@@ -598,7 +600,7 @@ private:
     LevelNavMeshData navMeshData_;
 
     // レベルJSONの更新を監視する
-    LevelHotReload levelHotReload_;
+    CG2Engine::LevelHotReload levelHotReload_;
     // 監視して再読み込みするレベルJSONのパス
     std::string levelFilePath_ = "Resources/level/testScene.json";
     // リロード後にImGuiへ表示するメッセージ

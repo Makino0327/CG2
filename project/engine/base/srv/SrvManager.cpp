@@ -1,5 +1,7 @@
 #include "SrvManager.h"
 
+namespace CG2Engine {
+
 const uint32_t SrvManager::kMaxSRVCount_ = 512;
 
 void SrvManager::Initialize(DirectXCommon* dxCommon)
@@ -194,3 +196,5 @@ void SrvManager::CreateSRVForDepthTexture(
 		&srvDesc,
 		GetCPUDescriptorHandle(srvIndex));
 }
+
+} // CG2Engine 名前空間の終わり

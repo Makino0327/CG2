@@ -12,8 +12,8 @@
 #include "../../engine/particle/Particle.h"
 namespace {
     // 弾本体は軌跡より小さくし、銃弾らしい真ちゅう色にする。
-    const Vector3 kBulletModelScale{ 0.045f, 0.045f, 0.12f };
-    const Vector4 kBulletModelColor{ 0.85f, 0.68f, 0.35f, 1.0f };
+    const CG2Engine::Vector3 kBulletModelScale{ 0.045f, 0.045f, 0.12f };
+    const CG2Engine::Vector4 kBulletModelColor{ 0.85f, 0.68f, 0.35f, 1.0f };
 }
 
 // 弾の軌跡に重ねる外光、炎、白い芯の太さと持続時間。
@@ -31,27 +31,27 @@ const float kTrailCoreScale = 0.10f;
 const float kTrailCoreLifetime = 0.045f;
 const float kTrailHeadScale = 0.38f;
 
-const Vector4 kTrailGlowColor{ 1.0f, 0.45f, 0.08f, 0.08f };
-const Vector4 kTrailCoreColor{ 1.0f, 0.95f, 0.72f, 0.32f };
-const Vector4 kTrailHeadColor{ 1.0f, 0.95f, 0.65f, 0.45f };
+const CG2Engine::Vector4 kTrailGlowColor{ 1.0f, 0.45f, 0.08f, 0.08f };
+const CG2Engine::Vector4 kTrailCoreColor{ 1.0f, 0.95f, 0.72f, 0.32f };
+const CG2Engine::Vector4 kTrailHeadColor{ 1.0f, 0.95f, 0.65f, 0.45f };
 
 
-void PlayerBullet::PrepareResources(Object3dCommon* object3dCommon)
+void PlayerBullet::PrepareResources(CG2Engine::Object3dCommon* object3dCommon)
 {
     if (object_ && resourceCommon_ == object3dCommon) { return; }
     // プールで再利用している間は、同じGPUリソースとモデルを使い続ける。
-    object_ = std::make_unique<Object3d>();
+    object_ = std::make_unique<CG2Engine::Object3d>();
     object_->Initialize(object3dCommon);
     object_->SetModel("bullet/bullet.obj");
     resourceCommon_ = object3dCommon;
 }
 
 void PlayerBullet::Initialize(
-    Object3dCommon* object3dCommon,
-    const Vector3& position,
-    const Vector3& velocity,
+    CG2Engine::Object3dCommon* object3dCommon,
+    const CG2Engine::Vector3& position,
+    const CG2Engine::Vector3& velocity,
     const std::vector<LevelColliderData>* wallColliders,
-    ParticleSystem* particleSystem,
+    CG2Engine::ParticleSystem* particleSystem,
     std::optional<float> flightHeight,
     size_t shotNumber)
 {
@@ -87,7 +87,7 @@ void PlayerBullet::Initialize(
 
     // 弾本体の金属色を少し明るくし、細い発光の芯と合わせて見やすくする。
     object_->SetColor(kBulletModelColor);
-    object_->SetLightingType(LightingType::HalfLambert);
+    object_->SetLightingType(CG2Engine::LightingType::HalfLambert);
 
     // 位置を設定する
     object_->SetTranslate(position_);
@@ -109,11 +109,11 @@ void PlayerBullet::Update(bool deferEffects)
     if (wallColliders_) {
         for (const LevelColliderData& collider : *wallColliders_) {
             if (!collider.hasCollider || collider.type != "BOX") { continue; }
-            const Vector3 minimum{
+            const CG2Engine::Vector3 minimum{
                 collider.center.x-collider.size.x*0.5f,
                 collider.center.y-collider.size.y*0.5f,
                 collider.center.z-collider.size.z*0.5f };
-            const Vector3 maximum{
+            const CG2Engine::Vector3 maximum{
                 collider.center.x+collider.size.x*0.5f,
                 collider.center.y+collider.size.y*0.5f,
                 collider.center.z+collider.size.z*0.5f };
@@ -129,7 +129,7 @@ void PlayerBullet::Update(bool deferEffects)
     wallHitTime_ = nearestTime;
     wallHitPending_ = hitWall != nullptr;
     if (hitWall) {
-        position_ = Lerp(previousPosition_, movementEnd_, wallHitTime_);
+        position_ = CG2Engine::Lerp(previousPosition_, movementEnd_, wallHitTime_);
         // 火花は弾の中心座標からではなく、最初に当たった壁の面を基準に出す。
         const BoxCollider wall{ hitWall->center,
             { hitWall->size.x * 0.5f, hitWall->size.y * 0.5f, hitWall->size.z * 0.5f }, 0.0f };
@@ -159,7 +159,7 @@ void PlayerBullet::EmitWallImpact()
 {
     if (!particleSystem_) { return; }
     // 壁の外へ火花を飛ばしながら、命中面に沿って左右と上へ散らす。
-    const Vector3& outward = wallImpactSurface_.normal;
+    const CG2Engine::Vector3& outward = wallImpactSurface_.normal;
     const auto [side, up] = wallImpactSurface_.GetTangents();
     // 壁に当たったときに表面から広げる火花と閃光。
     const float kWallSparkOffset = 0.22f;
@@ -173,13 +173,13 @@ void PlayerBullet::EmitWallImpact()
     const float kWallFlashOffset = 0.36f;
     const float kWallFlashLifetime = 0.08f;
 
-    const Vector3 kWallSparkSize{ 0.12f, 0.12f, 0.12f };
-    const Vector4 kWallSparkBright{ 1.0f, 0.75f, 0.20f, 0.90f };
-    const Vector4 kWallSparkWarm{ 1.0f, 0.30f, 0.04f, 0.80f };
-    const Vector3 kWallFlashSize{ 0.55f, 0.55f, 0.55f };
-    const Vector4 kWallFlashColor{ 1.0f, 0.90f, 0.50f, 0.85f };
+    const CG2Engine::Vector3 kWallSparkSize{ 0.12f, 0.12f, 0.12f };
+    const CG2Engine::Vector4 kWallSparkBright{ 1.0f, 0.75f, 0.20f, 0.90f };
+    const CG2Engine::Vector4 kWallSparkWarm{ 1.0f, 0.30f, 0.04f, 0.80f };
+    const CG2Engine::Vector3 kWallFlashSize{ 0.55f, 0.55f, 0.55f };
+    const CG2Engine::Vector4 kWallFlashColor{ 1.0f, 0.90f, 0.50f, 0.85f };
 
-    const Vector3 sparkPosition = wallImpactSurface_.Offset(kWallSparkOffset);
+    const CG2Engine::Vector3 sparkPosition = wallImpactSurface_.Offset(kWallSparkOffset);
 
     // 火花の色を黄色とオレンジで交互に変える。
     for (int index = 0; index < kWallSparkCount; ++index) {
@@ -219,7 +219,7 @@ void PlayerBullet::Draw()
     // 前と同じく、弾の見た目は先端の発光粒子と軌跡で表現する。
 }
 
-void PlayerBullet::EmitTrail(const Vector3& start, const Vector3& end)
+void PlayerBullet::EmitTrail(const CG2Engine::Vector3& start, const CG2Engine::Vector3& end)
 {
     if (!particleSystem_ || !particleSystem_->IsSegmentVisible(start, end)) {
         return;
@@ -242,7 +242,7 @@ void PlayerBullet::EmitTrail(const Vector3& start, const Vector3& end)
             (static_cast<float>(index) + 0.5f) /
             static_cast<float>(divisionCount);
 
-        Vector3 trailPosition = {
+        CG2Engine::Vector3 trailPosition = {
             start.x + (end.x - start.x) * t,
             start.y + (end.y - start.y) * t,
             start.z + (end.z - start.z) * t
@@ -301,8 +301,8 @@ void PlayerBullet::EmitSparks()
         return;
     }
 
-    Vector3 direction = Normalize(velocity_);
-    Vector3 sideDirection = { -direction.z, 0.0f, direction.x };
+    CG2Engine::Vector3 direction = CG2Engine::Normalize(velocity_);
+    CG2Engine::Vector3 sideDirection = { -direction.z, 0.0f, direction.x };
 
     // 発生方向が機械的に見えないよう左右の強さを交互に変える
     // 飛行中に出る大小の火花を発生位置と速度で調整する。
@@ -322,12 +322,12 @@ void PlayerBullet::EmitSparks()
 
     float variation = ((sparkFrame_ / 2) % 2 == 0) ? 1.0f : kSparkWeakVariation;
 
-    Vector3 leftPosition = {
+    CG2Engine::Vector3 leftPosition = {
         position_.x + sideDirection.x * kBrightSparkSideOffset,
         position_.y + kBrightSparkUpOffset,
         position_.z + sideDirection.z * kBrightSparkSideOffset
     };
-    Vector3 rightPosition = {
+    CG2Engine::Vector3 rightPosition = {
         position_.x - sideDirection.x * kWarmSparkSideOffset,
         position_.y - kWarmSparkDownOffset,
         position_.z - sideDirection.z * kWarmSparkSideOffset
@@ -381,9 +381,9 @@ SphereCollider PlayerBullet::GetCollider() const
 bool PlayerBullet::CheckHit(const LevelColliderData& target, float& hitTime) const
 {
     if (!target.hasCollider || target.type != "BOX") { return false; }
-    const Vector3 minimum{ target.center.x - target.size.x * 0.5f,
+    const CG2Engine::Vector3 minimum{ target.center.x - target.size.x * 0.5f,
         target.center.y - target.size.y * 0.5f, target.center.z - target.size.z * 0.5f };
-    const Vector3 maximum{ target.center.x + target.size.x * 0.5f,
+    const CG2Engine::Vector3 maximum{ target.center.x + target.size.x * 0.5f,
         target.center.y + target.size.y * 0.5f, target.center.z + target.size.z * 0.5f };
     return Collision::SweepSphereAabb(previousPosition_, movementEnd_, colliderRadius_,
         minimum, maximum, hitTime) && hitTime <= wallHitTime_;
@@ -399,7 +399,7 @@ bool PlayerBullet::CheckHit(const SphereCollider& target, float& hitTime) const
 void PlayerBullet::OnHit(float hitTime)
 {
     // 移動途中の命中位置へ戻し、軌跡が敵を通り抜けないようにする。
-    position_ = Lerp(previousPosition_, movementEnd_, std::clamp(hitTime, 0.0f, wallHitTime_));
+    position_ = CG2Engine::Lerp(previousPosition_, movementEnd_, std::clamp(hitTime, 0.0f, wallHitTime_));
     if (object_) { object_->SetTranslate(position_); }
     isDead_ = true;
 }
@@ -410,75 +410,75 @@ bool PlayerBullet::CheckHit(const BoxCollider& target, float& hitTime) const
     return CheckHit(target, target.center, hitTime);
 }
 
-bool PlayerBullet::CheckHit(const BoxCollider& target, const Vector3& previousCenter, float& hitTime) const
+bool PlayerBullet::CheckHit(const BoxCollider& target, const CG2Engine::Vector3& previousCenter, float& hitTime) const
 {
     // 弾と敵の移動を同じ時間軸で調べ、壁より手前での命中だけを採用する。
     return Collision::SweepMovingSphereBox(previousPosition_, movementEnd_, colliderRadius_,
         target, previousCenter, hitTime) && hitTime <= wallHitTime_;
 }
 
-Vector3 PlayerBullet::CalcDirectionToMouseGround(
-    const Vector3& startPosition,
-    Camera* camera,
-    Input* input)
+CG2Engine::Vector3 PlayerBullet::CalcDirectionToMouseGround(
+    const CG2Engine::Vector3& startPosition,
+    CG2Engine::Camera* camera,
+    CG2Engine::Input* input)
 {
     // マウスが指している地面の位置を求める
-    Vector3 targetPosition = GetMousePositionOnGround(camera, input);
+    CG2Engine::Vector3 targetPosition = GetMousePositionOnGround(camera, input);
 
     // 発射位置から目標位置への方向を求める
-    Vector3 direction = {
+    CG2Engine::Vector3 direction = {
         targetPosition.x - startPosition.x,
         0.0f,
         targetPosition.z - startPosition.z
     };
 
-    return Normalize(direction);
+    return CG2Engine::Normalize(direction);
 }
 
-Vector3 PlayerBullet::CalcDirectionToMouseAtHeight(
-    const Vector3& startPosition,
-    const Vector3& playerPosition,
-    Camera* camera,
-    Input* input,
+CG2Engine::Vector3 PlayerBullet::CalcDirectionToMouseAtHeight(
+    const CG2Engine::Vector3& startPosition,
+    const CG2Engine::Vector3& playerPosition,
+    CG2Engine::Camera* camera,
+    CG2Engine::Input* input,
     float targetHeight)
 {
     if (!camera || !input) { return { 0.0f, 0.0f, 0.0f }; }
 
     // マウス位置を狙う高さへ投影し、床への投影による近距離のずれを防ぐ。
-    const Vector3 targetPosition = GetMousePositionOnPlane(camera, input, targetHeight);
+    const CG2Engine::Vector3 targetPosition = GetMousePositionOnPlane(camera, input, targetHeight);
     return CalculateBulletAimDirection(startPosition, playerPosition, targetPosition, targetHeight);
 }
 
-Vector3 PlayerBullet::GetMousePositionOnGround(Camera* camera, Input* input)
+CG2Engine::Vector3 PlayerBullet::GetMousePositionOnGround(CG2Engine::Camera* camera, CG2Engine::Input* input)
 {
     // 移動方向やグレネードは、これまで通り床の位置を使う。
     return GetMousePositionOnPlane(camera, input, 0.0f);
 }
 
-bool PlayerBullet::GetMouseRay(Camera* camera, Input* input, Vector3& start, Vector3& end)
+bool PlayerBullet::GetMouseRay(CG2Engine::Camera* camera, CG2Engine::Input* input, CG2Engine::Vector3& start, CG2Engine::Vector3& end)
 {
     if (!camera || !input) { return false; }
     // マウス座標を取得する
-    Vector2 mousePosition = input->GetMousePosition();
+    CG2Engine::Vector2 mousePosition = input->GetMousePosition();
 
     // 画面座標を -1 から 1 の範囲に変換する
-    float ndcX = (mousePosition.x / static_cast<float>(WinApp::kClientWidth)) * 2.0f - 1.0f;
-    float ndcY = -((mousePosition.y / static_cast<float>(WinApp::kClientHeight)) * 2.0f - 1.0f);
+    float ndcX = (mousePosition.x / static_cast<float>(CG2Engine::WinApp::kClientWidth)) * 2.0f - 1.0f;
+    float ndcY = -((mousePosition.y / static_cast<float>(CG2Engine::WinApp::kClientHeight)) * 2.0f - 1.0f);
 
     // ビュープロジェクション行列の逆行列を求める
-    Matrix4x4 inverseViewProjection = Inverse(camera->GetViewProjectionMatrix());
+    CG2Engine::Matrix4x4 inverseViewProjection = CG2Engine::Inverse(camera->GetViewProjectionMatrix());
 
-    Vector4 nearPoint = { ndcX, ndcY, 0.0f, 1.0f };
-    Vector4 farPoint = { ndcX, ndcY, 1.0f, 1.0f };
+    CG2Engine::Vector4 nearPoint = { ndcX, ndcY, 0.0f, 1.0f };
+    CG2Engine::Vector4 farPoint = { ndcX, ndcY, 1.0f, 1.0f };
 
-    auto TransformPoint = [](const Vector4& point, const Matrix4x4& matrix) -> Vector3 {
+    auto TransformPoint = [](const CG2Engine::Vector4& point, const CG2Engine::Matrix4x4& matrix) -> CG2Engine::Vector3 {
         float w =
             point.x * matrix.m[0][3] +
             point.y * matrix.m[1][3] +
             point.z * matrix.m[2][3] +
             point.w * matrix.m[3][3];
 
-        Vector3 result{};
+        CG2Engine::Vector3 result{};
         result.x =
             (point.x * matrix.m[0][0] +
                 point.y * matrix.m[1][0] +
@@ -509,11 +509,11 @@ bool PlayerBullet::GetMouseRay(Camera* camera, Input* input, Vector3& start, Vec
         && std::isfinite(end.x) && std::isfinite(end.y) && std::isfinite(end.z);
 }
 
-Vector3 PlayerBullet::GetMousePositionOnPlane(Camera* camera, Input* input, float height)
+CG2Engine::Vector3 PlayerBullet::GetMousePositionOnPlane(CG2Engine::Camera* camera, CG2Engine::Input* input, float height)
 {
-    Vector3 start{}, end{};
+    CG2Engine::Vector3 start{}, end{};
     if (!GetMouseRay(camera, input, start, end)) { return { 0, height, 0 }; }
-    const Vector3 delta{ end.x-start.x, end.y-start.y, end.z-start.z };
+    const CG2Engine::Vector3 delta{ end.x-start.x, end.y-start.y, end.z-start.z };
     // 指定した高さの平面へ、マウスから伸ばした線を交差させる。
     // 水平な区間では、飛行線を高さで割らず終点を求める。
     const float kHeightInterpolationEpsilon = 0.00001f;

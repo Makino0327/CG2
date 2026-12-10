@@ -12,6 +12,8 @@
 #include "IParticleMesh.h"
 #include "ParticleCommon.h"
 
+namespace CG2Engine {
+
 class DirectXCommon;
 class ParticleCommon;
 class Camera;
@@ -343,3 +345,5 @@ private:
     void DispatchUpdateParticleCS();
 
 };
+
+} // CG2Engine 名前空間の終わり

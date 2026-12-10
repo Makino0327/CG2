@@ -64,12 +64,12 @@ namespace {
     const float kIntroGlowOpacity = 0.18f;
 
     // 血の粒と撃破時の粒子を、明るさごとの色で描き分ける。
-    const Vector4 kBurstBrightColor{ 0.66f, 0.018f, 0.010f, 0.77f };
-    const Vector4 kBurstDarkColor{ 0.32f, 0.004f, 0.003f, 0.83f };
-    const Vector4 kBurstLayerBrightColor{ 0.70f, 0.02f, 0.012f, 0.8f };
-    const Vector4 kBurstLayerDarkColor{ 0.30f, 0.004f, 0.003f, 0.86f };
-    const Vector4 kBurstClumpColor{ 0.42f, 0.005f, 0.003f, 0.72f };
-    const Vector4 kBurstFlashColor{ 0.95f, 0.29f, 0.08f, 0.68f };
+    const CG2Engine::Vector4 kBurstBrightColor{ 0.66f, 0.018f, 0.010f, 0.77f };
+    const CG2Engine::Vector4 kBurstDarkColor{ 0.32f, 0.004f, 0.003f, 0.83f };
+    const CG2Engine::Vector4 kBurstLayerBrightColor{ 0.70f, 0.02f, 0.012f, 0.8f };
+    const CG2Engine::Vector4 kBurstLayerDarkColor{ 0.30f, 0.004f, 0.003f, 0.86f };
+    const CG2Engine::Vector4 kBurstClumpColor{ 0.42f, 0.005f, 0.003f, 0.72f };
+    const CG2Engine::Vector4 kBurstFlashColor{ 0.95f, 0.29f, 0.08f, 0.68f };
 
     // 死亡演出で背景をぼかしてから結果画面へ渡す時間。
     const float kDeathBlurDelayFrames = 18.0f;
@@ -113,10 +113,10 @@ void GamePlayScene::UpdateDeathSequence()
 {
     ++playerDeadFrames_;
     // 確認時に、死亡演出へ一度だけ入ったことが分かるようにする。
-    if (playerDeadFrames_ == 1) { Logger::Log("[DeathSequence] Collapse started."); }
+    if (playerDeadFrames_ == 1) { CG2Engine::Logger::Log("[DeathSequence] Collapse started."); }
     // 敵とカメラはその場所に止め、プレイヤーが倒れる動作だけを進める。
     player_->Update(GetContext().camera);
-    constexpr float dt = FrameTiming::kSecondsPerFrame;
+    constexpr float dt = CG2Engine::FrameTiming::kSecondsPerFrame;
     if (particleSystem_) { particleSystem_->Update(dt); }
     if (bloodParticleSystem_) { bloodParticleSystem_->Update(dt); }
     if (grenadeSmokeParticleSystem_) { grenadeSmokeParticleSystem_->Update(dt); }
@@ -127,9 +127,9 @@ void GamePlayScene::UpdateDeathSequence()
         renderer->SetLowHealthWarning(0.0f);
         const float progress = std::clamp((static_cast<float>(playerDeadFrames_)-kDeathBlurDelayFrames)/kDeathBlurRampFrames,0.0f,1.0f);
         renderer->SetDeathBlur(progress*progress*(3.0f-2.0f*progress));
-        renderer->SetPostEffectType(PostEffectType::DeathBlur);
+        renderer->SetPostEffectType(CG2Engine::PostEffectType::DeathBlur);
         renderer->SetVignetteIntensity(0.0f);
-        renderer->SetPostEffectEnabled(PostEffectType::Vignette,false);
+        renderer->SetPostEffectEnabled(CG2Engine::PostEffectType::Vignette,false);
         renderer->StopShockwave();
         // 倒れ終わった画面を描画してから保存し、保存完了の次フレームで遷移する。
         if (playerDeadFrames_ >= kDeathCaptureFrame && !renderer->HasDeathSceneCapture()) {
@@ -139,7 +139,7 @@ void GamePlayScene::UpdateDeathSequence()
     if (playerDeadFrames_ >= kDeathResultFrame && (!renderer || renderer->HasDeathSceneCapture())) {
         if (IsDemo()) {
             ShowDemoResult(std::make_unique<GameOverScene>());
-            Logger::Log("[GameOverDemo] Game over displayed.");
+            CG2Engine::Logger::Log("[GameOverDemo] Game over displayed.");
         } else {
             GetSceneManager()->SetNextScene(std::make_unique<GameOverScene>());
         }
@@ -161,17 +161,17 @@ void GamePlayScene::PrepareDemoRound()
         for (auto& boss : bosses_) {
             for (int hp = boss->GetHp(); hp > kDemoBossHp; --hp) { boss->OnHit(); }
         }
-        Logger::Log("[ClearDemo] Boss round started: " + std::to_string(demoRound_));
+        CG2Engine::Logger::Log("[ClearDemo] Boss round started: " + std::to_string(demoRound_));
         return;
     }
-    const Vector3 origin = player_->GetWorldPosition();
-    Vector3 spawn = origin;
+    const CG2Engine::Vector3 origin = player_->GetWorldPosition();
+    CG2Engine::Vector3 spawn = origin;
     float bestDistance = 0.0f;
     // 周囲の8方向を壁と床に沿って調べ、展示用の敵を離れた見える場所へ置く。
     for (int i = 0; i < kDemoProbeDirectionCount; ++i) {
         const float angle = static_cast<float>(i) * (2.0f * std::numbers::pi_v<float> / kDemoProbeDirectionCount);
-        const Vector3 movement{ std::sin(angle) * kDemoProbeDistance, 0.0f, std::cos(angle) * kDemoProbeDistance };
-        const Vector3 candidate = BodyContact::Move(origin, movement, 1.0f, &wallColliders_, &floorColliders_);
+        const CG2Engine::Vector3 movement{ std::sin(angle) * kDemoProbeDistance, 0.0f, std::cos(angle) * kDemoProbeDistance };
+        const CG2Engine::Vector3 candidate = BodyContact::Move(origin, movement, 1.0f, &wallColliders_, &floorColliders_);
         // 壁で横滑りした候補は使わず、接近できる直線上の床だけを選ぶ。
         if (std::abs(candidate.x - origin.x - movement.x) > kDemoProbeTolerance ||
             std::abs(candidate.z - origin.z - movement.z) > kDemoProbeTolerance) { continue; }
@@ -197,17 +197,17 @@ void GamePlayScene::PrepareDemoRound()
         // 狭い開始地点では、元の配置の最寄りの敵へ近づく。
         float nearest = kDemoInitialNearestDistance;
         for (const auto& enemy : enemies_) {
-            const Vector3 position = enemy->GetWorldPosition();
+            const CG2Engine::Vector3 position = enemy->GetWorldPosition();
             const float distance = (position.x-origin.x)*(position.x-origin.x) +
                 (position.z-origin.z)*(position.z-origin.z);
             if (distance < nearest) { nearest = distance; demoEnemy_ = enemy.get(); }
         }
     }
-    Logger::Log("[GameOverDemo] Round started: " + std::to_string(demoRound_));
+    CG2Engine::Logger::Log("[GameOverDemo] Round started: " + std::to_string(demoRound_));
 }
 
 // ゲームオーバーデモで、プレイヤーを敵へ近づける移動量を求める。
-Vector3 GamePlayScene::UpdateDemoMovement()
+CG2Engine::Vector3 GamePlayScene::UpdateDemoMovement()
 {
     ++demoFrames_;
     if (!demoEnemy_) { return {}; }
@@ -216,9 +216,9 @@ Vector3 GamePlayScene::UpdateDemoMovement()
         return { demoFrames_ <= kDemoSideSwitchFrame ? kDemoOpeningSideSpeed : -kDemoOpeningSideSpeed, 0.0f, kDemoOpeningForwardSpeed };
     }
     if (demoFrames_ == kDemoOpeningFrames + 1) { demoEnemy_->OnHearSound(player_->GetWorldPosition()); }
-    const Vector3 target = demoEnemy_->GetWorldPosition();
-    const Vector3 position = player_->GetWorldPosition();
-    const Vector3 direction{ target.x-position.x, 0.0f, target.z-position.z };
+    const CG2Engine::Vector3 target = demoEnemy_->GetWorldPosition();
+    const CG2Engine::Vector3 position = player_->GetWorldPosition();
+    const CG2Engine::Vector3 direction{ target.x-position.x, 0.0f, target.z-position.z };
     const float distance = std::sqrt(direction.x*direction.x + direction.z*direction.z);
     if (distance <= kDemoRushStopDistance) { return {}; }
     return { direction.x/distance*kDemoRushSpeed, 0.0f, direction.z/distance*kDemoRushSpeed };
@@ -240,7 +240,7 @@ void GamePlayScene::UpdateClearDemoPlayer()
     constexpr int kShotInterval = 18;
     const bool shoot = demoFrames_ >= kFirstShotFrame &&
         (demoFrames_ - kFirstShotFrame) % kShotInterval == 0;
-    const Vector3 target = (*activeBoss)->GetCollider().center;
+    const CG2Engine::Vector3 target = (*activeBoss)->GetCollider().center;
     player_->UpdateDemo(GetContext().camera, {}, &target, shoot);
 }
 
@@ -273,7 +273,7 @@ void GamePlayScene::RestartDemoRound()
         GetContext().offscreenRenderer->SetDeathBlur(0.0f);
     }
     OnActivated(0.0f);
-    Logger::Log(demoMode_ == DemoMode::Clear ? "[ClearDemo] Restart completed." : "[GameOverDemo] Restart completed.");
+    CG2Engine::Logger::Log(demoMode_ == DemoMode::Clear ? "[ClearDemo] Restart completed." : "[GameOverDemo] Restart completed.");
 }
 
 // シャッターを閉じ、クリア結果を表示する。
@@ -283,7 +283,7 @@ void GamePlayScene::UpdateClearTransition()
         auto result = std::make_unique<ClearScene>(*completedRun_);
         if (demoMode_ == DemoMode::Clear) {
             ShowDemoResult(std::move(result));
-            Logger::Log("[ClearDemo] Clear results displayed.");
+            CG2Engine::Logger::Log("[ClearDemo] Clear results displayed.");
         } else {
             GetSceneManager()->SetNextScene(std::move(result));
         }
@@ -300,13 +300,13 @@ void GamePlayScene::UpdateBossDefeatSequence()
     // 上下の黒帯を短くせり出させ、戦闘を止めたままボスを中央へ寄せる。
     constexpr float kBarHeight = 84.0f;
     constexpr int kBarOpenFrames = 14;
-    constexpr float kDeltaTime = FrameTiming::kSecondsPerFrame;
+    constexpr float kDeltaTime = CG2Engine::FrameTiming::kSecondsPerFrame;
     const float progress = std::min(static_cast<float>(++bossDefeatFrame_) / kBarOpenFrames, 1.0f);
     const float height = kBarHeight * progress * progress * (3.0f - 2.0f * progress);
     bossDefeatBars_[0]->SetPosition({ 0.0f, 0.0f });
-    bossDefeatBars_[1]->SetPosition({ 0.0f, WinApp::kClientHeight - height });
+    bossDefeatBars_[1]->SetPosition({ 0.0f, CG2Engine::WinApp::kClientHeight - height });
     for (auto& bar : bossDefeatBars_) {
-        bar->SetSize({ static_cast<float>(WinApp::kClientWidth), height });
+        bar->SetSize({ static_cast<float>(CG2Engine::WinApp::kClientWidth), height });
         bar->Update();
     }
 
@@ -334,7 +334,7 @@ void GamePlayScene::EmitBossDeathBurst(const Boss& boss)
     constexpr int kBloodCount = 96;
     constexpr float kTwoPi = 6.2831853f;
     const SphereCollider body = boss.GetCollider();
-    Vector3 origin = body.center;
+    CG2Engine::Vector3 origin = body.center;
     origin.y += body.radius * kBurstOriginHeightScale;
     static std::mt19937 burstRandom{ std::random_device{}() };
     std::uniform_real_distribution<float> variation(0.0f, 1.0f);
@@ -344,9 +344,9 @@ void GamePlayScene::EmitBossDeathBurst(const Boss& boss)
         const float z = std::sin(angle);
         const float speed = kBurstBaseSpeed + kBurstSpeedSpread * variation(burstRandom);
         const float size = kBurstBaseSize + kBurstSizeSpread * variation(burstRandom);
-        const Vector3 spawn{ origin.x + x * kBurstSpawnRadius, origin.y + variation(burstRandom), origin.z + z * kBurstSpawnRadius };
+        const CG2Engine::Vector3 spawn{ origin.x + x * kBurstSpawnRadius, origin.y + variation(burstRandom), origin.z + z * kBurstSpawnRadius };
         // 暗めの赤を混ぜ、透け方を少し抑えて血の色を濃くする。
-        const Vector4 color = index % kBrightBurstInterval == 0 ? kBurstBrightColor
+        const CG2Engine::Vector4 color = index % kBrightBurstInterval == 0 ? kBurstBrightColor
             : kBurstDarkColor;
         bloodParticleSystem_->Emit(spawn, { size, size, size },
             { x * speed, kBurstUpSpeed + kBurstUpSpeedSpread * variation(burstRandom), z * speed }, color,
@@ -366,12 +366,12 @@ void GamePlayScene::EmitBossDeathBurst(const Boss& boss)
                 const float theta = kTwoPi * variation(burstRandom);
                 const float y = variation(burstRandom) * kBurstLayerVerticalSpread - kBurstLayerDownOffset;
                 const float ring = std::sqrt((std::max)(0.0f, 1.0f - (std::min)(y * y, 1.0f)));
-                const Vector3 direction{ std::cos(theta) * ring, y, std::sin(theta) * ring };
+                const CG2Engine::Vector3 direction{ std::cos(theta) * ring, y, std::sin(theta) * ring };
                 const float speed = layer.minSpeed + (layer.maxSpeed - layer.minSpeed) * variation(burstRandom);
                 const float size = layer.minSize + (layer.maxSize - layer.minSize) * variation(burstRandom);
-                const Vector3 spawn{ origin.x + direction.x * body.radius * kBurstLayerSpawnScale,
+                const CG2Engine::Vector3 spawn{ origin.x + direction.x * body.radius * kBurstLayerSpawnScale,
                     origin.y + direction.y * body.radius * kBurstLayerSpawnScale, origin.z + direction.z * body.radius * kBurstLayerSpawnScale };
-                const Vector4 color = index % kBrightBurstInterval == 0 ? kBurstLayerBrightColor
+                const CG2Engine::Vector4 color = index % kBrightBurstInterval == 0 ? kBurstLayerBrightColor
                     : kBurstLayerDarkColor;
                 bloodParticleSystem_->Emit(spawn, { size, size, size },
                     { direction.x * speed, direction.y * speed + 1.0f, direction.z * speed }, color,
@@ -398,7 +398,7 @@ void GamePlayScene::UpdateMissionStart()
         static_cast<float>(missionStartFrame_ - kMissionPullbackStart) / kMissionPullbackFrames, 0.0f, 1.0f);
     // 最初は速く引き、通常のカメラ位置へ近づくほどゆっくり止まる。
     const float ease = 1.0f - std::pow(1.0f - progress, 3.0f);
-    GetContext().camera->SetTranslate(Lerp(missionCameraFrom_, missionCameraTo_, ease));
+    GetContext().camera->SetTranslate(CG2Engine::Lerp(missionCameraFrom_, missionCameraTo_, ease));
     GetContext().camera->SetRotate(missionCameraRotate_);
     GetContext().camera->Update();
 
@@ -407,11 +407,11 @@ void GamePlayScene::UpdateMissionStart()
     const float fadeOut = std::clamp(static_cast<float>(kMissionEndFrame - missionStartFrame_) / kMissionTitleFadeOutFrames, 0.0f, 1.0f);
     const float alpha = fadeIn * fadeOut;
     const float scale = 1.04f - kMissionTitleScaleGain * ease;
-    missionStartLabel_->SetPosition({ WinApp::kClientWidth * 0.5f, kMissionTitleY });
+    missionStartLabel_->SetPosition({ CG2Engine::WinApp::kClientWidth * 0.5f, kMissionTitleY });
     missionStartLabel_->SetSize({ kMissionTitleWidth * scale, kMissionTitleHeight * scale });
     missionStartLabel_->SetColor({ 0.96f, 0.96f, 0.94f, alpha });
     missionStartLabel_->Update();
-    missionStartLine_->SetPosition({ WinApp::kClientWidth * 0.5f, kMissionUnderlineY });
+    missionStartLine_->SetPosition({ CG2Engine::WinApp::kClientWidth * 0.5f, kMissionUnderlineY });
     missionStartLine_->SetSize({ kMissionUnderlineWidth * (1.0f - std::pow(1.0f - fadeIn, 3.0f)), 2.0f });
     missionStartLine_->SetColor({ 0.70f, 0.12f, 0.12f, alpha * kMissionUnderlineOpacity });
     missionStartLine_->Update();
@@ -419,7 +419,7 @@ void GamePlayScene::UpdateMissionStart()
     // カメラ行列だけは全モデルへ反映し、位置やAIの時間は動かさない。
     player_->SuppressFireUntilRelease();
     UpdateWorldRenderOnly();
-    constexpr float dt = FrameTiming::kSecondsPerFrame;
+    constexpr float dt = CG2Engine::FrameTiming::kSecondsPerFrame;
     if (particleSystem_) { particleSystem_->Update(dt); }
     if (bloodParticleSystem_) { bloodParticleSystem_->Update(dt); }
     if (grenadeSmokeParticleSystem_) { grenadeSmokeParticleSystem_->Update(dt); }
@@ -453,23 +453,23 @@ void GamePlayScene::UpdateShutterFrame(int frame)
         ? 4.0f * open * open * open
         : 1.0f - std::pow(-2.0f * open + 2.0f, 3.0f) * 0.5f;
     // 線の太さぶん余分に開き、最後に画面へ線が残らないようにする
-    const float centerY = WinApp::kClientHeight * 0.5f;
+    const float centerY = CG2Engine::WinApp::kClientHeight * 0.5f;
     const float gap = openEase * (centerY + kIntroSeamOverlap);
     // 中央の線は扉を開く時点から出し、扉が画面外へ出る頃には消す。
     const float edgeAlpha = frame >= kIntroSeamFrames
         ? 1.0f-std::clamp((open-kIntroSeamFadeStart)/kIntroSeamFadeSpan, 0.0f, 1.0f) : 0.0f;
-    const float edgeWidth = WinApp::kClientWidth * seamEase;
+    const float edgeWidth = CG2Engine::WinApp::kClientWidth * seamEase;
     for (size_t i = 0; i < introDoors_.size(); ++i) {
         const float y = i == 0 ? centerY - gap : centerY + gap;
         introDoors_[i]->SetPosition({ 0.0f, y });
         introDoors_[i]->Update();
-        introDoorEdges_[i]->SetPosition({ WinApp::kClientWidth * 0.5f, y });
+        introDoorEdges_[i]->SetPosition({ CG2Engine::WinApp::kClientWidth * 0.5f, y });
         introDoorEdges_[i]->SetSize({ edgeWidth, kIntroSeamThickness });
         // 発電機の起動完了と同じ緑で、合わせ目を光らせる
         introDoorEdges_[i]->SetColor({ 0.3f, 1.0f, 0.45f, edgeAlpha });
         introDoorEdges_[i]->Update();
         // 細い芯の周囲へ薄い緑を重ね、重い扉の縁が発光しているように見せる。
-        introDoorGlows_[i]->SetPosition({ WinApp::kClientWidth*0.5f, y });
+        introDoorGlows_[i]->SetPosition({ CG2Engine::WinApp::kClientWidth*0.5f, y });
         introDoorGlows_[i]->SetSize({ edgeWidth, kIntroGlowThickness });
         introDoorGlows_[i]->SetColor({ 0.12f, 0.8f, 0.3f, edgeAlpha*kIntroGlowOpacity });
         introDoorGlows_[i]->Update();

@@ -15,6 +15,8 @@
 #include "../externals/imgui/imgui_impl_win32.h"
 #include "../externals/imgui/imgui_impl_dx12.h"
 
+namespace CG2Engine {
+
 using Microsoft::WRL::ComPtr;
 
 namespace {
@@ -1074,3 +1076,5 @@ void ParticleSystem::RebuildMesh() {
         break;
     }
 }
+
+} // CG2Engine 名前空間の終わり

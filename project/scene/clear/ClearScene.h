@@ -20,11 +20,11 @@ private:
     void UpdateClearSummary();
     ClearResult clearResult_;
     static constexpr size_t kClearStatCount = 5;
-    std::array<std::vector<Sprite*>, kClearStatCount> clearStatValues_;
-    Sprite* clearRankValue_ = nullptr;
-    Sprite* clearBackground_ = nullptr;
-    Sprite* clearButtonBackground_ = nullptr;
-    Sprite* clearButtonMarker_ = nullptr;
-    Sprite* fadeSprite_ = nullptr;
+    std::array<std::vector<CG2Engine::Sprite*>, kClearStatCount> clearStatValues_;
+    CG2Engine::Sprite* clearRankValue_ = nullptr;
+    CG2Engine::Sprite* clearBackground_ = nullptr;
+    CG2Engine::Sprite* clearButtonBackground_ = nullptr;
+    CG2Engine::Sprite* clearButtonMarker_ = nullptr;
+    CG2Engine::Sprite* fadeSprite_ = nullptr;
     std::unique_ptr<TransitionScanEffect> clearScan_;
 };

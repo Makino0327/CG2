@@ -11,7 +11,7 @@ int main()
     assert(!first.IsActive() && !first.Update());
 
     // 攻撃が当たったフレームから接触判定を止め、攻撃元の方角を計算する。
-    const Vector3 enemyPosition{ 3.0f, 1.0f, 4.0f };
+    const CG2Engine::Vector3 enemyPosition{ 3.0f, 1.0f, 4.0f };
     first.Start({ 5.0f, 2.0f, 4.0f }, 10);
     assert(first.IsActive());
     assert(std::abs(first.GetFacingYaw(enemyPosition, 0.0f) - std::numbers::pi_v<float> / 2.0f) < 0.0001f);

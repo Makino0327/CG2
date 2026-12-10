@@ -11,6 +11,8 @@
 #include "../../../externals/imgui/imgui.h"
 #endif
 
+namespace CG2Engine {
+
 // Shared light intensity for all Object3d instances.
 float Object3d::lightIntensity_ = 0.5f;
 
@@ -695,3 +697,5 @@ void Object3d::DrawLightImGui()
     ImGui::End();
 #endif
 }
+
+} // CG2Engine 名前空間の終わり

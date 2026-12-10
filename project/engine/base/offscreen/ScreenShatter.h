@@ -7,6 +7,8 @@
 #include <array>
 #include <vector>
 
+namespace CG2Engine {
+
 // タイトルを一枚のガラスとして保存し、シーンをまたいで破片を描く。
 class ScreenShatter {
 public:
@@ -78,3 +80,5 @@ private:
     bool playing_ = false;
     bool capturePending_ = false;
 };
+
+} // CG2Engine 名前空間の終わり

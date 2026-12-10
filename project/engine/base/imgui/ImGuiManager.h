@@ -8,6 +8,8 @@
 #include "../../../externals/imgui/imgui_impl_dx12.h"
 #endif
 
+namespace CG2Engine {
+
 class ImGuiManager
 {
 public:
@@ -29,3 +31,5 @@ private:
 	ID3D12DescriptorHeap* srvHeap_ = nullptr;
 
 };
+
+} // CG2Engine 名前空間の終わり

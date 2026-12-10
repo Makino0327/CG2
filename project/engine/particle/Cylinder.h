@@ -8,6 +8,8 @@
 #include "../2d/sprite/Sprite.h"           // VertexData を使う
 #include "../base/DirectX/DirectXCommon.h" // DirectXCommon を使う
 
+namespace CG2Engine {
+
 class Cylinder final : public IParticleMesh
 {
 public:
@@ -46,3 +48,5 @@ private:
     // 高さ
     float height_ = 3.0f;
 };
+
+} // CG2Engine 名前空間の終わり

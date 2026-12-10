@@ -5,6 +5,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
 	HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 #endif
 
+namespace CG2Engine {
 
 void WinApp::Initialize()
 {
@@ -89,3 +90,5 @@ bool WinApp::ProcessMessage()
 
 	return false;
 }
+
+} // CG2Engine 名前空間の終わり

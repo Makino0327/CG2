@@ -7,6 +7,8 @@
 #include "../../2d/texture/TextureManager.h"
 #include "../../../game/camera/Camera.h"
 
+namespace CG2Engine {
+
 class SkyboxCommon;
 
 class Skybox
@@ -72,3 +74,5 @@ private:
         {0.0f, 0.0f, 0.0f}
     };
 };
+
+} // CG2Engine 名前空間の終わり

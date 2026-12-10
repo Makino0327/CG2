@@ -5,6 +5,8 @@
 #include <cmath>
 #include <numbers>
 
+namespace CG2Engine {
+
 void Ring::Initialize(DirectXCommon* dxCommon)
 {
     // 引数で受け取った DirectXCommon を保持する
@@ -130,3 +132,5 @@ void Ring::DrawInstanced(uint32_t instanceCount)
         0,
         0);
 }
+
+} // CG2Engine 名前空間の終わり

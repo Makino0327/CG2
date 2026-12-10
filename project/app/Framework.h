@@ -1,5 +1,7 @@
 #pragma once
 
+namespace CG2Engine {
+
 class BaseScene; // ★前方宣言（ここではincludeしない）
 
 class Framework {
@@ -22,3 +24,5 @@ protected:
 private:
     bool endRequest_ = false;
 };
+
+} // CG2Engine 名前空間の終わり

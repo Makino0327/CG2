@@ -6,6 +6,8 @@
 
 #include "../math/Math.h"
 
+namespace CG2Engine {
+
 template <typename TValue>
 struct Keyframe {
 	float time;
@@ -35,3 +37,5 @@ Animation LoadAnimationFile(const std::string& directoryPath, const std::string&
 std::vector<std::string> GetAnimationNames(const std::string& directoryPath, const std::string& filename);
 Vector3 CalculateValue(const std::vector<KeyframeVector3>& keyframes, float time);
 Quaternion CalculateValue(const std::vector<KeyframeQuaternion>& keyframes, float time);
+
+} // CG2Engine 名前空間の終わり

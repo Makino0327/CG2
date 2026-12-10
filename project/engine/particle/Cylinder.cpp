@@ -5,6 +5,8 @@
 #include <cmath>
 #include <numbers>
 
+namespace CG2Engine {
+
 void Cylinder::Initialize(DirectXCommon* dxCommon)
 {
     // // 引数でもらった DirectXCommon を保存する
@@ -133,3 +135,5 @@ void Cylinder::DrawInstanced(uint32_t instanceCount)
         0,
         0);
 }
+
+} // CG2Engine 名前空間の終わり

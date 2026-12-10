@@ -12,16 +12,16 @@
 
 namespace {
     // 画面に配置するスプライトやモデルの大きさ・色・姿勢。
-    const Vector3 kGrenadeLandingMarkerScale{ 0.65f, 1.0f, 0.65f };
-    const Vector4 kGrenadeLandingMarkerColor{ 1.0f, 0.08f, 0.06f, 0.68f };
-    const Vector4 kReloadLabelSpriteColor{ 1.0f, 0.80f, 0.40f, 1.0f };
-    const Vector3 kGrenadeUiCameraTranslate{ 0.0f, 0.0f, -5.0f };
-    const Vector3 kGrenadeUiCameraRotate{ 0.0f, 0.0f, 0.0f };
-    const Vector3 kGrenadeUiModelScale{ 0.8f, 0.8f, 0.8f };
-    const Vector3 kGrenadeUiModelRotate{ 0.3f, 0.6f, 0.0f };
-    const Vector3 kGrenadeUiModelTranslate{ 0.0f, 0.0f, 0.0f };
-    const Vector2 kAmmoDropLabelSize{ 34.0f, 17.0f };
-    const Vector4 kMissionStartLineColor{ 0.70f, 0.12f, 0.12f, 0.0f };
+    const CG2Engine::Vector3 kGrenadeLandingMarkerScale{ 0.65f, 1.0f, 0.65f };
+    const CG2Engine::Vector4 kGrenadeLandingMarkerColor{ 1.0f, 0.08f, 0.06f, 0.68f };
+    const CG2Engine::Vector4 kReloadLabelSpriteColor{ 1.0f, 0.80f, 0.40f, 1.0f };
+    const CG2Engine::Vector3 kGrenadeUiCameraTranslate{ 0.0f, 0.0f, -5.0f };
+    const CG2Engine::Vector3 kGrenadeUiCameraRotate{ 0.0f, 0.0f, 0.0f };
+    const CG2Engine::Vector3 kGrenadeUiModelScale{ 0.8f, 0.8f, 0.8f };
+    const CG2Engine::Vector3 kGrenadeUiModelRotate{ 0.3f, 0.6f, 0.0f };
+    const CG2Engine::Vector3 kGrenadeUiModelTranslate{ 0.0f, 0.0f, 0.0f };
+    const CG2Engine::Vector2 kAmmoDropLabelSize{ 34.0f, 17.0f };
+    const CG2Engine::Vector4 kMissionStartLineColor{ 0.70f, 0.12f, 0.12f, 0.0f };
 
     // 残弾と射撃の表示用に読み込み時に用意するスプライトの個数。
     const int kAmmoIconCapacity = 30;
@@ -32,10 +32,10 @@ namespace {
     const float kGameplayShockwaveRadius = 0.10f;
 
     // 武器名と数字は専用画像から同じ高さのセル単位で切り出す。
-    constexpr Vector2 kWeaponNameTextureSize{ 384.0f, 48.0f };
-    const Vector2 kWeaponNameSize{ 192.0f, 24.0f };
-    const Vector2 kReserveAmmoGlyphSize{ 14.0f, 28.0f };
-    const Vector2 kGrenadeCountGlyphSize{ 18.0f, 36.0f };
+    constexpr CG2Engine::Vector2 kWeaponNameTextureSize{ 384.0f, 48.0f };
+    const CG2Engine::Vector2 kWeaponNameSize{ 192.0f, 24.0f };
+    const CG2Engine::Vector2 kReserveAmmoGlyphSize{ 14.0f, 28.0f };
+    const CG2Engine::Vector2 kGrenadeCountGlyphSize{ 18.0f, 36.0f };
 
 }
 
@@ -63,67 +63,67 @@ void GamePlayScene::BeginInitialize()
     // JSONの解析とNavMeshの接続計算だけを別スレッドへ渡す。GPU操作はここではしない。
     levelFuture_ = std::async(std::launch::async, &GamePlayScene::ReadInitialLevel, levelFilePath_);
     loadQueue_.Add([this] {
-        object3d_ = std::make_unique<Object3d>();
+        object3d_ = std::make_unique<CG2Engine::Object3d>();
         object3d_->Initialize(GetContext().object3dCommon);
     });
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("fence.obj"); });
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("plane.obj"); });
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("cube.obj"); });
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("player_modular/Swat.gltf"); });
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("bullet/bullet.obj"); });
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("grenade/grenade.obj"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("fence.obj"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("plane.obj"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("cube.obj"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("player_modular/Swat.gltf"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("bullet/bullet.obj"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("grenade/grenade.obj"); });
     loadQueue_.Add([] {
         // UIの明るさだけを固定できるよう、投擲用とは別のマテリアルで読み込む。
-        auto* models = ModelManager::GetInstance();
+        auto* models = CG2Engine::ModelManager::GetInstance();
         models->LoadModel("./grenade/grenade.obj");
-        models->FindModel("./grenade/grenade.obj")->SetLightingType(LightingType::None);
+        models->FindModel("./grenade/grenade.obj")->SetLightingType(CG2Engine::LightingType::None);
     });
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("enemy/enemy.obj"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("enemy/enemy.obj"); });
     // 敵の見た目のゾンビと動きを、最初の出現より前に読み込む。
     loadQueue_.Add([] { Enemy::PreloadZombieAssets(); });
     for (const auto& style : kAmmoDropStyles) {
         loadQueue_.Add([modelPath = style.modelPath] {
             // 弾薬を先に読み込み、暗い床の上でもモデルに付けた色で表示する。
-            auto* models = ModelManager::GetInstance();
+            auto* models = CG2Engine::ModelManager::GetInstance();
             models->LoadModel(modelPath);
-            models->FindModel(modelPath)->SetLightingType(LightingType::None);
+            models->FindModel(modelPath)->SetLightingType(CG2Engine::LightingType::None);
         });
     }
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("boss/boss.obj"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("boss/boss.obj"); });
     loadQueue_.Add([] {
         // 床の予告は照明や影で暗くならない専用マテリアルにする。
-        auto* models = ModelManager::GetInstance();
+        auto* models = CG2Engine::ModelManager::GetInstance();
         models->LoadModel("boss/charge_warning.obj");
-        models->FindModel("boss/charge_warning.obj")->SetLightingType(LightingType::None);
+        models->FindModel("boss/charge_warning.obj")->SetLightingType(CG2Engine::LightingType::None);
     });
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("wooden_crate/wooden_crate.obj"); });
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("block/block.obj"); });
-    loadQueue_.Add([] { ModelManager::GetInstance()->LoadModel("casing/casing.obj"); });
-    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/uvChecker.png"); });
-    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/monsterBall.png"); });
-    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/checkerBoard.png"); });
-    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/circle2.png"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("wooden_crate/wooden_crate.obj"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("block/block.obj"); });
+    loadQueue_.Add([] { CG2Engine::ModelManager::GetInstance()->LoadModel("casing/casing.obj"); });
+    loadQueue_.Add([] { CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/uvChecker.png"); });
+    loadQueue_.Add([] { CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/monsterBall.png"); });
+    loadQueue_.Add([] { CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/checkerBoard.png"); });
+    loadQueue_.Add([] { CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/circle2.png"); });
     // ミニマップに敵の視界を描く扇形
-    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/minimap/vision_cone.png"); });
-    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/fence.png"); });
-    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/Cube.png"); });
-    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/skybox.dds"); });
-    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/gradationLine.png"); });
-    loadQueue_.Add([] { TextureManager::GetInstance()->LoadTexture("Resources/white2x2.png"); });
+    loadQueue_.Add([] { CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/minimap/vision_cone.png"); });
+    loadQueue_.Add([] { CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/fence.png"); });
+    loadQueue_.Add([] { CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/Cube.png"); });
+    loadQueue_.Add([] { CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/skybox.dds"); });
+    loadQueue_.Add([] { CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/gradationLine.png"); });
+    loadQueue_.Add([] { CG2Engine::TextureManager::GetInstance()->LoadTexture("Resources/white2x2.png"); });
     loadQueue_.Add([this] {
-        materialResource_ = GetContext().dxCommon->CreateBufferResource(sizeof(Material));
-        Material* materialData = nullptr;
+        materialResource_ = GetContext().dxCommon->CreateBufferResource(sizeof(CG2Engine::Material));
+        CG2Engine::Material* materialData = nullptr;
         materialResource_->Map(0, nullptr, reinterpret_cast<void**>(&materialData));
-        materialData->color = Vector4(1.0f, 1.0f, 1.0f, 1.0f);
+        materialData->color = CG2Engine::Vector4(1.0f, 1.0f, 1.0f, 1.0f);
         materialData->lightingType = 0;
         materialData->environmentCoefficient = 0.0f;
-        materialData->uvTransform = MakeIdentity4x4();
+        materialData->uvTransform = CG2Engine::MakeIdentity4x4();
     
-        directionalLightResource_ = GetContext().dxCommon->CreateBufferResource(sizeof(DirectionalLight));
-        DirectionalLight* light = nullptr;
+        directionalLightResource_ = GetContext().dxCommon->CreateBufferResource(sizeof(CG2Engine::DirectionalLight));
+        CG2Engine::DirectionalLight* light = nullptr;
         directionalLightResource_->Map(0, nullptr, reinterpret_cast<void**>(&light));
-        light->color = Vector4(1.0f, 1.0f, 1.0f, 1.0f);
-        light->direction = Vector3(0.0f, -1.0f, 0.0f);
+        light->color = CG2Engine::Vector4(1.0f, 1.0f, 1.0f, 1.0f);
+        light->direction = CG2Engine::Vector3(0.0f, -1.0f, 0.0f);
         light->intensity = 4.0f;
     });
     loadQueue_.Add([this] {
@@ -132,12 +132,12 @@ void GamePlayScene::BeginInitialize()
     loadQueue_.Add([this] {
         // 発電機と同じ円の形を、着地予想専用の赤いマテリアルで描く。
         constexpr char kMarkerModel[] = "./generator/activation_range.obj";
-        auto* models = ModelManager::GetInstance();
+        auto* models = CG2Engine::ModelManager::GetInstance();
         models->LoadModel(kMarkerModel);
         auto* model = models->FindModel(kMarkerModel);
-        model->SetLightingType(LightingType::None);
+        model->SetLightingType(CG2Engine::LightingType::None);
 
-        grenadeLandingMarker_ = std::make_unique<Object3d>();
+        grenadeLandingMarker_ = std::make_unique<CG2Engine::Object3d>();
         grenadeLandingMarker_->Initialize(GetContext().object3dCommon);
         grenadeLandingMarker_->SetModel(model);
         grenadeLandingMarker_->SetCamera(GetContext().camera);
@@ -168,7 +168,7 @@ void GamePlayScene::BeginInitialize()
     });
     for (int index = 0; index < kAmmoIconCapacity; ++index){
         loadQueue_.Add([this] {
-            auto ammoSprite = std::make_unique<Sprite>();
+            auto ammoSprite = std::make_unique<CG2Engine::Sprite>();
             ammoSprite->Initialize(
                 GetContext().spriteCommon,
                 directionalLightResource_.Get(),
@@ -181,7 +181,7 @@ void GamePlayScene::BeginInitialize()
     }
     loadQueue_.Add([this] {
         // 残弾UIの後ろに敷く黒い半透明パネルを作っておく
-        ammoBackgroundSprite_ = std::make_unique<Sprite>();
+        ammoBackgroundSprite_ = std::make_unique<CG2Engine::Sprite>();
         ammoBackgroundSprite_->Initialize(
             GetContext().spriteCommon,
             directionalLightResource_.Get(),
@@ -191,14 +191,14 @@ void GamePlayScene::BeginInitialize()
         ammoBackgroundSprite_->Update();
         // 銃の名前は、残弾の上に出す文字画像から1行ずつ切り替える。
         constexpr const char* kWeaponLabelsTexture = "Resources/hud/weapon_labels.png";
-        weaponNameSprite_ = std::make_unique<Sprite>();
+        weaponNameSprite_ = std::make_unique<CG2Engine::Sprite>();
         weaponNameSprite_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(),
             kWeaponLabelsTexture);
         weaponNameSprite_->SetTextureSize(kWeaponNameTextureSize);
         weaponNameSprite_->SetSize(kWeaponNameSize);
 
         // 同じ画像の4行目を「リロード中」として右寄せで表示する。
-        reloadLabelSprite_ = std::make_unique<Sprite>();
+        reloadLabelSprite_ = std::make_unique<CG2Engine::Sprite>();
         reloadLabelSprite_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(),
             kWeaponLabelsTexture);
         const float labelHeight = weaponNameSprite_->GetTextureSize().y;
@@ -211,7 +211,7 @@ void GamePlayScene::BeginInitialize()
     loadQueue_.Add([this] {
         // 目的表示と同じ数字画像を、予備弾数にも使う。
         for (auto& glyph : reserveAmmoSprites_) {
-            glyph = std::make_unique<Sprite>();
+            glyph = std::make_unique<CG2Engine::Sprite>();
             glyph->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(),
                 "Resources/hud/count_glyphs.png");
             glyph->SetTextureSize(kCountGlyphTextureSize);
@@ -227,7 +227,7 @@ void GamePlayScene::BeginInitialize()
         grenadeUiCamera_.Update();
 
         // ゲーム中に投げるものと同じ形のモデルを、小さなUIとして描く。
-        grenadeUiModel_ = std::make_unique<Object3d>();
+        grenadeUiModel_ = std::make_unique<CG2Engine::Object3d>();
         grenadeUiModel_->Initialize(GetContext().object3dCommon);
         grenadeUiModel_->SetModel("./grenade/grenade.obj");
         grenadeUiModel_->SetCamera(&grenadeUiCamera_);
@@ -239,7 +239,7 @@ void GamePlayScene::BeginInitialize()
 
         // 数字画像の末尾に追加したxと無限記号も、同じSpriteで切り替える。
         for (auto& glyph : grenadeCountSprites_) {
-            glyph = std::make_unique<Sprite>();
+            glyph = std::make_unique<CG2Engine::Sprite>();
             glyph->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(),
                 "Resources/hud/count_glyphs.png");
             glyph->SetTextureSize(kCountGlyphTextureSize);
@@ -249,7 +249,7 @@ void GamePlayScene::BeginInitialize()
     });
     loadQueue_.Add([this] {
         // 近くの弾薬に表示する短いラベルは、1枚の画像から切り替える。
-        ammoDropLabel_ = std::make_unique<Sprite>();
+        ammoDropLabel_ = std::make_unique<CG2Engine::Sprite>();
         ammoDropLabel_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(),
             "Resources/hud/ammo_drop_labels.png");
         ammoDropLabel_->SetTextureSize(kAmmoLabelTextureSize);
@@ -262,7 +262,7 @@ void GamePlayScene::BeginInitialize()
     });
     for (int index = 0; index < kAmmoFireEffectCapacity; ++index){
         loadQueue_.Add([this] {
-            auto effectSprite = std::make_unique<Sprite>();
+            auto effectSprite = std::make_unique<CG2Engine::Sprite>();
             effectSprite->Initialize(
                 GetContext().spriteCommon,
                 directionalLightResource_.Get(),
@@ -282,7 +282,7 @@ void GamePlayScene::BeginInitialize()
     });
     loadQueue_.Add([this] {
         // ボスHPバーの背景を作る
-        bossHpBackgroundSprite_ = std::make_unique<Sprite>();
+        bossHpBackgroundSprite_ = std::make_unique<CG2Engine::Sprite>();
         bossHpBackgroundSprite_->Initialize(
             GetContext().spriteCommon,
             directionalLightResource_.Get(),
@@ -293,7 +293,7 @@ void GamePlayScene::BeginInitialize()
     });
     loadQueue_.Add([this] {
         // ボスHPバーの残量を作る
-        bossHpFillSprite_ = std::make_unique<Sprite>();
+        bossHpFillSprite_ = std::make_unique<CG2Engine::Sprite>();
         bossHpFillSprite_->Initialize(
             GetContext().spriteCommon,
             directionalLightResource_.Get(),
@@ -304,7 +304,7 @@ void GamePlayScene::BeginInitialize()
     });
     loadQueue_.Add([this] {
         // ボスHPバーの外枠を作る
-        bossHpFrameSprite_ = std::make_unique<Sprite>();
+        bossHpFrameSprite_ = std::make_unique<CG2Engine::Sprite>();
         bossHpFrameSprite_->Initialize(
             GetContext().spriteCommon,
             directionalLightResource_.Get(),
@@ -319,24 +319,24 @@ void GamePlayScene::BeginInitialize()
     });
     for (size_t i = 0; i < introDoors_.size(); ++i){
         loadQueue_.Add([this, i] {
-            introDoors_[i] = std::make_unique<Sprite>();
+            introDoors_[i] = std::make_unique<CG2Engine::Sprite>();
             introDoors_[i]->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/white2x2.png");
             // 上の扉は下端、下の扉は上端を合わせ目に合わせる
             introDoors_[i]->SetAnchorPoint({ 0.0f, i == 0 ? 1.0f : 0.0f });
-            introDoors_[i]->SetSize({ static_cast<float>(WinApp::kClientWidth), WinApp::kClientHeight * 0.5f });
+            introDoors_[i]->SetSize({ static_cast<float>(CG2Engine::WinApp::kClientWidth), CG2Engine::WinApp::kClientHeight * 0.5f });
             introDoors_[i]->SetColor({ 0.0f, 0.0f, 0.0f, 1.0f });
-            introDoorEdges_[i] = std::make_unique<Sprite>();
+            introDoorEdges_[i] = std::make_unique<CG2Engine::Sprite>();
             introDoorEdges_[i]->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/white2x2.png");
             introDoorEdges_[i]->SetAnchorPoint({ 0.5f, i == 0 ? 1.0f : 0.0f });
-            introDoorGlows_[i] = std::make_unique<Sprite>();
+            introDoorGlows_[i] = std::make_unique<CG2Engine::Sprite>();
             introDoorGlows_[i]->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/white2x2.png");
             introDoorGlows_[i]->SetAnchorPoint({ 0.5f, 0.5f });
         });
     }
     loadQueue_.Add([this] {
-        introFlash_ = std::make_unique<Sprite>();
+        introFlash_ = std::make_unique<CG2Engine::Sprite>();
         introFlash_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/white2x2.png");
-        introFlash_->SetSize({ static_cast<float>(WinApp::kClientWidth), static_cast<float>(WinApp::kClientHeight) });
+        introFlash_->SetSize({ static_cast<float>(CG2Engine::WinApp::kClientWidth), static_cast<float>(CG2Engine::WinApp::kClientHeight) });
     });
     loadQueue_.Add([this] {
         introScan_.Initialize(GetContext().spriteCommon, directionalLightResource_.Get());
@@ -344,19 +344,19 @@ void GamePlayScene::BeginInitialize()
     loadQueue_.Add([this] {
         // 撃破した瞬間に描けるよう、映画風の黒帯を先に用意する。
         for (auto& bar : bossDefeatBars_) {
-            bar = std::make_unique<Sprite>();
+            bar = std::make_unique<CG2Engine::Sprite>();
             bar->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/white2x2.png");
             bar->SetColor({ 0, 0, 0, 1 });
         }
     });
     loadQueue_.Add([this] {
         // 作戦開始の文字と赤い線は先に作り、演出中のリソース生成を避ける。
-        missionStartLabel_ = std::make_unique<Sprite>();
+        missionStartLabel_ = std::make_unique<CG2Engine::Sprite>();
         missionStartLabel_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/hud/mission_start.png");
         missionStartLabel_->SetAnchorPoint({ 0.5f, 0.5f });
         missionStartLabel_->SetColor({ 1.0f, 1.0f, 1.0f, 0.0f });
         missionStartLabel_->Update();
-        missionStartLine_ = std::make_unique<Sprite>();
+        missionStartLine_ = std::make_unique<CG2Engine::Sprite>();
         missionStartLine_->Initialize(GetContext().spriteCommon, directionalLightResource_.Get(), "Resources/white2x2.png");
         missionStartLine_->SetAnchorPoint({ 0.5f, 0.5f });
         missionStartLine_->SetColor(kMissionStartLineColor);
@@ -366,12 +366,12 @@ void GamePlayScene::BeginInitialize()
         UpdateIntroTransition();
     });
     loadQueue_.Add([this] {
-        skyboxCommon_ = std::make_unique<SkyboxCommon>();
+        skyboxCommon_ = std::make_unique<CG2Engine::SkyboxCommon>();
         skyboxCommon_->Initialize(GetContext().dxCommon, GetContext().srvManager);
         skyboxCommon_->SetDefaultCamera(GetContext().camera);
     });
     loadQueue_.Add([this] {
-        skybox_ = std::make_unique<Skybox>();
+        skybox_ = std::make_unique<CG2Engine::Skybox>();
         skybox_->Initialize(skyboxCommon_.get());
         skybox_->SetCamera(GetContext().camera);
     });
@@ -386,35 +386,35 @@ void GamePlayScene::BeginInitialize()
     });
     loadQueue_.Add([this] {
         // 全プレイヤー弾で共有する軌跡用パーティクルを作る
-        particleSystem_ = std::make_unique<ParticleSystem>();
+        particleSystem_ = std::make_unique<CG2Engine::ParticleSystem>();
         particleSystem_->Initialize(
             GetContext().dxCommon,
             GetContext().particleCommon,
             GetContext().camera,
             GetContext().srvManager,
-            ParticleType::CircleBurst);
+            CG2Engine::ParticleType::CircleBurst);
     });
     loadQueue_.Add([this] {
         // 血しぶきは発光しない通常アルファ合成で描画する
-        bloodParticleSystem_ = std::make_unique<ParticleSystem>();
+        bloodParticleSystem_ = std::make_unique<CG2Engine::ParticleSystem>();
         bloodParticleSystem_->Initialize(
             GetContext().dxCommon,
             GetContext().particleCommon,
             GetContext().camera,
             GetContext().srvManager,
-            ParticleType::CircleBurst);
-        bloodParticleSystem_->SetBlendMode(ParticleBlendMode::Alpha);
+            CG2Engine::ParticleType::CircleBurst);
+        bloodParticleSystem_->SetBlendMode(CG2Engine::ParticleBlendMode::Alpha);
     });
     loadQueue_.Add([this] {
         // 爆発後の煙は発光させず、通常アルファ合成で長く残す
-        grenadeSmokeParticleSystem_ = std::make_unique<ParticleSystem>();
+        grenadeSmokeParticleSystem_ = std::make_unique<CG2Engine::ParticleSystem>();
         grenadeSmokeParticleSystem_->Initialize(
             GetContext().dxCommon,
             GetContext().particleCommon,
             GetContext().camera,
             GetContext().srvManager,
-            ParticleType::Smoke);
-        grenadeSmokeParticleSystem_->SetBlendMode(ParticleBlendMode::Alpha);
+            CG2Engine::ParticleType::Smoke);
+        grenadeSmokeParticleSystem_->SetBlendMode(CG2Engine::ParticleBlendMode::Alpha);
     });
     loadQueue_.Add([this] {
         player_ = std::make_unique<Player>();
@@ -471,10 +471,10 @@ void GamePlayScene::OnActivated(float transitionFrame)
     // 通常の追従位置を終点として保存し、同じ角度のままプレイヤーへ寄る。
     missionCameraTo_ = GetContext().camera->GetTranslate();
     missionCameraRotate_ = GetContext().camera->GetRotate();
-    const Matrix4x4 cameraRotation = MakeAffineMatrix({ 1.0f, 1.0f, 1.0f }, missionCameraRotate_, { 0.0f, 0.0f, 0.0f });
-    const Vector3 position = player_->GetWorldPosition();
-    const Vector3 focus{ position.x, position.y + kMissionCameraFocusHeight, position.z };
-    const Vector3 forward{ cameraRotation.m[2][0], cameraRotation.m[2][1], cameraRotation.m[2][2] };
+    const CG2Engine::Matrix4x4 cameraRotation = CG2Engine::MakeAffineMatrix({ 1.0f, 1.0f, 1.0f }, missionCameraRotate_, { 0.0f, 0.0f, 0.0f });
+    const CG2Engine::Vector3 position = player_->GetWorldPosition();
+    const CG2Engine::Vector3 focus{ position.x, position.y + kMissionCameraFocusHeight, position.z };
+    const CG2Engine::Vector3 forward{ cameraRotation.m[2][0], cameraRotation.m[2][1], cameraRotation.m[2][2] };
     missionCameraFrom_ = { focus.x - forward.x * kMissionCameraStartDistance,
         focus.y - forward.y * kMissionCameraStartDistance, focus.z - forward.z * kMissionCameraStartDistance };
     GetContext().camera->SetTranslate(missionCameraFrom_);
@@ -488,8 +488,8 @@ void GamePlayScene::OnActivated(float transitionFrame)
     // 準備が完了した通知から、作戦説明または開始演出の状態へ入る。
     BeginMissionFlow();
     if (GetContext().offscreenRenderer) {
-        GetContext().offscreenRenderer->SetPostEffectType(PostEffectType::Copy);
-        GetContext().offscreenRenderer->SetPostEffectEnabled(PostEffectType::Bloom, true);
+        GetContext().offscreenRenderer->SetPostEffectType(CG2Engine::PostEffectType::Copy);
+        GetContext().offscreenRenderer->SetPostEffectEnabled(CG2Engine::PostEffectType::Bloom, true);
         GetContext().offscreenRenderer->StopShockwave();
         GetContext().offscreenRenderer->SetShockwaveMaxRadius(kGameplayShockwaveRadius);
     }
@@ -504,7 +504,7 @@ void GamePlayScene::QueueInitialLevelObjects()
     // 死亡した瞬間のリソース生成を減らすため、読み込みの仕事として破片を準備する。
     for (size_t count = 1; count <= kFragmentPrewarmCount; ++count) {
         loadQueue_.Add([this, count] {
-            fragmentPool_->Prewarm(count, [this](Object3d& object) { object.Initialize(GetContext().object3dCommon); });
+            fragmentPool_->Prewarm(count, [this](CG2Engine::Object3d& object) { object.Initialize(GetContext().object3dCommon); });
         });
     }
     loadingMinimapObjects_.clear();
@@ -518,8 +518,8 @@ void GamePlayScene::QueueInitialLevelObjects()
         player_->Respawn();
     });
     // 敵の配置と巡回地点を集めるだけにし、描画リソースの生成は後続の仕事で行う。
-    std::unordered_map<std::string, Vector3> spawns;
-    std::unordered_map<std::string, std::vector<std::pair<int, Vector3>>> routes;
+    std::unordered_map<std::string, CG2Engine::Vector3> spawns;
+    std::unordered_map<std::string, std::vector<std::pair<int, CG2Engine::Vector3>>> routes;
     for (const auto& object : preparedLevel_.objects) {
         const auto waypoint = object.name.find("_Waypoint_");
         if (waypoint != std::string::npos) {
@@ -533,7 +533,7 @@ void GamePlayScene::QueueInitialLevelObjects()
     for (const auto& [name, position] : spawns) {
         auto& sorted = routes[name];
         std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-        std::vector<Vector3> waypoints;
+        std::vector<CG2Engine::Vector3> waypoints;
         for (const auto& point : sorted) { waypoints.push_back(point.second); }
         loadQueue_.Add([this, name, position, waypoints = std::move(waypoints)] {
             enemies_.push_back(CreateLevelEnemy(name, position, waypoints));

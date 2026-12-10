@@ -6,6 +6,8 @@
 #include <utility>
 #include <vector>
 
+namespace CG2Engine {
+
 // 必要な個数まで生成し、使用を終えたオブジェクトを破棄せず再利用する。
 // 同じスレッドで使うプール。描画などの初期化は生成時の関数へ任せる。
 template<class T>
@@ -95,3 +97,5 @@ private:
     // 借りたハンドルがプール本体より長く残っても、返却先は最後まで保持される。
     std::shared_ptr<Storage> storage_;
 };
+
+} // CG2Engine 名前空間の終わり

@@ -4,7 +4,7 @@
 #include <optional>
 
 // 弾の移動と高さへの到達を共通化し、ゲームと再現テストで同じ軌道を使う。
-inline void AdvanceBulletFlight(Vector3& position, Vector3& velocity,
+inline void AdvanceBulletFlight(CG2Engine::Vector3& position, CG2Engine::Vector3& velocity,
     const std::optional<float>& flightHeight)
 {
     position = { position.x+velocity.x, position.y+velocity.y, position.z+velocity.z };

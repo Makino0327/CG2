@@ -2,6 +2,8 @@
 #include "SpriteCommon.h"
 #include "../engine/base/winapp/WinApp.h"
 
+namespace CG2Engine {
+
 void Sprite::Initialize(SpriteCommon* spriteCommon, ID3D12Resource* directionalLightResource, const std::string& textureFilePath)
 {
 	// 引数をメンバ変数にセット
@@ -255,3 +257,4 @@ void Sprite::AdjustTextureSize()
 	size_ = textureSize_;
 }
 
+} // CG2Engine 名前空間の終わり

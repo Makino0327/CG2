@@ -13,12 +13,12 @@ namespace {
 
 void BloodPool::PreloadAssets()
 {
-    auto* models = ModelManager::GetInstance();
+    auto* models = CG2Engine::ModelManager::GetInstance();
     models->LoadModel(kBloodPoolA);
     models->LoadModel(kBloodPoolB);
 }
 
-void BloodPool::Start(Object3dCommon* object3dCommon, Camera* camera, Layers layers)
+void BloodPool::Start(CG2Engine::Object3dCommon* object3dCommon, CG2Engine::Camera* camera, Layers layers)
 {
     time_ = 0.0f;
     layers_ = {};
@@ -43,11 +43,11 @@ void BloodPool::Start(Object3dCommon* object3dCommon, Camera* camera, Layers lay
     for (size_t i = 0; i < layerCount_; ++i) {
         const LayerSetting& setting = settings[i];
         Layer& layer = layers_[i];
-        layer.object = std::make_unique<Object3d>();
+        layer.object = std::make_unique<CG2Engine::Object3d>();
         layer.object->Initialize(object3dCommon);
         layer.object->SetModel(setting.model);
         if (camera) { layer.object->SetCamera(camera); }
-        layer.object->SetLightingType(LightingType::HalfLambert);
+        layer.object->SetLightingType(CG2Engine::LightingType::HalfLambert);
         // 同じ板を使う別の層と、色や透明度の定数バッファを共有しない。
         layer.object->EnablePerObjectMeshMaterials();
         layer.object->SetRotate({ 0.0f, angle(randomEngine), 0.0f });
@@ -62,7 +62,7 @@ void BloodPool::Start(Object3dCommon* object3dCommon, Camera* camera, Layers lay
     }
 }
 
-void BloodPool::SetAnchor(const Vector3& groundCenter, const Vector3& forward)
+void BloodPool::SetAnchor(const CG2Engine::Vector3& groundCenter, const CG2Engine::Vector3& forward)
 {
     groundCenter_ = groundCenter;
     forward_ = forward;
@@ -78,7 +78,7 @@ void BloodPool::Update(float deltaTime)
     if (time_ >= finishTime) { return; }
     time_ = (std::min)(time_ + deltaTime, finishTime);
 
-    const Vector3 right{ forward_.z, 0.0f, -forward_.x };
+    const CG2Engine::Vector3 right{ forward_.z, 0.0f, -forward_.x };
     for (size_t i = 0; i < layerCount_; ++i) {
         Layer& layer = layers_[i];
         const float elapsed = time_ - layer.delay;

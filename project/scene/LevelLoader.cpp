@@ -43,11 +43,11 @@ static float ToRadian(float degree) {
 }
 
 // JSON 配列から Vector3 を作る
-static Vector3 ReadVector3(const json& array) {
+static CG2Engine::Vector3 ReadVector3(const json& array) {
     assert(array.is_array()); // 配列であることを確認
     assert(array.size() == 3); // xyz の 3 要素であることを確認
 
-    return Vector3{
+    return CG2Engine::Vector3{
         static_cast<float>(array[0]),
         static_cast<float>(array[1]),
         static_cast<float>(array[2])
@@ -69,7 +69,7 @@ static LevelNavMeshData ParseNavMesh(const json& navMeshJson) {
 
             // Blender: X右, Y奥, Z上
             // Game   : X右, Y上, Z奥
-            Vector3 vertex{};
+            CG2Engine::Vector3 vertex{};
             vertex.x = static_cast<float>(vertexJson[0]);
             vertex.y = static_cast<float>(vertexJson[2]);
             vertex.z = static_cast<float>(vertexJson[1]);

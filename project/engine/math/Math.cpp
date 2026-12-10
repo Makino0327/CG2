@@ -1,6 +1,8 @@
 #include "Math.h"
 #include <cmath>
 
+namespace CG2Engine {
+
 Matrix4x4 MakeIdentity4x4() {
 	Matrix4x4 result = {};
 
@@ -383,3 +385,5 @@ Matrix4x4 MakeAffineMatrix(const Vector3& scale, const Quaternion& rotate, const
 
 	return Multiply(Multiply(scaleMatrix, rotateMatrix), translateMatrix);
 }
+
+} // CG2Engine 名前空間の終わり

@@ -109,8 +109,8 @@ class TestResultScene final : public ResultScene {
 public:
     bool ready = false;
     int contentUpdates = 0;
-    void Configure(Input& input) {
-        SceneContext context;
+    void Configure(CG2Engine::Input& input) {
+        CG2Engine::SceneContext context;
         context.input = &input;
         SetContext(context);
         ConfigureMenu({0, 0, 100, 20, 25}, {Action::Title, Action::Restart}, 3);
@@ -127,7 +127,7 @@ private:
 };
 
 static void CheckResultSequence() {
-    Input input;
+    CG2Engine::Input input;
     TestResultScene scene;
     scene.Configure(input);
     scene.Update();

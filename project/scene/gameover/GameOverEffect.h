@@ -5,18 +5,20 @@
 #include <vector>
 #include "../../engine/math/Math.h"
 
+namespace CG2Engine {
 class DirectXCommon;
+} // CG2Engine 名前空間の終わり
 
 // 画像を使わず、動く帯ポリゴンと煙の粒子でゲームオーバーの背景を作る。
 class GameOverEffect {
 public:
-    void Initialize(DirectXCommon* dxCommon);
+    void Initialize(CG2Engine::DirectXCommon* dxCommon);
     void Update(float seconds);
     void Draw(float opacity = 1.0f);
 
 private:
     struct Tendril {
-        Vector2 control[4]{};
+        CG2Engine::Vector2 control[4]{};
         float width = 1.0f;
         float phase = 0.0f;
         float amplitude = 1.0f;
@@ -24,29 +26,29 @@ private:
         float attachment = 0.0f;
     };
     struct MistParticle {
-        Vector2 position{};
-        Vector2 velocity{};
+        CG2Engine::Vector2 position{};
+        CG2Engine::Vector2 velocity{};
         float age = 0.0f;
         float life = 1.0f;
         float radius = 1.0f;
         float phase = 0.0f;
     };
     struct Vertex {
-        Vector2 position;
-        Vector2 uv;
-        Vector4 color;
+        CG2Engine::Vector2 position;
+        CG2Engine::Vector2 uv;
+        CG2Engine::Vector4 color;
         float kind;
     };
 
     // 枝の付け根は親の曲線へ追従し、一本の生きた筋としてつながる。
-    Vector2 SampleTendril(size_t index, float progress) const;
+    CG2Engine::Vector2 SampleTendril(size_t index, float progress) const;
     void ResetParticle(MistParticle& particle, bool prewarm);
     void BuildVertices();
-    void AddQuad(const Vector2& center, float radius, const Vector4& color, float kind);
+    void AddQuad(const CG2Engine::Vector2& center, float radius, const CG2Engine::Vector4& color, float kind);
     float Random(float minimum, float maximum);
 
     static constexpr size_t kMaxVertices = 65536;
-    DirectXCommon* dxCommon_ = nullptr;
+    CG2Engine::DirectXCommon* dxCommon_ = nullptr;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> rootSignature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipelineState_;
     Microsoft::WRL::ComPtr<ID3D12Resource> vertexResource_;

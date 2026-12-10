@@ -12,12 +12,12 @@ struct TrackedObject {
     ~TrackedObject() { ++destroyed; }
 };
 
-static_assert(!std::is_copy_constructible_v<ObjectPool<TrackedObject>>);
-static_assert(std::is_nothrow_move_constructible_v<ObjectPool<TrackedObject>>);
-static_assert(!std::is_copy_constructible_v<ObjectPool<TrackedObject>::Handle>);
+static_assert(!std::is_copy_constructible_v<CG2Engine::ObjectPool<TrackedObject>>);
+static_assert(std::is_nothrow_move_constructible_v<CG2Engine::ObjectPool<TrackedObject>>);
+static_assert(!std::is_copy_constructible_v<CG2Engine::ObjectPool<TrackedObject>::Handle>);
 
 static void CheckReuseAndCapacity() {
-    ObjectPool<TrackedObject> pool(2);
+    CG2Engine::ObjectPool<TrackedObject> pool(2);
     int preparations = 0;
     pool.Prewarm(1, [&](TrackedObject& object) { object.value = 7; ++preparations; });
     auto first = pool.Acquire();
@@ -39,10 +39,10 @@ static void CheckReuseAndCapacity() {
 }
 
 static void CheckRepeatedBursts() {
-    ObjectPool<TrackedObject> pool(32);
+    CG2Engine::ObjectPool<TrackedObject> pool(32);
     pool.Prewarm(32);
     const int created = TrackedObject::created;
-    std::vector<ObjectPool<TrackedObject>::Handle> active;
+    std::vector<CG2Engine::ObjectPool<TrackedObject>::Handle> active;
     active.reserve(32);
     for (int frame = 0; frame < 1000; ++frame) {
         for (int index = 0; index < 32; ++index) {
@@ -65,11 +65,11 @@ static void CheckOwnershipLifetime() {
     const int created = TrackedObject::created;
     const int destroyed = TrackedObject::destroyed;
     {
-        ObjectPool<TrackedObject>::Handle survivor;
+        CG2Engine::ObjectPool<TrackedObject>::Handle survivor;
         {
-            ObjectPool<TrackedObject> original(1);
+            CG2Engine::ObjectPool<TrackedObject> original(1);
             survivor = original.Acquire();
-            ObjectPool<TrackedObject> moved(std::move(original));
+            CG2Engine::ObjectPool<TrackedObject> moved(std::move(original));
             assert(moved.GetActiveCount() == 1 && !moved.Acquire());
         }
         // 所有元が先に消えても、使用中のハンドルはオブジェクトを保持する。
@@ -80,7 +80,7 @@ static void CheckOwnershipLifetime() {
 }
 
 static void CheckFailedPreparation() {
-    ObjectPool<TrackedObject> pool(2);
+    CG2Engine::ObjectPool<TrackedObject> pool(2);
     auto active = pool.Acquire();
     bool threw = false;
     try {
@@ -91,7 +91,7 @@ static void CheckFailedPreparation() {
     assert(pool.Acquire());
     active.reset();
     assert(pool.Reset());
-    ObjectPool<TrackedObject> empty(0);
+    CG2Engine::ObjectPool<TrackedObject> empty(0);
     empty.Prewarm(100);
     assert(!empty.Acquire() && empty.GetCreatedCount() == 0 && empty.Reset());
 }

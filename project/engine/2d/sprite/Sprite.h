@@ -6,6 +6,8 @@
 
 #include "../texture/TextureManager.h"
 
+namespace CG2Engine {
+
 class SpriteCommon;
 
 // 頂点データ構造体
@@ -133,3 +135,4 @@ private:
 
 };
 
+} // CG2Engine 名前空間の終わり

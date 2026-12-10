@@ -5,7 +5,7 @@
 class PlayerBullet;
 
 // 命中の結果だけを通知し、敵の具体型や内部のHPを外部へ公開しない。
-struct BulletHitFeedback { std::optional<Vector3> defeatFocus; };
+struct BulletHitFeedback { std::optional<CG2Engine::Vector3> defeatFocus; };
 
 // 箱・球などの形状によらず、弾が当たる対象として扱うための最小の契約。
 class IBulletTarget {

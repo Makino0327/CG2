@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <unordered_map>
 
+namespace CG2Engine {
+
 namespace {
 
 	struct GltfAnimationSampler {
@@ -580,3 +582,5 @@ Quaternion CalculateValue(const std::vector<KeyframeQuaternion>& keyframes, floa
 	// 最後のキーより後ろなら末尾値を返す
 	return keyframes.back().value;
 }
+
+} // CG2Engine 名前空間の終わり

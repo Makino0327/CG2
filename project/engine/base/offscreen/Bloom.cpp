@@ -1,6 +1,8 @@
 #include "Bloom.h"
 #include <cassert>
 
+namespace CG2Engine {
+
 namespace {
     // Bloomでは画面を縮小して処理し、光のぼかし用のパラメータを最後のルートに渡す。
     constexpr uint32_t kDownsampleFactor = 2;
@@ -155,3 +157,5 @@ void Bloom::Draw(uint32_t inputSrvIndex, uint32_t emissionSrvIndex, D3D12_CPU_DE
     TransitionBloom(list, blurTexture_->GetResource(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
         D3D12_RESOURCE_STATE_RENDER_TARGET);
 }
+
+} // CG2Engine 名前空間の終わり

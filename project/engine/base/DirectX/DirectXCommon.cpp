@@ -10,6 +10,8 @@
 #include "../../../externals/DirectXTex/DirectXTex.h"
 #include <thread>
 
+namespace CG2Engine {
+
 const uint32_t DirectXCommon::kMaxSRVCount = 512;
 
 using namespace Microsoft::WRL;
@@ -848,3 +850,5 @@ Microsoft::WRL::ComPtr<ID3D12Resource> DirectXCommon::CreateUAVBufferResource(si
 
     return resource;
 }
+
+} // CG2Engine 名前空間の終わり

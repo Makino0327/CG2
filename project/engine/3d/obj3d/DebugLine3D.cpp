@@ -2,6 +2,8 @@
 #include <cassert>
 #include <cstring>
 
+namespace CG2Engine {
+
 void DebugLine3D::Initialize(DirectXCommon* dxCommon, Line3DCommon* line3dCommon)
 {
     assert(dxCommon);
@@ -134,3 +136,4 @@ void DebugLine3D::SetWVP(const Matrix4x4& worldMatrix, const Matrix4x4& viewProj
     transformationMatrixData_->WVP = Multiply(worldMatrix, viewProjectionMatrix);
 }
 
+} // CG2Engine 名前空間の終わり

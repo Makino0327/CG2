@@ -9,6 +9,8 @@
 #include "../../../externals/imgui/imgui.h"
 #endif
 
+namespace CG2Engine {
+
 namespace {
     // 衝撃波の初期半径・厚み・強さと、終了時の効果を保つ範囲。
     const float kShockwaveInitialRadius = 0.02f;
@@ -1101,3 +1103,5 @@ void OffscreenRenderer::InitializePostEffects() {
     }
     postEffects_[static_cast<size_t>(PostEffectType::Bloom)] = std::make_unique<BloomPostEffect>(*bloom_);
 }
+
+} // CG2Engine 名前空間の終わり

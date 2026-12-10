@@ -1,5 +1,7 @@
 #include "RenderTexture.h"
 
+namespace CG2Engine {
+
 void RenderTexture::Initialize(
     DirectXCommon* dxCommon,
     SrvManager* srvManager,
@@ -96,3 +98,5 @@ void RenderTexture::PreDraw(
     commandList->RSSetViewports(1, &viewport);
     commandList->RSSetScissorRects(1, &scissorRect);
 }
+
+} // CG2Engine 名前空間の終わり

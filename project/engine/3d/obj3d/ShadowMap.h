@@ -5,6 +5,8 @@
 #include "../../base/srv/SrvManager.h"
 #include "../../math/Math.h"
 
+namespace CG2Engine {
+
 // 平行光源から見た深度を保存し、人や壁が光を遮る位置を調べる。
 class ShadowMap {
 public:
@@ -162,3 +164,5 @@ private:
     Parameters* parameters_ = nullptr;
     uint32_t srvIndex_ = 0;
 };
+
+} // CG2Engine 名前空間の終わり

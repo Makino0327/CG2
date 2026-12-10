@@ -17,7 +17,7 @@ struct State {
     float receivedFrame = 0.0f;
 };
 
-class TestScene : public BaseScene {
+class TestScene : public CG2Engine::BaseScene {
 public:
     explicit TestScene(State& state) : state_(state) {}
     void Initialize() override { assert(GetSceneManager()); ++state_.begins; }
@@ -34,7 +34,7 @@ private:
 };
 
 int main() {
-    SceneManager manager;
+    CG2Engine::SceneManager manager;
     State title;
     manager.SetNextScene(std::make_unique<TestScene>(title));
     assert(manager.IsLoading());
@@ -107,7 +107,7 @@ int main() {
     manager.Update();
     assert(!manager.IsLoading() && last.activations == 1);
     // 死亡場面からの遷移は準備中も描画し、途中でLoadingの黒画面を挟まない。
-    SceneManager deathManager;
+    CG2Engine::SceneManager deathManager;
     State dying;
     dying.keepDrawing = true;
     deathManager.SetNextScene(std::make_unique<TestScene>(dying));

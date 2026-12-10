@@ -30,9 +30,9 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         }
     }
 
-    D3DResourceLeakChecker leakChecker;
+    CG2Engine::D3DResourceLeakChecker leakChecker;
 
-    std::unique_ptr<Framework> game = std::make_unique<Game>();
+    std::unique_ptr<CG2Engine::Framework> game = std::make_unique<Game>();
 
     game->Run();
 

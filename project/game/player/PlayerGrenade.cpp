@@ -15,8 +15,8 @@
     const float kVerticalBounceRetention = 0.30f;
     const float kHorizontalBounceRetention = 0.35f;
 
-    const Vector3 kGrenadeModelScale{ 0.24f, 0.24f, 0.24f };
-    const Vector4 kGrenadeBlinkColor{ 1.0f, 0.15f, 0.05f, 1.0f };
+    const CG2Engine::Vector3 kGrenadeModelScale{ 0.24f, 0.24f, 0.24f };
+    const CG2Engine::Vector4 kGrenadeBlinkColor{ 1.0f, 0.15f, 0.05f, 1.0f };
 
 namespace {
     constexpr float kGrenadeGravity = 0.012f;
@@ -31,7 +31,7 @@ namespace {
     }
 }
 
-Vector3 PlayerGrenade::CalculateThrowVelocity(const Vector3& position, const Vector3& target)
+CG2Engine::Vector3 PlayerGrenade::CalculateThrowVelocity(const CG2Engine::Vector3& position, const CG2Engine::Vector3& target)
 {
     // 球の底が目標の床に届くまでのフレーム数を数える。
     const float contactY = target.y + kColliderRadius;
@@ -49,10 +49,10 @@ Vector3 PlayerGrenade::CalculateThrowVelocity(const Vector3& position, const Vec
 }
 
 bool PlayerGrenade::TryPredictFirstLanding(
-    const Vector3& position, const Vector3& throwVelocity,
+    const CG2Engine::Vector3& position, const CG2Engine::Vector3& throwVelocity,
     const std::vector<LevelColliderData>* floorColliders,
     const std::vector<LevelColliderData>* wallColliders,
-    Vector3& landing, std::vector<Vector3>& trajectory)
+    CG2Engine::Vector3& landing, std::vector<CG2Engine::Vector3>& trajectory)
 {
     trajectory.clear();
     if (!floorColliders || floorColliders->empty()) { return false; }
@@ -79,17 +79,17 @@ bool PlayerGrenade::TryPredictFirstLanding(
 }
 
 void PlayerGrenade::Initialize(
-    Object3dCommon* object3dCommon,
-    Camera* camera,
-    const Vector3& position,
-    const Vector3& throwVelocity,
+    CG2Engine::Object3dCommon* object3dCommon,
+    CG2Engine::Camera* camera,
+    const CG2Engine::Vector3& position,
+    const CG2Engine::Vector3& throwVelocity,
     const std::vector<LevelColliderData>* floorColliders,
     const std::vector<LevelColliderData>* wallColliders)
 {
     InitializeMotion(position, throwVelocity, floorColliders, wallColliders);
 
     // grenade.objを描画するObject3dを作る
-    object_ = std::make_unique<Object3d>();
+    object_ = std::make_unique<CG2Engine::Object3d>();
     object_->Initialize(object3dCommon);
     object_->SetCamera(camera);
     object_->SetModel("grenade/grenade.obj");
@@ -100,7 +100,7 @@ void PlayerGrenade::Initialize(
 }
 
 void PlayerGrenade::InitializeMotion(
-    const Vector3& position, const Vector3& throwVelocity,
+    const CG2Engine::Vector3& position, const CG2Engine::Vector3& throwVelocity,
     const std::vector<LevelColliderData>* floorColliders,
     const std::vector<LevelColliderData>* wallColliders)
 {
@@ -121,7 +121,7 @@ void PlayerGrenade::StepMotion()
     // 接地後は位置も回転も固定し、その地点で爆発を待つ。
     if (isLanded_) { return; }
 
-    const Vector3 previousPosition = position_;
+    const CG2Engine::Vector3 previousPosition = position_;
 
     // 重力を加え、飛んでいる間だけ移動と回転を進める。
     StepGrenadeVertical(position_.y, velocity_.y);
@@ -190,7 +190,7 @@ void PlayerGrenade::Draw()
     object_->Draw();
 }
 
-bool PlayerGrenade::ConsumeExplosion(Vector3& explosionPosition)
+bool PlayerGrenade::ConsumeExplosion(CG2Engine::Vector3& explosionPosition)
 {
     // 爆発前、またはすでに通知済みなら渡さない
     if (!isExploded_ || isExplosionConsumed_) {
@@ -208,7 +208,7 @@ bool PlayerGrenade::GetGroundHeight(float x, float z, float& groundY) const
     return Collision::TryGetGroundHeight(floorColliders_, x, z, groundY);
 }
 
-void PlayerGrenade::ResolveWallCollision(const Vector3& previousPosition)
+void PlayerGrenade::ResolveWallCollision(const CG2Engine::Vector3& previousPosition)
 {
     if (!wallColliders_) {
         return;

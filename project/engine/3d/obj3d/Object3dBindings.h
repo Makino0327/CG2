@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
 
+namespace CG2Engine {
+
 namespace Object3dBinding {
     // モデル描画のルートシグネチャと描画コマンドが共有するスロット。
     enum Slot : uint32_t {
@@ -17,3 +19,5 @@ namespace SkinningBinding {
         kSlotCount
     };
 }
+
+} // CG2Engine 名前空間の終わり

@@ -24,7 +24,7 @@ int main()
         { "BOX", { 3.0f, 1.0f, 0.0f }, { 0.2f, 4.0f, 20.0f }, true }
     };
     // 大きなノックバックでも薄い壁を抜けず、斜め方向は壁に沿って進む。
-    const Vector3 stopped = BodyContact::Move({ 0.0f, 1.0f, 0.0f },
+    const CG2Engine::Vector3 stopped = BodyContact::Move({ 0.0f, 1.0f, 0.0f },
         { 8.0f, 0.0f, 2.0f }, 1.0f, &walls, nullptr);
     assert(std::abs(stopped.x - 1.9f) < 0.0001f);
     assert(std::abs(stopped.z - 2.0f) < 0.0001f);
@@ -60,7 +60,7 @@ int main()
     const std::vector<LevelColliderData> highWalls{
         { "BOX", { 3.0f, 20.0f, 0.0f }, { 0.2f, 2.0f, 20.0f }, true }
     };
-    const Vector3 grounded = BodyContact::Move({ 0.0f, 1.0f, 0.0f },
+    const CG2Engine::Vector3 grounded = BodyContact::Move({ 0.0f, 1.0f, 0.0f },
         { 5.0f, -10.0f, 0.0f }, 1.0f, &highWalls, &floors);
     assert(std::abs(grounded.x - 5.0f) < 0.0001f && grounded.y == 1.0f);
     std::cout << "Body contact tests passed.\n";

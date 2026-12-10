@@ -1,6 +1,8 @@
 #include "Camera.h"
 #include "../../engine/base/winapp/WinApp.h"
 
+namespace CG2Engine {
+
 void Camera::Update()
 {
     // ① transform から world（SRT、左手座標系）
@@ -40,3 +42,5 @@ Camera::Camera()
     , viewProjectionMatrix_(Multiply(viewMatrix_, projectionMatrix_))
 {
 }
+
+} // CG2Engine 名前空間の終わり

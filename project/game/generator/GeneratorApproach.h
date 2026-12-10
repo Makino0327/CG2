@@ -9,10 +9,10 @@
 // 発電機の周囲を均等に調べるための接近候補地点の数。
 inline constexpr size_t kGeneratorApproachPointCount = 16;
 
-inline std::array<Vector3, kGeneratorApproachPointCount> GetGeneratorApproachPoints(
-    const Vector3& center, const Vector3& size, float margin, float groundY)
+inline std::array<CG2Engine::Vector3, kGeneratorApproachPointCount> GetGeneratorApproachPoints(
+    const CG2Engine::Vector3& center, const CG2Engine::Vector3& size, float margin, float groundY)
 {
-    std::array<Vector3, kGeneratorApproachPointCount> points{};
+    std::array<CG2Engine::Vector3, kGeneratorApproachPointCount> points{};
     const float halfX = std::fabs(size.x) * 0.5f + margin;
     const float halfZ = std::fabs(size.z) * 0.5f + margin;
     for (size_t index = 0; index < points.size(); ++index) {

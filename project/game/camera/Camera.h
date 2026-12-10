@@ -1,6 +1,9 @@
 #pragma once
 #include "../../engine/math/Math.h"
 #include <cmath>
+
+namespace CG2Engine {
+
 class Camera
 {
 private:
@@ -87,3 +90,4 @@ public:
     const Matrix4x4& GetBillboardMatrix() const { return billboardMatrix_; }
 };
 
+} // CG2Engine 名前空間の終わり

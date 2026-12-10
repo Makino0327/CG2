@@ -4,6 +4,8 @@
 #include <functional>
 #include <utility>
 
+namespace CG2Engine {
+
 // 初期化を小さな仕事へ分け、各フレームの読み込み後に必ず描画へ戻る。
 class FrameLoadQueue {
 public:
@@ -31,3 +33,5 @@ public:
 private:
     std::deque<std::function<bool()>> jobs_;
 };
+
+} // CG2Engine 名前空間の終わり

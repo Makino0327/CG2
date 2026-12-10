@@ -2,6 +2,8 @@
 #pragma once
 #include "SceneContext.h"
 
+namespace CG2Engine {
+
 class SceneManager;
 
 class BaseScene
@@ -54,3 +56,5 @@ private:
     SceneManager* sceneManager_ = nullptr;
     SceneContext context_;
 };
+
+} // CG2Engine 名前空間の終わり

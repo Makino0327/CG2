@@ -18,7 +18,7 @@ namespace {
     // レベルオブジェクトの階層をワールド座標の一覧に変換する
     void FlattenLevelObjectsRecursive(
         const LevelObjectData& objectData,
-        const Vector3& parentTranslation,
+        const CG2Engine::Vector3& parentTranslation,
         std::vector<LevelObjectData>& outObjects)
     {
         // 元の階層データを壊さないようにコピーして扱う
@@ -47,7 +47,7 @@ namespace {
         std::vector<LevelObjectData> allObjects;
 
         for (const LevelObjectData& objectData : levelData.objects) {
-            FlattenLevelObjectsRecursive(objectData, Vector3{ 0.0f, 0.0f, 0.0f }, allObjects);
+            FlattenLevelObjectsRecursive(objectData, CG2Engine::Vector3{ 0.0f, 0.0f, 0.0f }, allObjects);
         }
 
         return allObjects;
@@ -182,9 +182,9 @@ void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
         return;
     }
 
-    ModelManager::GetInstance()->LoadModel(objectData.fileName);
+    CG2Engine::ModelManager::GetInstance()->LoadModel(objectData.fileName);
 
-    auto mapObject = std::make_unique<Object3d>();
+    auto mapObject = std::make_unique<CG2Engine::Object3d>();
     mapObject->Initialize(GetContext().object3dCommon);
     mapObject->SetModel(objectData.fileName);
     mapObject->SetScale(objectData.scaling);
@@ -194,7 +194,7 @@ void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
 
     if (objectData.objectKind == "ammo_crate") {
         // 木箱は床ではなく、銃弾が当たって壊れる独立した障害物として管理する。
-        const Vector3 halfSize{ std::abs(objectData.scaling.x), std::abs(objectData.scaling.y),
+        const CG2Engine::Vector3 halfSize{ std::abs(objectData.scaling.x), std::abs(objectData.scaling.y),
             std::abs(objectData.scaling.z) };
         const size_t wallIndex = wallColliders_.size();
         wallColliders_.push_back({ "BOX", objectData.translation,
@@ -264,10 +264,10 @@ void GamePlayScene::CreateMapObject(const LevelObjectData& objectData,
             objectData.objectKind == "generator" || objectData.objectKind == "door";
         if (isPlacedObstacle) {
             // 回転・拡縮した設置物を囲むBOXを作り、Blenderでの配置に合わせる
-            const Matrix4x4 world = MakeAffineMatrix(
+            const CG2Engine::Matrix4x4 world = CG2Engine::MakeAffineMatrix(
                 objectData.scaling, objectData.rotation, objectData.translation);
-            const Vector3& center = objectData.collider.center;
-            const Vector3& size = objectData.collider.size;
+            const CG2Engine::Vector3& center = objectData.collider.center;
+            const CG2Engine::Vector3& size = objectData.collider.size;
             const float localCenter[] = { center.x, center.y, center.z };
             const float localSize[] = { size.x, size.y, size.z };
             float worldCenter[3]{};
@@ -367,10 +367,10 @@ void GamePlayScene::SpawnEnemies(const std::vector<LevelObjectData>& allObjects)
     ammoDrops_.clear(); // 別のレベルや再読み込みに回収前の弾薬を持ち越さない。
 
     // 敵オブジェクト名ごとに出現位置を保存する
-    std::unordered_map<std::string, Vector3> enemySpawnMap;
+    std::unordered_map<std::string, CG2Engine::Vector3> enemySpawnMap;
 
     // 敵オブジェクト名と番号ごとにウェイポイント位置を保存する
-    std::unordered_map<std::string, std::vector<std::pair<int, Vector3>>> enemyWaypointMap;
+    std::unordered_map<std::string, std::vector<std::pair<int, CG2Engine::Vector3>>> enemyWaypointMap;
 
     // マップと同じ読み込み結果から敵と巡回地点を取得する。
 
@@ -405,10 +405,10 @@ void GamePlayScene::SpawnEnemies(const std::vector<LevelObjectData>& allObjects)
     tutorialEnemyTotals_.clear();
     for (const auto& enemyEntry : enemySpawnMap) {
         const std::string& enemyName = enemyEntry.first;
-        const Vector3& spawnPosition = enemyEntry.second;
+        const CG2Engine::Vector3& spawnPosition = enemyEntry.second;
 
         // 敵に渡す前にウェイポイントを番号順に並べる
-        std::vector<Vector3> waypoints;
+        std::vector<CG2Engine::Vector3> waypoints;
         auto found = enemyWaypointMap.find(enemyName);
         if (found != enemyWaypointMap.end()) {
             auto& waypointPairs = found->second;
@@ -416,7 +416,7 @@ void GamePlayScene::SpawnEnemies(const std::vector<LevelObjectData>& allObjects)
             std::sort(
                 waypointPairs.begin(),
                 waypointPairs.end(),
-                [](const std::pair<int, Vector3>& a, const std::pair<int, Vector3>& b) {
+                [](const std::pair<int, CG2Engine::Vector3>& a, const std::pair<int, CG2Engine::Vector3>& b) {
                     return a.first < b.first;
                 });
 

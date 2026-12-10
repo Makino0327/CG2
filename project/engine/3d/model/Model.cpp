@@ -8,6 +8,7 @@
 #include <sstream>
 #include "../obj3d/Object3d.h"
 
+namespace CG2Engine {
 
 namespace {
 	// glTFがアクセサの成分型を識別するために定めた番号。
@@ -1506,3 +1507,5 @@ void Model::DrawInstancedWithSkinnedVertexBuffer(
 		baseVertexLocation += static_cast<uint32_t>(mesh.vertices.size());
 	}
 }
+
+} // CG2Engine 名前空間の終わり

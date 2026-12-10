@@ -7,6 +7,8 @@
 #include <iterator>
 #include <random>
 
+namespace CG2Engine {
+
 namespace {
     // 着弾位置と割れ方を決める固定シード・境界条件。
     const float kImpactUvInset = 0.15f;
@@ -458,3 +460,5 @@ void ScreenShatter::Draw() {
     list->DrawInstanced(vertexCount_, 1, 0, 0);
     Transition(list, snapshot_->GetResource(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
 }
+
+} // CG2Engine 名前空間の終わり

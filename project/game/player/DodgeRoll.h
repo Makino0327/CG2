@@ -11,7 +11,7 @@
 // 回避ローリングの時間・移動量・無敵時間。画面の動きと当たり判定で同じ値を使う。
 namespace DodgeRoll {
     inline constexpr int kFrameCount = 36;
-    inline constexpr float kFramesPerSecond = FrameTiming::kFramesPerSecond;
+    inline constexpr float kFramesPerSecond = CG2Engine::FrameTiming::kFramesPerSecond;
     inline constexpr float kDuration = kFrameCount / kFramesPerSecond;
     // SwatRoll.gltf の4方向の転がり（元は約1.33秒）を、回避に使える速さまで一様に縮める。
     // 元のモーションは最初から回り始めるため、区間ごとに縮めると出だしが不自然に速くなる。
@@ -47,7 +47,7 @@ namespace DodgeRoll {
     }
 
     // 元のモーションのキー時刻を一律に縮める。
-    inline void Retime(Animation& animation)
+    inline void Retime(CG2Engine::Animation& animation)
     {
         for (auto& [name, track] : animation.nodeAnimations) {
             for (auto& key : track.translate.keyframes) { key.time *= kTimeScale; }

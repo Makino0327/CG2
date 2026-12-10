@@ -8,6 +8,8 @@
 #include "Bloom.h"
 #include "PostEffect.h"
 
+namespace CG2Engine {
+
 enum class PostEffectType {
     Copy,
     Grayscale,
@@ -291,3 +293,5 @@ private:
     // 参照先のBloomや描画資源より先に破棄されるよう、最後に宣言する。
     std::array<std::unique_ptr<IPostEffect>,static_cast<size_t>(PostEffectType::Count)> postEffects_;
 };
+
+} // CG2Engine 名前空間の終わり

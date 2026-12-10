@@ -1,6 +1,8 @@
 // SceneContext.h
 #pragma once
 
+namespace CG2Engine {
+
 // 前方宣言（インクルードを減らしてコンパイルを早くするため）
 class DirectXCommon;
 class SrvManager;
@@ -30,3 +32,5 @@ struct SceneContext {
     bool* isDebugMode = nullptr;
 
 };
+
+} // CG2Engine 名前空間の終わり

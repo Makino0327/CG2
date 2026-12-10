@@ -20,11 +20,11 @@
 
 // 基底型から破棄しても派生側のリソースが解放されることを型の契約として確認する。
 static_assert(std::is_abstract_v<Gun> && std::has_virtual_destructor_v<Gun>);
-static_assert(std::is_abstract_v<IParticleMesh> && std::has_virtual_destructor_v<IParticleMesh>);
-static_assert(std::is_abstract_v<IPostEffect> && std::has_virtual_destructor_v<IPostEffect>);
+static_assert(std::is_abstract_v<CG2Engine::IParticleMesh> && std::has_virtual_destructor_v<CG2Engine::IParticleMesh>);
+static_assert(std::is_abstract_v<CG2Engine::IPostEffect> && std::has_virtual_destructor_v<CG2Engine::IPostEffect>);
 static_assert(std::is_abstract_v<IBulletTarget> && std::has_virtual_destructor_v<IBulletTarget>);
 static_assert(std::is_abstract_v<ResultScene> && std::has_virtual_destructor_v<ResultScene>);
-static_assert(std::is_base_of_v<IParticleMesh, Ring> && std::is_base_of_v<IParticleMesh, Cylinder>);
+static_assert(std::is_base_of_v<CG2Engine::IParticleMesh, CG2Engine::Ring> && std::is_base_of_v<CG2Engine::IParticleMesh, CG2Engine::Cylinder>);
 static_assert(std::is_base_of_v<IBulletTarget, Enemy> && std::is_base_of_v<IBulletTarget, Boss>);
 static_assert(std::is_base_of_v<ResultScene, ClearScene> && !std::is_abstract_v<ClearScene>);
 static_assert(std::is_base_of_v<ResultScene, GameOverScene> && !std::is_abstract_v<GameOverScene>);
@@ -42,7 +42,7 @@ public:
     }
     BulletHitFeedback ApplyBulletHit(const PlayerBullet&, float) override {
         dead_ = true;
-        return {Vector3{1,2,3}};
+        return {CG2Engine::Vector3{1,2,3}};
     }
 private:
     float time_;

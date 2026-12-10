@@ -3,6 +3,8 @@
 #include "../../base/DirectX/DirectXCommon.h"
 #include "../../utils/Logger.h"
 
+namespace CG2Engine {
+
 std::unique_ptr<TextureManager> TextureManager::instance_ = nullptr;
 //uint32_t TextureManager::kSRVIndexTop = 1; // 0 は ImGui 用に予約
 
@@ -175,4 +177,4 @@ const DirectX::TexMetadata& TextureManager::GetMetaData(const std::string& fileP
     return it->second.metadata;
 }
 
-
+} // CG2Engine 名前空間の終わり

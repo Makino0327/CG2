@@ -11,6 +11,8 @@
 #include <mferror.h>
 #include <memory>
 
+namespace CG2Engine {
+
 #pragma comment(lib, "xaudio2.lib")
 #pragma comment(lib, "mfplat.lib")
 #pragma comment(lib, "mfreadwrite.lib")
@@ -78,3 +80,5 @@ private:
     // ★追加：再生中のボイス（とコールバック）を管理するリスト
     std::vector<std::unique_ptr<VoiceCallback>> activeVoices_;
 };
+
+} // CG2Engine 名前空間の終わり

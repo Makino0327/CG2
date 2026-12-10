@@ -18,18 +18,18 @@ template<class T> concept ExposesDeviceInitialization = requires(T& value) { val
 template<class T> concept ExposesVertexCreation = requires(T& value) { value.CreateVertexData(); };
 template<class T> concept ExposesMaterialInitialization = requires(T& value) { value.InitializeMaterial(); };
 static_assert(!ExposesBullets<Player> && !ExposesObject<WaypointMover>);
-static_assert(!ExposesSkinCluster<Object3d> && !ExposesRenderTexture<OffscreenRenderer>);
-static_assert(!ExposesDeviceInitialization<DirectXCommon> && !ExposesVertexCreation<Sprite>);
-static_assert(!ExposesMaterialInitialization<Object3d>);
+static_assert(!ExposesSkinCluster<CG2Engine::Object3d> && !ExposesRenderTexture<CG2Engine::OffscreenRenderer>);
+static_assert(!ExposesDeviceInitialization<CG2Engine::DirectXCommon> && !ExposesVertexCreation<CG2Engine::Sprite>);
+static_assert(!ExposesMaterialInitialization<CG2Engine::Object3d>);
 
 // 参照先を変更できるポインタやビューが取得関数から漏れていないことを確認する。
 static_assert(std::is_same_v<decltype(std::declval<const Player&>().GetBullet(0)), const PlayerBullet*>);
-static_assert(std::is_same_v<decltype(std::declval<const Object3d&>().GetVertexInfluences()), std::span<const VertexInfluence>>);
-static_assert(std::is_same_v<decltype(std::declval<const Object3d&>().GetSkinningPalette()), std::span<const WellForGPU>>);
-static_assert(!std::is_reference_v<decltype(std::declval<const Bloom&>().GetSettings())>);
+static_assert(std::is_same_v<decltype(std::declval<const CG2Engine::Object3d&>().GetVertexInfluences()), std::span<const CG2Engine::VertexInfluence>>);
+static_assert(std::is_same_v<decltype(std::declval<const CG2Engine::Object3d&>().GetSkinningPalette()), std::span<const CG2Engine::WellForGPU>>);
+static_assert(!std::is_reference_v<decltype(std::declval<const CG2Engine::Bloom&>().GetSettings())>);
 
 // 設定を拒否した後も、投影行列が変わらず有効な値を保っていることを調べる。
-static void AssertSameProjection(const Matrix4x4& before, const Matrix4x4& after) {
+static void AssertSameProjection(const CG2Engine::Matrix4x4& before, const CG2Engine::Matrix4x4& after) {
     for (int row = 0; row < 4; ++row) {
         for (int column = 0; column < 4; ++column) {
             assert(std::isfinite(after.m[row][column]));
@@ -57,7 +57,7 @@ int main() {
     assert(ShootingBloom::IsMuzzleLightPreviewEnabled());
 
     // 取得した設定の編集だけでは内部状態が変わらず、反映時に範囲が確認される。
-    Bloom bloom;
+    CG2Engine::Bloom bloom;
     auto settings = bloom.GetSettings();
     settings.threshold = -2.0f;
     settings.knee = 4.0f;
@@ -74,9 +74,9 @@ int main() {
     assert(retained.intensity == limited.intensity && retained.radius == limited.radius);
 
     // 不正な投影設定を渡しても、カメラの有効な設定を維持する。
-    Camera camera;
+    CG2Engine::Camera camera;
     camera.Update();
-    const Matrix4x4 before = camera.GetProjectionMatrix();
+    const CG2Engine::Matrix4x4 before = camera.GetProjectionMatrix();
     camera.SetFovY(0.0f);
     camera.SetFovY(3.2f);
     camera.SetFovY(nan);

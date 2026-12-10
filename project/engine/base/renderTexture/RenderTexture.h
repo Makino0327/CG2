@@ -3,6 +3,8 @@
 #include "../srv/SrvManager.h"
 #include "../../math/Math.h"
 
+namespace CG2Engine {
+
 class RenderTexture {
 public:
     void Initialize(
@@ -37,3 +39,5 @@ private:
     DXGI_FORMAT format_ = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     Vector4 clearColor_{};
 };
+
+} // CG2Engine 名前空間の終わり

@@ -5,21 +5,21 @@
 
 int main() {
     // 描画初期化なしで、実際の敵AIの音の受信と停止地点の選択を確認する
-    const Vector3 center{ 8.0f, 1.4f, 0.0f };
-    const Vector3 size{ 3.2f, 2.8f, 2.0f };
+    const CG2Engine::Vector3 center{ 8.0f, 1.4f, 0.0f };
+    const CG2Engine::Vector3 size{ 3.2f, 2.8f, 2.0f };
     std::vector<LevelColliderData> floors{ { "BOX", { 0, -1, 0 }, { 100, 2, 100 }, true } };
     std::vector<LevelColliderData> walls{ { "BOX", center, size, true } };
     Enemy first;
     first.SetFloorColliders(&floors);
     first.SetWallColliders(&walls);
     first.OnHearGenerator(center, size, {});
-    Vector3 firstGoal;
+    CG2Engine::Vector3 firstGoal;
     assert(first.GetGeneratorDestination(firstGoal));
     assert(firstGoal.x < center.x - size.x * 0.5f - first.GetBodyRadius());
 
     // 同じ音を毎フレーム通知しても、決めた停止地点を上書きしない
     first.OnHearGenerator({ -20, 1.4f, 0 }, size, {});
-    Vector3 retainedGoal;
+    CG2Engine::Vector3 retainedGoal;
     assert(first.GetGeneratorDestination(retainedGoal));
     assert(firstGoal.x == retainedGoal.x && firstGoal.z == retainedGoal.z);
 
@@ -28,7 +28,7 @@ int main() {
     second.SetFloorColliders(&floors);
     second.SetWallColliders(&walls);
     second.OnHearGenerator(center, size, { firstGoal });
-    Vector3 secondGoal;
+    CG2Engine::Vector3 secondGoal;
     assert(second.GetGeneratorDestination(secondGoal));
     assert(std::hypot(firstGoal.x - secondGoal.x, firstGoal.z - secondGoal.z) >= 2.5f);
 
@@ -56,7 +56,7 @@ int main() {
     Enemy reinforcement;
     reinforcement.SetFloorColliders(&floors);
     reinforcement.SetWallColliders(&walls);
-    Vector3 spawn;
+    CG2Engine::Vector3 spawn;
     assert(!reinforcement.TryGetReinforcementPosition({-8, 0, 0}, spawn));
     reinforcement.SetNavMesh(&mesh);
     assert(!reinforcement.TryGetReinforcementPosition({40, 0, 0}, spawn));

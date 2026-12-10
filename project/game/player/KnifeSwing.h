@@ -10,7 +10,7 @@
 namespace KnifeSwing {
     // 再生時間に合わせて、振り抜きと構えに戻る時刻を同じ割合で縮める。
     inline constexpr int kFrameCount = 39;
-    inline constexpr float kFramesPerSecond = FrameTiming::kFramesPerSecond;
+    inline constexpr float kFramesPerSecond = CG2Engine::FrameTiming::kFramesPerSecond;
     inline constexpr float kDuration = kFrameCount / kFramesPerSecond;
     inline constexpr float kTimingScale = kDuration / 0.90f;
     // 斬撃が正面を横切る時刻。画面と命中判定で同じ値を使う。
@@ -53,7 +53,7 @@ namespace KnifeSwing {
         int frame_ = kFrameCount;
     };
 
-    inline void Retime(Animation& animation)
+    inline void Retime(CG2Engine::Animation& animation)
     {
         struct TimingKey { float source; float target; };
         // 元の斬撃を、構え・ため・振り抜き・戻しの区間ごとに調整する。

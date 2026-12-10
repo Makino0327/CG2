@@ -3,7 +3,9 @@
 #include <cmath>
 #include "../../engine/math/Math.h"
 
+namespace CG2Engine {
 class ParticleSystem;
+} // CG2Engine 名前空間の終わり
 
 // タイトルと本編で共有する射撃の発光設定。変更は範囲を確認する関数を通す。
 class ShootingBloom final {
@@ -11,7 +13,7 @@ public:
     // 演出の長さは固定値として公開し、外部からの変更を禁止する。
     static constexpr float muzzleFlashDurationScale = 1.50f;
     static constexpr int muzzleLightDurationFrames = 9;
-    static constexpr Vector3 kMuzzleLightColor{ 1.0f, 0.65f, 0.30f };
+    static constexpr CG2Engine::Vector3 kMuzzleLightColor{ 1.0f, 0.65f, 0.30f };
     static constexpr float kShotShockwaveSeconds = 0.16f;
 
     // 調整画面と設定関数で、同じ許容範囲を使う。
@@ -22,8 +24,8 @@ public:
     static constexpr float kMaxMuzzleLightRadius = 10.0f;
 
     // タイトルと本編で、同じ発射炎を発射位置に重ねる。
-    static void EmitMuzzleFlash(ParticleSystem& particles, const Vector3& position,
-        const Vector3& direction, bool isShotgun);
+    static void EmitMuzzleFlash(CG2Engine::ParticleSystem& particles, const CG2Engine::Vector3& position,
+        const CG2Engine::Vector3& direction, bool isShotgun);
 
     // 設定値はコピーで返し、内部変数への参照やポインタを渡さない。
     static float GetBulletTrailStrength() { return bulletTrailStrength_; }

@@ -1,6 +1,8 @@
 #include "SkyboxCommon.h"
 #include <cassert>
 
+namespace CG2Engine {
+
 void SkyboxCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
 {
     assert(dxCommon);
@@ -151,3 +153,5 @@ void SkyboxCommon::CreateGraphicsPipelineState()
         IID_PPV_ARGS(pipelineState_.GetAddressOf()));
     assert(SUCCEEDED(hr));
 }
+
+} // CG2Engine 名前空間の終わり

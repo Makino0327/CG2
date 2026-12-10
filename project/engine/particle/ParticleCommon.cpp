@@ -1,5 +1,7 @@
 #include "ParticleCommon.h"
 
+namespace CG2Engine {
+
 void ParticleCommon::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
 {
     dxCommon_ = dxCommon;
@@ -530,3 +532,5 @@ void ParticleCommon::CreateUpdateParticleComputePipelineState()
         IID_PPV_ARGS(updateParticleComputePipelineState_.GetAddressOf()));
     assert(SUCCEEDED(hr));
 }
+
+} // CG2Engine 名前空間の終わり

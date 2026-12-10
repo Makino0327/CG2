@@ -5,8 +5,8 @@
 namespace {
     // 発射炎を、外側の炎から明るい中心へ順に重ねる。
     struct FlashLayer {
-        Vector3 scale;
-        Vector4 color;
+        CG2Engine::Vector3 scale;
+        CG2Engine::Vector4 color;
         float lifetime;
     };
 
@@ -26,8 +26,8 @@ namespace {
     const float kSideSpeed = 0.60f;
 }
 
-void ShootingBloom::EmitMuzzleFlash(ParticleSystem& particles, const Vector3& position,
-    const Vector3& direction, bool isShotgun)
+void ShootingBloom::EmitMuzzleFlash(CG2Engine::ParticleSystem& particles, const CG2Engine::Vector3& position,
+    const CG2Engine::Vector3& direction, bool isShotgun)
 {
     const float strength = GetMuzzleFlashStrength();
     const std::span<const FlashLayer> layers = isShotgun
@@ -39,7 +39,7 @@ void ShootingBloom::EmitMuzzleFlash(ParticleSystem& particles, const Vector3& po
     }
 
     if (!isShotgun) {
-        const Vector3 side{ -direction.z, 0.0f, direction.x };
+        const CG2Engine::Vector3 side{ -direction.z, 0.0f, direction.x };
         // 左と右で同じ見た目を使い、位置と速度の向きだけを反転する。
         for (float sign : { 1.0f, -1.0f }) {
             particles.Emit({ position.x + sign * side.x * kSideOffset, position.y,

@@ -2,6 +2,8 @@
 
 #include <system_error>
 
+namespace CG2Engine {
+
 // 監視対象ファイルを設定して初期化する
 void LevelHotReload::Initialize(const std::string& filePath)
 {
@@ -77,3 +79,5 @@ void LevelHotReload::SyncCurrentWriteTime()
     hasPendingWriteTime_ = false;
     stableFrameCount_ = 0;
 }
+
+} // CG2Engine 名前空間の終わり

@@ -2,6 +2,8 @@
 #include "Object3dBindings.h"
 #include "../../2d/texture/TextureManager.h"
 
+namespace CG2Engine {
+
 void Object3dCommon::RetireSkinCluster(SkinCluster&& skinCluster)
 {
     retiredSkinClusters_.push_back(std::move(skinCluster));
@@ -473,3 +475,5 @@ void Object3dCommon::CreateSkinningComputePipelineState()
         IID_PPV_ARGS(skinningComputePipelineState_.GetAddressOf()));
     assert(SUCCEEDED(hr));
 }
+
+} // CG2Engine 名前空間の終わり

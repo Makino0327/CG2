@@ -1,6 +1,8 @@
 #include "Skeleton.h"
 #include <cassert>
 
+namespace CG2Engine {
+
 void BlendSkeletonPose(Skeleton& skeleton, const std::vector<QuaternionTransform>& sourcePose, float progress)
 {
     assert(sourcePose.size() == skeleton.joints.size());
@@ -143,3 +145,5 @@ void ApplyAnimation(Skeleton& skeleton, const Animation& animation, float animat
         }
     }
 }
+
+} // CG2Engine 名前空間の終わり

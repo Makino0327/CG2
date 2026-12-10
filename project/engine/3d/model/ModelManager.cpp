@@ -1,5 +1,7 @@
 #include "ModelManager.h"
 
+namespace CG2Engine {
+
 std::unique_ptr<ModelManager> ModelManager::instance = nullptr;
 
 void ModelManager::Initialize(DirectXCommon* dxCommon, SrvManager* srvManager)
@@ -48,3 +50,5 @@ Model* ModelManager::FindModel(const std::string& filePath)
     }
     return nullptr;
 }
+
+} // CG2Engine 名前空間の終わり

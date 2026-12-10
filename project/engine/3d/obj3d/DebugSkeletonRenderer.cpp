@@ -7,6 +7,8 @@
 #include "../../../externals/imgui/imgui.h"
 #endif
 
+namespace CG2Engine {
+
 namespace {
 
 bool ContainsText(const std::string& text, const char* keyword)
@@ -247,3 +249,5 @@ void DebugSkeletonRenderer::SetScreenRect(const Vector2& topLeft, const Vector2&
     screenTopLeft_ = topLeft;
     screenSize_ = size;
 }
+
+} // CG2Engine 名前空間の終わり
